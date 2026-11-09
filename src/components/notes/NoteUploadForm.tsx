@@ -177,7 +177,7 @@ export function NoteUploadForm({ universities }: { universities: { id: string; c
       <p className="mt-1 text-sm text-fg-muted">{t('notes.upload.subtitle')}</p>
 
       <div className="card mt-5 p-4">
-        <label className="text-2xs font-medium uppercase tracking-wide text-fg-subtle">
+        <label className="text-xs font-medium text-fg-subtle">
           {t('notes.upload.file')}
         </label>
 

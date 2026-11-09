@@ -51,7 +51,6 @@ export type Post = {
 
 export function PostCard({
   post,
-  index = 0,
   viewerId = null,
   readOnly = false,
   defaultShowComments = false,
@@ -59,7 +58,6 @@ export function PostCard({
   onSavedChange,
 }: {
   post: Post;
-  index?: number;
   viewerId?: string | null;
   /** View-only viewer (unfinished quick-login profile): no like, no comment box. */
   readOnly?: boolean;
@@ -207,8 +205,7 @@ export function PostCard({
   return (
     <article
       id={`post-${post.id}`}
-      style={{ animationDelay: `${Math.min(index, 6) * 50}ms` }}
-      className={`card animate-rise p-4 transition-shadow hover:shadow-raised ${deleting ? 'opacity-60' : ''}`}
+      className={`card p-5 sm:p-6 ${deleting ? 'opacity-60' : ''}`}
     >
       <header className="flex items-start gap-3">
         {/* Picture and name both open the author's profile. The picture link
@@ -234,7 +231,7 @@ export function PostCard({
             <VerifiedBadge verified={post.author.verified} />
             {!isOwn && <FollowingBadge nickname={post.author.nickname} />}
             <span
-              className="rounded-md bg-surface-inset px-1.5 py-0.5 text-2xs font-semibold text-fg-muted"
+              className="rounded-full bg-canvas px-2 py-0.5 text-2xs font-medium text-fg-muted"
             >
               {post.author.university}
             </span>
@@ -266,7 +263,7 @@ export function PostCard({
               aria-label={t('feed.menu.label')}
               onClick={toggle}
               disabled={deleting}
-              className="rounded-lg p-1.5 text-fg-subtle transition hover:bg-surface-inset hover:text-fg"
+              className="rounded-full p-1.5 text-fg-subtle transition-colors hover:bg-fg/[0.06] hover:text-fg"
             >
               <MoreHorizontal className="h-4 w-4" />
             </button>
@@ -314,7 +311,7 @@ export function PostCard({
       {/* break-words: a pasted URL has no spaces and would otherwise widen the card.
           An image-only post has no text, and no empty paragraph either. */}
       {post.body.trim().length > 0 && (
-        <p className="mt-3 whitespace-pre-wrap break-words text-[0.9375rem] leading-relaxed text-fg">
+        <p className="mt-4 whitespace-pre-wrap break-words text-md leading-relaxed text-fg">
           {splitHashtags(post.body).map((part, i) =>
             part.tag ? (
               <span key={i} className="font-medium text-accent">
@@ -343,7 +340,7 @@ export function PostCard({
       */}
       {post.media.length > 0 && (
         <div
-          className={`mt-3 grid gap-1.5 ${post.media.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}
+          className={`mt-4 grid gap-1.5 ${post.media.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}
         >
           {post.media.map((image) => (
             <a
@@ -352,7 +349,7 @@ export function PostCard({
               target="_blank"
               rel="noopener noreferrer"
               style={{ aspectRatio: clampFeedAspect(post.media[0].width, post.media[0].height) }}
-              className="relative block max-h-[75vh] w-full overflow-hidden rounded-xl border border-edge bg-surface-inset"
+              className="relative block max-h-[75vh] w-full overflow-hidden rounded-xl bg-surface-inset"
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- already
                   re-encoded, bounded WebP; next/image would add a loader hop. */}
@@ -381,8 +378,7 @@ export function PostCard({
             <button
               key={tag}
               type="button"
-              className="rounded-full bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent
- transition hover:bg-accent-soft"
+              className="rounded-full bg-canvas px-2.5 py-1 text-xs font-medium text-accent"
             >
               #{tag}
             </button>
@@ -396,7 +392,7 @@ export function PostCard({
         </p>
       )}
 
-      <footer className="mt-3.5 flex items-center gap-1 border-t border-edge pt-2.5">
+      <footer className="-mx-2 -mb-2 mt-4 flex items-center gap-1">
         <ActionButton
           icon={Heart}
           label={t('feed.like')}
@@ -407,7 +403,7 @@ export function PostCard({
           onClick={readOnly ? undefined : toggleLike}
           disabled={readOnly}
         />
-        {viewerId && <button type="button" onClick={() => void toggleSaved()} disabled={saving} aria-pressed={saved} aria-label={t(saved ? 'feed.menu.removeSavedPost' : 'feed.menu.savePost')} title={t(saved ? 'feed.menu.removeSavedPost' : 'feed.menu.savePost')} className={`ml-auto flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm transition hover:bg-surface-inset disabled:opacity-50 ${saved ? 'text-accent' : 'text-fg-muted'}`}>
+        {viewerId && <button type="button" onClick={() => void toggleSaved()} disabled={saving} aria-pressed={saved} aria-label={t(saved ? 'feed.menu.removeSavedPost' : 'feed.menu.savePost')} title={t(saved ? 'feed.menu.removeSavedPost' : 'feed.menu.savePost')} className={`ml-auto flex items-center gap-1.5 rounded-full px-2.5 py-2 text-sm transition-colors hover:bg-fg/[0.06] disabled:opacity-50 ${saved ? 'text-accent' : 'text-fg-muted'}`}>
           <Bookmark className={`h-[1.05rem] w-[1.05rem] ${saved ? 'fill-current' : ''}`} aria-hidden="true" />
         </button>}
         <ActionButton
@@ -455,8 +451,8 @@ function ActionButton({
       // aria-label carries the count so a screen reader announces
       // "Like, 24" rather than an unlabelled icon next to a bare number.
       aria-label={`${label}, ${count}`}
-      className={`group flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm transition
-                  hover:bg-surface-inset disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent
+      className={`group flex items-center gap-1.5 rounded-full px-3 py-2 text-sm transition-colors
+                  hover:bg-fg/[0.06] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent
                   ${active ? activeClass : 'text-fg-muted'}`}
     >
       <Icon

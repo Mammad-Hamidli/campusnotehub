@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter } from 'next/font/google';
+import { Onest } from 'next/font/google';
 import { cookies, headers } from 'next/headers';
 import { LocaleProvider } from '@/lib/i18n/LocaleProvider';
 import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale } from '@/lib/i18n/dictionaries';
@@ -11,7 +11,6 @@ import { FeedbackProvider } from '@/components/ui/Feedback';
 import { FollowingProvider } from '@/components/social/Following';
 import { LiveNotificationsProvider } from '@/components/notifications/LiveNotifications';
 import { getViewer } from '@/lib/auth/session';
-import { WarmBackdrop } from '@/components/ui/WarmBackdrop';
 import { NavigationTrail } from '@/components/ui/BackLink';
 import { SupportWidget } from '@/components/contact/SupportWidget';
 // Imported from constants.ts, NOT from the 'use client' provider: a plain
@@ -23,29 +22,56 @@ import {
   isThemePreference,
   type ThemePreference,
 } from '@/lib/theme/constants';
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/seo/site';
 import './globals.css';
 
-const inter = Inter({
+const onest = Onest({
   subsets: ['latin', 'latin-ext', 'cyrillic'], // latin-ext = AZ diacritics, cyrillic = RU
-  variable: '--font-inter',
+  variable: '--font-onest',
   display: 'swap',
 });
 
+/**
+ * Site-wide SEO and link-preview defaults.
+ *
+ * - No canonical or og:url here: both are inherited by every child route, so a
+ *   root value would point every page at the home page. Pages set their own
+ *   `alternates.canonical`.
+ * - No og/twitter title or description: Next fills them from each page's own
+ *   resolved title and description, so a shared /about link reads "About".
+ * - The 1200x630 preview image is src/app/opengraph-image.tsx (and
+ *   twitter-image.tsx), which Next emits with width, height, type and alt.
+ */
 export const metadata: Metadata = {
-  metadataBase: new URL('https://www.campusnotehub.com'),
+  metadataBase: SITE_URL,
+  applicationName: SITE_NAME,
   title: {
-    default: 'CampusNoteHub — Notes, mentors and campus life',
-    template: '%s · CampusNoteHub',
+    default: SITE_TITLE,
+    template: `%s · ${SITE_NAME}`,
   },
-  description:
-    'The verified platform for Azerbaijani university students: peer study notes, 1-on-1 mentorship with working professionals, and a campus feed.',
+  description: SITE_DESCRIPTION,
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
+  },
   openGraph: {
     type: 'website',
-    siteName: 'CampusNoteHub',
+    siteName: SITE_NAME,
     locale: 'az_AZ',
     alternateLocale: ['en_US', 'ru_RU'],
-    images: ['/brand/campus-hub-logo.svg'],
   },
+  twitter: {
+    card: 'summary_large_image',
+  },
+  // Stops iOS Safari turning numbers and addresses in posts into tap targets.
+  formatDetection: { telephone: false, email: false, address: false },
   /**
    * The tab icon is NOT declared here on purpose.
    *
@@ -65,8 +91,8 @@ export const viewport: Viewport = {
    * directly above the new one.
    */
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F6F8FB' },
-    { media: '(prefers-color-scheme: dark)', color: '#111620' },
+    { media: '(prefers-color-scheme: light)', color: '#FFFFFF' },
+    { media: '(prefers-color-scheme: dark)', color: '#0B0D16' },
   ],
   width: 'device-width',
   initialScale: 1,
@@ -107,7 +133,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const ssrTheme = themePreference === 'dark' ? 'dark' : 'light';
 
   return (
-    <html lang={locale} data-theme={ssrTheme} className={inter.variable} suppressHydrationWarning>
+    <html lang={locale} data-theme={ssrTheme} className={onest.variable} suppressHydrationWarning>
       <head>
         {/* Synchronous and inline on purpose: anything deferred runs after the
             first paint, which is exactly the frame the user sees flash white. */}
@@ -137,12 +163,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100]
- focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-sm
+                     focus:rounded-full focus:bg-accent focus:px-4 focus:py-2 focus:text-sm
                      focus:font-medium focus:text-accent-fg"
         >
           Skip to content
         </a>
-        <WarmBackdrop />
         <ThemeProvider initialPreference={themePreference}>
           <LocaleProvider initialLocale={locale}>
             {/* Toasts and confirmation dialogs for every route, admin included.

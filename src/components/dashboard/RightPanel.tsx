@@ -206,7 +206,7 @@ export function FeedAdCard({ ad }: { ad: FeedAd }) {
           <Megaphone className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
           {t('dashboard.feedAd.title')}
         </h2>
-        <span className="rounded-md border border-edge px-1.5 py-0.5 text-2xs font-medium uppercase tracking-wide text-fg-subtle">
+        <span className="rounded-md border border-edge px-1.5 py-0.5 text-xs font-medium text-fg-subtle">
           {t('dashboard.feedAd.badge')}
         </span>
       </header>

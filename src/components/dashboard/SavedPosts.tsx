@@ -50,7 +50,7 @@ export function SavedPosts({ viewerId, readOnly }: { viewerId: string; readOnly:
           <button type="button" onClick={() => { setPosts(null); setReloadKey((value) => value + 1); }} className="btn-secondary px-3 py-1.5 text-xs">{t('common.retry')}</button>
         </div>
       ) : posts.length ? (
-        posts.map((post, index) => <PostCard key={post.id} post={post} index={index} viewerId={viewerId} readOnly={readOnly} onDeleted={(id) => setPosts((previous) => previous?.filter((item) => item.id !== id) ?? [])} onSavedChange={(id, saved) => { if (!saved) setPosts((previous) => previous?.filter((item) => item.id !== id) ?? []); }} />)
+        posts.map((post) => <PostCard key={post.id} post={post} viewerId={viewerId} readOnly={readOnly} onDeleted={(id) => setPosts((previous) => previous?.filter((item) => item.id !== id) ?? [])} onSavedChange={(id, saved) => { if (!saved) setPosts((previous) => previous?.filter((item) => item.id !== id) ?? []); }} />)
       ) : (
         <p className="card flex items-center gap-2 p-5 text-sm text-fg-muted"><Bookmark className="h-4 w-4" aria-hidden="true" />{t('feed.saved.empty')}</p>
       )}

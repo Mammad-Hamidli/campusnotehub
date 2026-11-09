@@ -1,3 +1,4 @@
+import { isSafeInternalPath } from '@/lib/security/safe-redirect';
 import { z } from 'zod';
 
 /** Firestore auto-ids, and nothing that could be read as a document path. */
@@ -13,7 +14,7 @@ const IMAGE_URL = /^\/api\/media\/[A-Za-z0-9_-]{1,64}$/;
 
 /** A same-site path (no protocol-relative `//host`, no `\` tricks) or https. */
 function isSafeActionUrl(url: string): boolean {
-  if (url.startsWith('/')) return !url.startsWith('//') && !url.includes('\\');
+  if (url.startsWith('/')) return isSafeInternalPath(url);
   return /^https:\/\//i.test(url);
 }
 

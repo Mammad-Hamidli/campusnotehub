@@ -81,7 +81,7 @@ export default async function SessionPage({ params, searchParams }: Props) {
   const otherName = other && !other.deletedAt ? other.nickname : null;
 
   return (
-    <main id="main" className="min-h-dvh bg-surface-muted">
+    <main id="main" className="min-h-dvh bg-canvas">
       <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">
         <BackLink fallbackHref={role === 'mentor' ? '/mentors/dashboard' : '/notifications'} />
 

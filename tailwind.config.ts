@@ -1,26 +1,26 @@
 import type { Config } from 'tailwindcss';
 
 /**
- * campusnotehub design system — editorial / neo-minimalist.
+ * campusnotehub design system — "ballpoint and highlighter".
+ *
+ * The product is students' notes, so the interface is a clean sheet: white
+ * paper, chalk-grey tiles, blue-black ink, a ballpoint blue for everything
+ * you can act on, and a highlighter that marks whatever is selected.
  *
  * Every colour is a CSS variable defined in globals.css, so light and dark are
  * one token swap rather than a `dark:` prefix on every element. Components
- * reference roles (`bg-surface`, `text-muted`) and never raw palette steps.
+ * reference roles (`bg-surface`, `text-fg-muted`) and never raw palette steps.
  *
- * Three rules that keep this from drifting back into template territory:
+ * Rules that keep it minimal:
  *
- *  1. FIVE hues, ONE meaning each. Blue carries every interactive affordance,
- *     orange is the brand highlight, green is verified identity, yellow is
- *     action-needed, red is destructive. A colour is never used decoratively,
- *     which is what keeps five accents from reading as chaos. No gradient ever
- *     carries meaning, and no heading is a gradient.
- *  2. Borders do the work, not shadows. Hairline `1px` separators at low
- *     contrast, with shadows reserved for genuinely floating layers (menus,
- *     popovers). Big soft drop-shadows on static cards are the single most
- *     recognisable tell of a generated layout.
- *  3. A tight type scale. The display size tops out around 3.25rem, not 6rem.
- *     Oversized hero text is the other tell, and it reads worse in Azerbaijani
- *     and Russian, where strings run 15-30% longer than English.
+ *  1. One meaning per hue. Ballpoint (`accent`) = interactive, highlighter
+ *     (`mark`) = selected / you are here, green = verified, amber = action
+ *     needed, red = destructive. Logo orange (`brand`) belongs to the mark.
+ *  2. Fill, not outline. Tiles are chalk on paper with no border and no
+ *     shadow; shadows are only for layers that float (menus, popovers).
+ *  3. Radius follows size: pill controls, 12px fields, 20px tiles.
+ *  4. Nothing moves on its own except the landing page's one highlighter
+ *     sweep. Motion otherwise only answers what the user did.
  */
 export default {
   darkMode: ['class', '[data-theme="dark"]'],
@@ -67,6 +67,15 @@ export default {
           soft: 'rgb(var(--brand-soft) / <alpha-value>)',
           fg: 'rgb(var(--brand-fg) / <alpha-value>)',
         },
+        /**
+         * Highlighter: "this is the one selected" - the active tab, the chosen
+         * filter, selected text. Never a status and never decoration; text on
+         * it is always `mark-fg` (ink), in both themes.
+         */
+        mark: {
+          DEFAULT: 'rgb(var(--mark) / <alpha-value>)',
+          fg: 'rgb(var(--mark-fg) / <alpha-value>)',
+        },
         // --- semantic status ----------------------------------------------
         verified: {
           DEFAULT: 'rgb(var(--verified) / <alpha-value>)',
@@ -86,42 +95,49 @@ export default {
       },
 
       fontFamily: {
-        sans: ['var(--font-inter)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        // Onest: one family for everything. Drawn for Cyrillic and Latin
+        // together, so RU and AZ (ə, ğ, ı, ş) set as evenly as English.
+        sans: ['var(--font-onest)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
 
       /**
-       * Deliberately compressed. `display` is the largest thing on any page and
-       * it is 3.25rem, not 6rem. Negative tracking on the large sizes is what
-       * makes a UI look drawn rather than defaulted.
+       * A 1.2 ratio from a 14px body, with tracking tightening as size grows.
+       * `display` is the landing headline only; it tops out at 4.25rem because
+       * the Russian headline runs ~80 characters and must still balance onto
+       * three lines.
        */
       fontSize: {
-        '2xs': ['0.6875rem', { lineHeight: '1rem', letterSpacing: '0.01em' }],
+        '2xs': ['0.6875rem', { lineHeight: '1rem', letterSpacing: '0.005em' }],
         xs: ['0.75rem', { lineHeight: '1.125rem' }],
         sm: ['0.8125rem', { lineHeight: '1.25rem' }],
         base: ['0.875rem', { lineHeight: '1.5rem' }],
         md: ['0.9375rem', { lineHeight: '1.5rem' }],
-        lg: ['1.0625rem', { lineHeight: '1.625rem', letterSpacing: '-0.005em' }],
-        xl: ['1.25rem', { lineHeight: '1.75rem', letterSpacing: '-0.01em' }],
-        '2xl': ['1.5rem', { lineHeight: '2rem', letterSpacing: '-0.018em' }],
-        '3xl': ['1.875rem', { lineHeight: '2.25rem', letterSpacing: '-0.022em' }],
-        display: ['clamp(2rem, 4.2vw, 3.25rem)', { lineHeight: '1.08', letterSpacing: '-0.03em' }],
+        lg: ['1.0625rem', { lineHeight: '1.625rem', letterSpacing: '-0.01em' }],
+        xl: ['1.3125rem', { lineHeight: '1.75rem', letterSpacing: '-0.02em' }],
+        '2xl': ['1.625rem', { lineHeight: '2rem', letterSpacing: '-0.025em' }],
+        '3xl': ['2rem', { lineHeight: '2.375rem', letterSpacing: '-0.03em' }],
+        '4xl': ['2.5rem', { lineHeight: '2.75rem', letterSpacing: '-0.035em' }],
+        display: ['clamp(2.25rem, 5.4vw, 4.25rem)', { lineHeight: '1.02', letterSpacing: '-0.042em' }],
       },
 
+      /** Radius follows size: fields 12px, tiles 20px, big panels 28px. */
       borderRadius: {
         DEFAULT: '0.5rem',
-        lg: '0.625rem',
-        xl: '0.875rem',
-        '2xl': '1.125rem',
+        md: '0.5rem',
+        lg: '0.75rem',
+        xl: '1rem',
+        '2xl': '1.25rem',
+        '3xl': '1.75rem',
       },
 
       /**
-       * Shadows are for floating layers only. `raised` is nearly invisible on
-       * purpose — it separates a menu from the page without announcing itself.
+       * Floating layers only. A crisp 1px contact line plus one long, faint
+       * fall-off reads as "lifted" without the generic soft blur.
        */
       boxShadow: {
-        raised: '0 1px 2px rgb(var(--shadow) / 0.06), 0 4px 12px -4px rgb(var(--shadow) / 0.10)',
-        overlay: '0 4px 8px -2px rgb(var(--shadow) / 0.10), 0 16px 40px -8px rgb(var(--shadow) / 0.22)',
+        raised: '0 0 0 1px rgb(var(--shadow) / 0.05), 0 6px 16px -8px rgb(var(--shadow) / 0.18)',
+        overlay: '0 0 0 1px rgb(var(--shadow) / 0.06), 0 24px 48px -16px rgb(var(--shadow) / 0.28)',
         focus: '0 0 0 3px rgb(var(--accent) / 0.28)',
       },
 
@@ -147,11 +163,6 @@ export default {
         },
         marquee: { from: { transform: 'translateX(0)' }, to: { transform: 'translateX(-50%)' } },
         shimmer: { to: { transform: 'translateX(100%)' } },
-        // Landing page only: slow drift for the floating social bubbles.
-        float: {
-          '0%, 100%': { transform: 'translate3d(0, 0, 0) rotate(var(--tilt, 0deg))' },
-          '50%': { transform: 'translate3d(0, -10px, 0) rotate(var(--tilt, 0deg))' },
-        },
       },
       animation: {
         'fade-in': 'fade-in 200ms ease-out both',
@@ -159,7 +170,6 @@ export default {
         'scale-in': 'scale-in 140ms cubic-bezier(0.22, 1, 0.36, 1) both',
         marquee: 'marquee 48s linear infinite',
         shimmer: 'shimmer 1.6s infinite',
-        float: 'float 6s ease-in-out infinite',
         // The verified ring on avatars turns slowly (Tailwind's own `spin`).
         'spin-slow': 'spin 8s linear infinite',
       },

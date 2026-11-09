@@ -2,7 +2,12 @@ import type { Metadata } from 'next';
 import { MentorsList } from '@/components/mentors/MentorsList';
 import { getViewer } from '@/lib/auth/session';
 
-export const metadata: Metadata = { title: 'PocketMentor' };
+export const metadata: Metadata = {
+  title: 'PocketMentor',
+  description:
+    'Book 1-on-1 sessions with verified working professionals who mentor university students in Azerbaijan.',
+  alternates: { canonical: '/mentors' },
+};
 
 /** The directory reflects live approval state, so it is never prerendered. */
 export const dynamic = 'force-dynamic';
@@ -19,7 +24,7 @@ export default async function MentorsPage() {
   // The root layout already made this (memoised) read; a guest's Back goes home.
   const viewer = await getViewer();
   return (
-    <main id="main" className="min-h-dvh bg-surface-muted">
+    <main id="main" className="min-h-dvh bg-canvas">
       <MentorsList backHref={viewer ? '/dashboard' : '/'} />
     </main>
   );

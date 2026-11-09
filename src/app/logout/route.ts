@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { safeInternalPath } from '@/lib/security/safe-redirect';
 import {
   COOKIE_ACCESS,
   COOKIE_REFRESH,
@@ -100,7 +101,7 @@ export async function GET(request: NextRequest) {
    * Same-origin paths only: `//host` and `/\host` would be open redirects.
    */
   const next = request.nextUrl.searchParams.get('next');
-  const target = next && /^\/(?![/\\])/.test(next) ? next : '/';
+  const target = safeInternalPath(next, '/');
 
   const response = NextResponse.redirect(new URL(target, request.url));
   clearSessionCookies(response);

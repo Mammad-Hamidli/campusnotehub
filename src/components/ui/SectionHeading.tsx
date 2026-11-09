@@ -12,7 +12,7 @@ export function SectionHeading({
   title,
   subtitle,
   as: Heading = 'h1',
-  tone = 'text-accent bg-accent-soft',
+  tone = 'bg-fg text-canvas',
 }: {
   icon: LucideIcon;
   title: string;
@@ -21,12 +21,12 @@ export function SectionHeading({
   tone?: string;
 }) {
   return (
-    <div className="flex min-w-0 items-start gap-3">
-      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone}`}>
-        <Icon className="h-5 w-5" aria-hidden="true" />
+    <div className="flex min-w-0 items-center gap-4">
+      <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${tone}`}>
+        <Icon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <Heading className="text-xl font-bold tracking-tight text-fg">{title}</Heading>
+        <Heading className="text-2xl font-semibold text-fg">{title}</Heading>
         {subtitle && <p className="mt-0.5 text-sm text-fg-muted">{subtitle}</p>}
       </div>
     </div>

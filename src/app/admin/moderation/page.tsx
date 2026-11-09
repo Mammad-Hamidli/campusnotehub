@@ -21,7 +21,7 @@ export const metadata: Metadata = {
  */
 export default function ModerationPage() {
   return (
-    <main id="main" className="min-h-dvh bg-surface-muted">
+    <main id="main" className="min-h-dvh bg-canvas">
       <ModerationConsole />
     </main>
   );

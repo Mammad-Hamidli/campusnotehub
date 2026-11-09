@@ -137,7 +137,6 @@ export function MentorsList({
         <SectionHeading
           as={Heading}
           icon={GraduationCap}
-          tone="text-verified bg-verified-soft"
           title={t('mentors.title')}
           subtitle={t('mentors.subtitle')}
         />

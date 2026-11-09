@@ -3,7 +3,11 @@ import { NotesList } from '@/components/notes/NotesList';
 import { getViewer } from '@/lib/auth/session';
 import { can } from '@/lib/permissions';
 
-export const metadata: Metadata = { title: 'UniNotes' };
+export const metadata: Metadata = {
+  title: 'UniNotes',
+  description: 'Free class notes shared by verified university students across Azerbaijan.',
+  alternates: { canonical: '/notes' },
+};
 
 /** Reads the session to decide whether to offer uploading, so never prerendered. */
 export const dynamic = 'force-dynamic';
@@ -17,7 +21,7 @@ export const dynamic = 'force-dynamic';
 export default async function NotesPage() {
   const viewer = await getViewer();
   return (
-    <main id="main" className="min-h-dvh bg-surface-muted">
+    <main id="main" className="min-h-dvh bg-canvas">
       <NotesList canUpload={can(viewer, 'notes:share')} backHref={viewer ? '/dashboard' : '/'} />
     </main>
   );

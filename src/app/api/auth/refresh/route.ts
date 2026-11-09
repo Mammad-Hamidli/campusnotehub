@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { markRefreshed, rotateSession, UnauthorizedError } from '@/lib/auth/session';
+import { safeInternalPath } from '@/lib/security/safe-redirect';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,7 +27,7 @@ export const dynamic = 'force-dynamic';
 
 /** Same-origin paths only: `//host` and `/\host` would be open redirects. */
 function safeNext(value: string | null): string {
-  return value && /^\/(?![/\\])/.test(value) ? value : '/dashboard';
+  return safeInternalPath(value, '/dashboard');
 }
 
 async function refresh(request: NextRequest) {

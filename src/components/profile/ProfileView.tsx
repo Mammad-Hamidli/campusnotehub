@@ -145,7 +145,7 @@ export function ProfileView() {
           ['profile.stats.following', me._count.following],
         ] as const).map(([labelKey, value]) => (
           <div key={labelKey} className="card p-3">
-            <p className="text-2xs uppercase tracking-wide text-fg-subtle">{t(labelKey)}</p>
+            <p className="text-xs text-fg-subtle">{t(labelKey)}</p>
             {/* Real counts from the database. These used to be invented
                 numbers baked into the component. */}
             <p className="mt-1 text-xl font-bold tabular-nums text-fg">{value}</p>
@@ -167,7 +167,7 @@ export function ProfileView() {
             ['profile.fields.joined', new Date(me.createdAt).toISOString().slice(0, 10)],
           ] as const).map(([labelKey, value]) => (
             <div key={labelKey} className="min-w-0">
-              <dt className="text-2xs uppercase tracking-wide text-fg-subtle">{t(labelKey)}</dt>
+              <dt className="text-xs text-fg-subtle">{t(labelKey)}</dt>
               <dd className="mt-0.5 break-words text-sm text-fg">{value}</dd>
             </div>
           ))}
@@ -196,7 +196,7 @@ export function ProfileView() {
             ['profile.fields.phone', me.showPhone],
           ] as const).map(([labelKey, value]) => (
             <div key={labelKey}>
-              <dt className="text-2xs uppercase tracking-wide text-fg-subtle">{t(labelKey)}</dt>
+              <dt className="text-xs text-fg-subtle">{t(labelKey)}</dt>
               <dd className="mt-0.5 font-mono text-2xs text-fg-muted">{value}</dd>
             </div>
           ))}

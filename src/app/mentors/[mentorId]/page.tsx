@@ -22,7 +22,7 @@ export default async function MentorProfilePage({
   const { mentorId } = await params;
 
   return (
-    <main id="main" className="min-h-dvh bg-surface-muted">
+    <main id="main" className="min-h-dvh bg-canvas">
       <MentorProfile mentorId={mentorId} />
     </main>
   );

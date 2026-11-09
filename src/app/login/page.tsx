@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { getViewer } from '@/lib/auth/session';
 import { homePathFor } from '@/lib/auth/home';
+import { isSafeInternalPath } from '@/lib/security/safe-redirect';
 import { enabledProviders } from '@/lib/auth/oauth/providers';
 
 export const metadata: Metadata = { title: 'Log in', robots: { index: false, follow: false } };
@@ -53,7 +54,7 @@ export default async function LoginPage({
 
   if (viewer) {
     /** Same-origin paths only - `//host` and `/\host` would be open redirects. */
-    const safeNext = next && /^\/(?![/\\])/.test(next) ? next : null;
+    const safeNext = isSafeInternalPath(next) ? next : null;
     redirect(safeNext ?? homePathFor(viewer));
   }
 

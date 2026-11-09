@@ -365,11 +365,11 @@ export function DashboardShell({
    */
   if (loading || !viewer) {
     return (
-      <div className="flex min-h-dvh w-full max-w-full items-center justify-center overflow-x-clip bg-surface-muted">
+      <div className="flex min-h-dvh w-full max-w-full items-center justify-center overflow-x-clip bg-canvas">
         <div className="w-full max-w-md space-y-3 px-4" aria-busy="true">
-          <div className="h-8 w-40 animate-pulse rounded bg-surface" />
-          <div className="h-28 animate-pulse rounded-xl bg-surface" />
-          <div className="h-28 animate-pulse rounded-xl bg-surface" />
+          <div className="h-9 w-48 animate-pulse rounded-full bg-surface" />
+          <div className="h-32 animate-pulse rounded-2xl bg-surface" />
+          <div className="h-32 animate-pulse rounded-2xl bg-surface" />
         </div>
       </div>
     );
@@ -399,7 +399,7 @@ export function DashboardShell({
       bounds the page without creating a scroll container, which would break
       the sticky mobile bar and desktop rail.
     */
-    <div className="flex min-h-dvh w-full max-w-full flex-col overflow-x-clip bg-surface-muted lg:flex-row">
+    <div className="flex min-h-dvh w-full max-w-full flex-col overflow-x-clip bg-canvas lg:flex-row">
       <Sidebar
         active={tab}
         onSelect={(next) => {
@@ -412,29 +412,29 @@ export function DashboardShell({
 
       {/* Bottom padding below lg clears the Sidebar's fixed tab bar (h-14 + safe area). */}
       <main id="main" className="w-full min-w-0 max-w-full flex-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-        <div className="mx-auto flex w-full max-w-6xl gap-6 px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-6xl gap-10 px-4 py-5 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
           <div className="min-w-0 flex-1">
             {mentorTodo && (
-              <div className="card animate-rise mb-5 border-accent/30 bg-accent-soft p-4">
-                <h2 className="text-sm font-semibold text-fg">
+              <div className="card mb-6 bg-accent-soft p-5">
+                <h2 className="text-md font-semibold text-fg">
                   {t('dashboard.mentorPrompt.title')}
                 </h2>
-                <p className="mt-1 text-sm leading-relaxed text-fg-muted">
+                <p className="mt-1 max-w-prose text-sm leading-relaxed text-fg-muted">
                   {t('dashboard.mentorPrompt.body')}
                 </p>
-                <Link href="/mentors/apply" className="btn-primary mt-3.5 px-4 py-2 text-sm">
+                <Link href="/mentors/apply" className="btn-primary mt-4">
                   {t('dashboard.mentorPrompt.cta')}
                 </Link>
               </div>
             )}
 
             {viewer.profileIncomplete && (
-              <div className="card animate-rise mb-5 border-warn/40 bg-warn-soft p-4">
-                <h2 className="text-sm font-semibold text-fg">{t('onboarding.banner.title')}</h2>
-                <p className="mt-1 text-sm leading-relaxed text-fg-muted">
+              <div className="card mb-6 bg-warn-soft p-5">
+                <h2 className="text-md font-semibold text-fg">{t('onboarding.banner.title')}</h2>
+                <p className="mt-1 max-w-prose text-sm leading-relaxed text-fg-muted">
                   {t('onboarding.banner.body', { handle: viewer.nickname })}
                 </p>
-                <Link href="/onboarding" className="btn-primary mt-3.5 px-4 py-2 text-sm">
+                <Link href="/onboarding" className="btn-primary mt-4">
                   {t('onboarding.banner.cta')}
                 </Link>
               </div>
@@ -442,14 +442,14 @@ export function DashboardShell({
 
             <div className="relative">
               <DashboardAnnouncement />
-              <header className="mb-5">
-                <h1 className="text-xl font-bold tracking-tight text-fg">
+              <header className="mb-8">
+                <h1 className="text-3xl font-semibold text-fg">
                   {t('dashboard.greeting', { name: viewer.nickname })}
                   {/* Inline and em-sized: shorter than the line box, so the
                       heading's height is unchanged. */}
                   <GradCap className="ml-2 w-[1.3em] align-[-0.12em]" />
                 </h1>
-                <p className="mt-0.5 text-sm text-fg-muted">{t('dashboard.subtitle')}</p>
+                <p className="mt-1.5 text-md text-fg-muted">{t('dashboard.subtitle')}</p>
               </header>
             </div>
 
@@ -466,7 +466,7 @@ export function DashboardShell({
                 }}
               />
             ) : tab === 'feed' ? (
-              <div className="space-y-4">
+              <div className="space-y-5">
                 {/* View-only until the profile is finished - the server refuses
                     the post anyway (permissions.can), so do not offer it. */}
                 {!viewer.profileIncomplete && <Composer author={viewer} initialTemplates={viewer.hashtagTemplates} onPost={handleNewPost} />}
@@ -498,10 +498,10 @@ export function DashboardShell({
                           accent makes accent-fg correct in both themes and
                           makes the selection legible at a glance.
                         */
-                        className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+                        className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm transition-colors duration-150 ${
                           active
-                            ? 'bg-accent text-accent-fg'
-                            : 'border border-edge bg-surface text-fg-muted hover:border-edge-strong hover:bg-surface-muted'
+                            ? 'is-marked'
+                            : 'bg-surface text-fg-muted hover:bg-surface-muted hover:text-fg'
                         }`}
                       >
                         {option === 'all' ? t('feed.filters.all') : option}
@@ -511,13 +511,12 @@ export function DashboardShell({
                 </div>
 
                 {visiblePosts.length === 0 ? (
-                  <p className="card p-10 text-center text-sm text-fg-muted">{t('feed.empty')}</p>
+                  <p className="card px-6 py-14 text-center text-md text-fg-muted">{t('feed.empty')}</p>
                 ) : (
-                  visiblePosts.map((post, i) => (
+                  visiblePosts.map((post) => (
                     <PostCard
                       key={post.id}
                       post={post}
-                      index={i}
                       viewerId={viewer.id}
                       readOnly={viewer.profileIncomplete}
                       onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
@@ -550,7 +549,7 @@ export function DashboardShell({
               tablet these widgets would sit 4+ screens below the composer,
               where nobody scrolls to. Search and full-screen Messages have
               dedicated navigation tabs; the quick DM remains available here. */}
-          <aside className="hidden w-80 shrink-0 space-y-4 xl:block">
+          <aside className="hidden w-80 shrink-0 space-y-5 xl:block">
             {/* Keep Quick DM in the rail except while its full-screen tab is open. */}
             {tab !== 'messages' && (
               <MessagesPanel openPeer={chatPeer} onOpenPeer={setChatPeer} />
@@ -571,7 +570,7 @@ export function DashboardShell({
           title={t('feed.scrollToTop')}
           aria-hidden={!showScrollTop}
           tabIndex={showScrollTop ? 0 : -1}
-          className={`fixed bottom-5 left-1/2 z-30 flex h-11 w-11 -translate-x-1/2 items-center justify-center rounded-full bg-accent text-accent-fg shadow-raised transition-all duration-200 hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${showScrollTop ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0'}`}
+          className={`fixed bottom-5 left-1/2 z-30 flex h-11 w-11 -translate-x-1/2 items-center justify-center rounded-full bg-fg text-canvas shadow-overlay transition-all duration-200 hover:bg-fg/90 ${showScrollTop ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0'}`}
         >
           <ArrowUp className="h-5 w-5" aria-hidden="true" />
         </button>

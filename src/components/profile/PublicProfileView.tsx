@@ -59,8 +59,8 @@ export function PublicProfileView({
       <BackLink fallbackHref={signedIn ? '/dashboard' : '/'} />
 
       <header className="card mt-3 overflow-hidden">
-        {/* A colourful cover strip - the same palette as the verified ring. */}
-        <div className="fun-cta h-24 opacity-80 sm:h-28" aria-hidden="true" />
+        {/* A plain cover band, one step darker than the tile. */}
+        <div className="h-24 bg-surface-inset sm:h-28" aria-hidden="true" />
 
         <div className="px-5 pb-5">
           <div className="-mt-12 flex flex-wrap items-end justify-between gap-3">
@@ -123,7 +123,7 @@ export function PublicProfileView({
               ['profile.stats.following', profile.counts.following],
             ] as const).map(([labelKey, value]) => (
               <div key={labelKey} className="flex min-w-0 flex-col-reverse">
-                <dt className="truncate text-2xs uppercase tracking-wide text-fg-subtle">{t(labelKey)}</dt>
+                <dt className="truncate text-xs text-fg-subtle">{t(labelKey)}</dt>
                 <dd className="text-lg font-bold tabular-nums text-fg">{value}</dd>
               </div>
             ))}
@@ -142,11 +142,10 @@ export function PublicProfileView({
         ) : posts.length === 0 ? (
           <p className="card p-8 text-center text-sm text-fg-muted">{t('publicProfile.noPosts')}</p>
         ) : (
-          posts.map((post, i) => (
+          posts.map((post) => (
             <PostCard
               key={post.id}
               post={post}
-              index={i}
               viewerId={viewerId}
               readOnly={!signedIn || viewOnly}
               onDeleted={(id) => setPosts((prev) => prev?.filter((p) => p.id !== id) ?? prev)}

@@ -12,7 +12,7 @@ export default async function Page() {
   await requirePageSession('/bookmarks');
 
   return (
-    <main id="main" className="min-h-dvh bg-surface-muted">
+    <main id="main" className="min-h-dvh bg-canvas">
       <NotesList source="saved" />
     </main>
   );

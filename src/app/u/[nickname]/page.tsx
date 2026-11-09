@@ -41,7 +41,7 @@ export default async function PublicProfilePage({ params }: Params) {
   if (!profile) notFound();
 
   return (
-    <main id="main" className="min-h-dvh bg-surface-muted">
+    <main id="main" className="min-h-dvh bg-canvas">
       <PublicProfileView
         profile={profile}
         viewerId={viewer?.id ?? null}

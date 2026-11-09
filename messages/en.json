@@ -1223,6 +1223,22 @@
     },
     "universities": {
       "title": "Participating universities"
+    },
+    "preview": {
+      "you": "You",
+      "now": "now",
+      "postBody": "Study group for the Calculus II midterm on Thursday? Library, 3rd floor, after 16:00.",
+      "tag": "calculus",
+      "noteTitle": "Calculus II: midterm summary",
+      "noteMeta": "PDF, 12 pages",
+      "free": "Free",
+      "mentorTitle": "Career chat with a product manager",
+      "mentorTime": "Thursday, 18:00",
+      "mentorLength": "30 min",
+      "mentorAction": "Request",
+      "universitiesTitle": "Students from",
+      "universitiesMore": "+{count} more",
+      "universitiesLess": "Show fewer"
     }
   },
   "register": {

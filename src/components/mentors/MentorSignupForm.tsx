@@ -18,6 +18,7 @@ import {
 } from '@/components/register/types';
 import { normalizeAzPhone } from '@/lib/auth/phone';
 import { MENTOR_DASHBOARD_PATH } from '@/lib/site';
+import { isSafeInternalPath } from '@/lib/security/safe-redirect';
 
 /**
  * Mentor signup at /mentors/join.
@@ -155,7 +156,7 @@ export function MentorSignupForm() {
 
       submittedRef.current = true;
       toast.success(t('register.created'));
-      const next = typeof body.next?.href === 'string' && body.next.href.startsWith('/') ? body.next.href : null;
+      const next = isSafeInternalPath(body.next?.href) ? body.next.href : null;
       router.push(next ?? MENTOR_DASHBOARD_PATH);
     } catch {
       setFormError('errors.generic');
@@ -204,7 +205,7 @@ export function MentorSignupForm() {
 
   return (
     <div className="mx-auto w-full max-w-lg animate-rise">
-      <p className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-2xs font-semibold uppercase tracking-wide text-accent">
+      <p className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent">
         <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
         {t('mentors.join.badge')}
       </p>

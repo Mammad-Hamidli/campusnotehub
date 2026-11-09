@@ -11,135 +11,102 @@
 @layer base {
   /*
    * ---------------------------------------------------------------------------
-   * THE PALETTE IS DERIVED FROM THE LOGO, NOT CHOSEN ALONGSIDE IT
+   * BALLPOINT AND HIGHLIGHTER
    * ---------------------------------------------------------------------------
-   * logos/campus-hub-logo.svg is drawn in exactly two colours: a deep navy
-   * (#173F6E) and an orange (#E85B24). Every accent below is pinned to one of
-   * those two hues or sits at an even interval between them, which is what
-   * makes five accent colours read as one system rather than as five decisions.
+   * The product is students' notes, so the palette is what notes are made of:
    *
-   *   blue    --accent    the navy, lifted to an interactive weight
-   *   orange  --brand     the logo orange, the only warm highlight
-   *   green   --verified  identity confirmed
-   *   yellow  --warn      action needed
-   *   red     --danger    destructive or failed
+   *   paper        --canvas    the page itself, pure white
+   *   chalk        --surface   filled tiles, borderless, one step off white
+   *   ink          --fg        blue-black, like fountain-pen ink
+   *   ballpoint    --accent    every interactive affordance
+   *   highlighter  --mark      "this is the selected one", nothing else
    *
-   * Each hue owns ONE meaning. That is the whole discipline: five colours used
-   * for five distinct things is a system, five colours used decoratively is
-   * noise, and the difference is not the palette but the rule.
+   * plus the three status hues (verified / warn / danger) and the logo
+   * orange (--brand), which belongs to the logo mark.
    *
-   * Saturation is held well below the sRGB maximum everywhere (the orange is
-   * the most saturated thing in the product and it is still ~82%), because
-   * fully saturated fills next to each other are exactly what makes an
-   * interface look juvenile.
+   * Tiles are DARKER than the page, not lighter: white paper with chalk
+   * panels on it. That is what lets cards drop their borders - the fill is
+   * the edge - and is most of why the interface reads as quiet.
    *
    * Values are space-separated RGB triplets so Tailwind's `<alpha-value>` works
    * (`bg-surface/60`). Light is the default; dark overrides via [data-theme].
-   *
-   * The three-way theme switch resolves to a concrete `data-theme` of exactly
-   * "light" or "dark" on <html>. "System" is not a third value on the element —
-   * it is a stored PREFERENCE that resolves to one of the two, and follows the
-   * OS live.
+   * "System" is a stored preference that resolves to one of the two.
    */
   :root {
-    /* A barely-tinted canvas. Pure #FFF page + #FFF card gives no elevation to
-       read, so the canvas carries a trace of the brand navy and cards sit on
-       top of it in white. */
-    --canvas: 246 248 251; /* #F6F8FB */
-    --surface: 255 255 255;
-    --surface-muted: 241 244 249;
-    --surface-inset: 231 236 243;
+    --canvas: 255 255 255; /* paper #FFFFFF */
+    --surface: 243 244 246; /* chalk #F3F4F6 */
+    --surface-muted: 234 236 240; /* #EAECF0 - hover / nested fill */
+    --surface-inset: 223 226 232; /* #DFE2E8 - wells, tracks */
 
-    /* Near-black with the navy in it rather than a neutral grey — text and
-       logo then belong to the same family. */
-    --fg: 15 26 43; /* #0F1A2B */
-    --fg-muted: 76 90 110;
-    --fg-subtle: 120 133 154;
+    --fg: 18 22 40; /* ink #121628 - 17:1 on paper */
+    --fg-muted: 82 88 108; /* #52586C - 6.4:1 on chalk */
+    --fg-subtle: 112 118 138; /* #70768A - 4.5:1 on paper */
 
-    --edge: 225 231 240;
-    --edge-strong: 200 210 224;
+    --edge: 228 231 236;
+    --edge-strong: 202 207 216;
 
-    /* BLUE — the primary interactive colour: the logo navy raised to a weight
-       that carries buttons and links. 6.9:1 on white, so the same value works
-       as a fill behind white text AND as link text. */
-    --accent: 27 92 155; /* #1B5C9B */
-    --accent-hover: 21 74 127;
-    --accent-soft: 232 240 249;
+    /* BALLPOINT - 7.0:1 on paper, 6.4:1 on chalk, so one value works as a
+       button fill behind white text and as link text on either ground. */
+    --accent: 46 59 239; /* #2E3BEF */
+    --accent-hover: 32 42 204;
+    --accent-soft: 236 238 255;
     --accent-fg: 255 255 255;
 
-    /* ORANGE — the logo mark's own colour, darkened just enough to hold white
-       text at 5.2:1. Reserved for brand moments and highlights; it is never a
-       status, so it can never be confused with one. */
+    /* HIGHLIGHTER - a fill, never text. Ink sits on it at 15:1. */
+    --mark: 255 232 77; /* #FFE84D */
+    --mark-fg: 18 22 40;
+
+    /* LOGO ORANGE - darkened just enough to hold white text at 5.2:1. */
     --brand: 194 65 12; /* #C2410C */
     --brand-hover: 166 54 9;
     --brand-soft: 253 238 230;
     --brand-fg: 255 255 255;
 
-    /* GREEN — verified identity. */
     --verified: 15 122 77; /* #0F7A4D */
     --verified-soft: 230 244 236;
     --verified-fg: 11 92 58;
 
-    /* YELLOW — action needed. The DEFAULT is a 3.8:1 amber used for icons,
-       borders and fills (WCAG 1.4.11 wants 3:1 for non-text); `-fg` is the
-       darker value text actually uses. */
+    /* `warn` is for icons/fills (3:1 non-text); `-fg` is what text uses. */
     --warn: 176 121 8; /* #B07908 */
     --warn-soft: 253 244 227;
     --warn-fg: 125 84 5;
 
-    /* RED — destructive and failed. */
     --danger: 192 53 47; /* #C0352F */
     --danger-soft: 252 236 235;
     --danger-fg: 143 38 32;
 
-    --shadow: 15 26 43;
+    --shadow: 18 22 40;
 
     color-scheme: light;
   }
 
   /*
-   * ---------------------------------------------------------------------------
-   * DARK MODE: LIFTED OFF BLACK, ON PURPOSE
-   * ---------------------------------------------------------------------------
-   * The previous canvas was #0B0F19 — 1.10:1 against pure black, which is close
-   * enough that the elevation ladder collapsed: canvas, card and input all read
-   * as "black", so the only thing separating a card from the page was its
-   * border, and the interface looked flat and cheap rather than dark.
-   *
-   * This canvas sits at 1.16:1 against black with each surface a clear step
-   * above the last (1.16 / 1.26 / 1.38 / 1.58). That is what produces depth
-   * without a single shadow, and it is why the theme reads as deliberate.
-   *
-   * Going brighter is the opposite failure: a mid-grey #1E1E1E-style theme
-   * glares in a dark room. This range is the comfortable middle.
-   *
-   * Every accent is re-mixed rather than reused. The light-mode blue (#1B5C9B)
-   * is 2.3:1 here — invisible — so each hue is lightened and desaturated until
-   * it clears 5.5:1 on the card surface, and the fills take near-black text
-   * instead of white.
+   * DARK: the same sheet with the lights off. The canvas carries the ink's
+   * blue so it reads as deliberate rather than as #000, and each surface is
+   * a clear step above the last so tiles still need no border. Every accent
+   * is re-mixed to clear 5.5:1 on the tile surface; fills take ink-dark text.
    */
   [data-theme='dark'] {
-    --canvas: 17 22 32; /* #111620 */
-    --surface: 24 30 42; /* #181E2A */
-    --surface-muted: 31 38 51;
-    --surface-inset: 40 48 63;
+    --canvas: 11 13 22; /* #0B0D16 */
+    --surface: 21 24 36; /* #151824 */
+    --surface-muted: 29 33 47;
+    --surface-inset: 39 44 60;
 
-    --fg: 233 237 245;
-    --fg-muted: 167 178 196;
-    --fg-subtle: 122 134 153;
+    --fg: 236 238 245;
+    --fg-muted: 164 170 188;
+    --fg-subtle: 120 127 147;
 
-    --edge: 42 50 66;
-    --edge-strong: 59 68 87;
+    --edge: 36 40 56;
+    --edge-strong: 54 60 80;
 
-    /* BLUE — the navy cannot survive here, so this is the same hue opened up
-       until it reads as the same colour at 5.7:1. */
-    --accent: 92 155 214; /* #5C9BD6 */
-    --accent-hover: 124 176 227;
-    --accent-soft: 24 41 61;
-    --accent-fg: 11 18 32; /* near-black ON the fill: 6.3:1 */
+    --accent: 140 150 255; /* #8C96FF - 6.6:1 on the tile */
+    --accent-hover: 168 176 255;
+    --accent-soft: 30 34 72;
+    --accent-fg: 11 13 22;
 
-    /* ORANGE — the logo orange itself is close to right on a dark ground; this
-       is it, marginally softened so it does not vibrate against the navy. */
+    --mark: 240 222 90; /* #F0DE5A - toned down so it does not glare */
+    --mark-fg: 11 13 22;
+
     --brand: 239 123 60; /* #EF7B3C */
     --brand-hover: 244 145 91;
     --brand-soft: 56 32 18;
@@ -157,8 +124,6 @@
     --danger-soft: 56 27 27;
     --danger-fg: 248 165 165;
 
-    /* Pure black, so the overlay shadows read as absence of light rather than
-       as a navy smudge. */
     --shadow: 0 0 0;
 
     color-scheme: dark;
@@ -170,31 +135,16 @@
 
   html {
     -webkit-text-size-adjust: 100%;
-    /*
-     * A sticky header is 3.5rem tall on every signed-in screen. Without this,
-     * following an in-page anchor (the error summary's "jump to field" links,
-     * most of all) scrolls the target underneath that bar and the user sees
-     * the field above the one they were sent to.
-     */
+    /* Clears the 3.5rem sticky header when following an in-page anchor (the
+       error summary's "jump to field" links most of all). */
     scroll-padding-top: 4.5rem;
   }
 
   /*
-   * ---------------------------------------------------------------------------
-   * THE 16px FLOOR ON FORM CONTROLS
-   * ---------------------------------------------------------------------------
-   * `.input` is `text-md`, which is 15px - and iOS Safari AUTO-ZOOMS the whole
-   * page whenever a focused control's font is under 16px. That zoom is what
-   * produced the reported symptom: tapping a field on a phone blew the layout
-   * up, the viewport stayed wide after blur, and every screen afterwards
-   * looked shoved to one side with content running off the right edge. It is
-   * not a layout bug at all - it is the browser's accessibility zoom, and no
-   * amount of flex/overflow work fixes it.
-   *
-   * 16px is therefore a FLOOR on touch-sized viewports, applied to the element
-   * types rather than to `.input` so a bare <input> somebody adds later is
-   * covered too. Above `sm` the design's own 15px returns, where no zoom
-   * behaviour exists to trigger.
+   * THE 16px FLOOR ON FORM CONTROLS. iOS Safari auto-zooms the page when a
+   * focused control's font is under 16px, and the zoom sticks after blur -
+   * the layout then looks shoved sideways on every later screen. Applied to
+   * element types so a bare <input> added later is covered too.
    */
   @media (max-width: 639px) {
     input:not([type='checkbox']):not([type='radio']):not([type='range']),
@@ -205,15 +155,9 @@
   }
 
   /*
-   * Touch targets.
-   *
-   * The design's controls are 34-36px tall: right for a mouse, under the 44px
-   * a fingertip needs. Raised only on a COARSE pointer, so the desktop density
-   * the rest of the product is tuned for is untouched, and only on the shared
-   * button classes and form controls - NOT on every <button>, because the
-   * product uses bare buttons as inline text links ("Edit", "Show more") and
-   * a 44px floor there would punch holes through paragraphs and inflate every
-   * card header.
+   * Touch targets: 44px on a coarse pointer, only on the shared button
+   * classes and form controls - bare <button>s are also used as inline text
+   * links, where a 44px floor would punch holes through paragraphs.
    */
   @media (pointer: coarse) {
     .btn,
@@ -224,8 +168,6 @@
       min-height: 2.75rem;
     }
 
-    /* Checkbox and radio hit areas. The box stays visually 16px; the padding
-       around it is what the finger actually lands on. */
     input[type='checkbox'],
     input[type='radio'] {
       min-height: 1.25rem;
@@ -235,19 +177,28 @@
 
   body {
     @apply bg-canvas text-fg antialiased;
-    font-feature-settings: 'cv11', 'ss01', 'calt';
+    font-feature-settings: 'calt';
     text-rendering: optimizeLegibility;
   }
 
-  /* One focus ring everywhere. Never remove it — the whole registration flow
-     is keyboard-operable and this is how you see where you are in it. */
+  /* Headings set tighter than body by default; per-size tracking comes from
+     the type scale in tailwind.config.ts. */
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  /* One focus ring everywhere, in ballpoint. Never remove it - the whole
+     registration flow is keyboard-operable and this is how you see where
+     you are in it. */
   :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-    @apply outline-none ring-2 ring-accent/55 ring-offset-2;
+    @apply outline-none ring-2 ring-accent ring-offset-2;
     --tw-ring-offset-color: rgb(var(--canvas));
   }
 
+  /* Selecting text highlights it - literally. */
   ::selection {
-    background: rgb(var(--accent) / 0.22);
+    background: rgb(var(--mark));
+    color: rgb(var(--mark-fg));
   }
 
   /* Numeric columns must not jitter as digits change. */
@@ -256,91 +207,47 @@
   }
 
   /*
-   * NATIVE CONTROLS - the actual source of "black text on a dark background".
-   *
-   * The token system already handles the app's own markup: `.input` sets
-   * `bg-surface text-fg`, so a <select>'s CLOSED state is themed correctly and
-   * looks fine. The unreadable part is everything the browser draws ITSELF,
-   * where our classes do not reach:
-   *
-   *   - the <option> list that drops open. On Windows, Chrome paints that
-   *     popup from the UA stylesheet, and an <option> does not inherit `color`
-   *     from its <select>. Result: our dark background, the UA's near-black
-   *     text.
-   *   - <optgroup> labels, same story.
-   *   - the calendar / clock panels on date and time inputs.
-   *   - the search input's clear (x) affordance.
-   *
-   * `color-scheme` is what tells the browser which palette to draw those in,
-   * and it is set on :root above - but it is only honoured on a control that
-   * has not had its own background overridden, which is exactly what `.input`
-   * does. So the option colours are stated explicitly here.
-   *
-   * These are element selectors rather than a utility class on purpose: the
-   * bug is in markup that already exists across thirteen <select> elements in
-   * the admin panel, the settings form and the registration wizard, and a
-   * class would have to be remembered at every one of them - including the
-   * next one somebody adds.
+   * NATIVE CONTROLS. The <option> list, <optgroup> labels and date/time
+   * panels are drawn by the browser from its own stylesheet, where our
+   * classes do not reach - on Windows Chrome that produced near-black text on
+   * our dark field. Stated on the elements so every existing and future
+   * <select> is covered.
    */
   select option,
   select optgroup {
-    background-color: rgb(var(--surface));
+    background-color: rgb(var(--canvas));
     color: rgb(var(--fg));
   }
 
-  /* The disabled/placeholder first option ("All", "Select a faculty") should
-     read as secondary rather than as an equal choice. */
   select option:disabled {
     color: rgb(var(--fg-subtle));
   }
 
-  /*
-   * Date, time and colour pickers, and the number spinner, are drawn by the
-   * browser in its own palette. Inverting the indicator in dark mode is the
-   * supported way to make them legible; without it they render as a black
-   * glyph on a near-black field.
-   */
   [data-theme='dark'] input[type='date']::-webkit-calendar-picker-indicator,
   [data-theme='dark'] input[type='datetime-local']::-webkit-calendar-picker-indicator,
   [data-theme='dark'] input[type='time']::-webkit-calendar-picker-indicator {
     filter: invert(1) opacity(0.65);
   }
 
-  /*
-   * Autofill.
-   *
-   * Chrome forces its own near-white background and near-black text on an
-   * autofilled field, overriding ours - so a saved email on the dark login
-   * form renders as a bright band. The background cannot be set directly on an
-   * autofilled input, but a long inset shadow covers it, which is the
-   * long-standing workaround.
-   */
+  /* Autofill: Chrome forces its own background; a long inset shadow covers
+     it so a saved email does not render as a bright band in dark mode. */
   input:-webkit-autofill,
   input:-webkit-autofill:hover,
   input:-webkit-autofill:focus,
   textarea:-webkit-autofill,
   select:-webkit-autofill {
     -webkit-text-fill-color: rgb(var(--fg));
-    -webkit-box-shadow: 0 0 0 1000px rgb(var(--surface)) inset;
+    -webkit-box-shadow: 0 0 0 1000px rgb(var(--canvas)) inset;
     caret-color: rgb(var(--fg));
     transition: background-color 5000s ease-in-out 0s;
   }
 
-  /*
-   * Placeholders.
-   *
-   * `placeholder:text-fg-subtle` is applied by `.input`, but only there - a
-   * bare <input> or <textarea> written without that class (the composer, the
-   * message box) falls back to the UA's grey, which is too dark to read on the
-   * dark canvas. This is the floor for everything.
-   */
+  /* Placeholder floor for bare inputs written without `.input`. */
   ::placeholder {
     color: rgb(var(--fg-subtle));
-    opacity: 1; /* Firefox dims placeholders by default on top of the colour */
+    opacity: 1;
   }
 
-  /* Themed scrollbars — the default light scrollbar on a #0B0F19 page is a
-     bright stripe that undoes the whole dark mode. */
   * {
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--edge-strong)) transparent;
@@ -358,19 +265,23 @@
 }
 
 @layer components {
-  /* The base card. A hairline border, no drop shadow — shadows are reserved
-     for layers that genuinely float above the page. */
+  /* The tile. Chalk on paper: the fill is the edge, so no border and no
+     shadow. A colour class added by a caller (`border-accent/30`) is inert
+     here on purpose - tinted tiles carry meaning through their fill. */
   .card {
-    @apply rounded-xl border border-edge bg-surface;
+    @apply rounded-2xl bg-surface;
   }
 
-  /* Menus, popovers, dropdowns. These do float, so they get a shadow. */
+  /* Menus, popovers, dropdowns: these float, so they are paper with a
+     shadow, which separates them from a chalk tile underneath. */
   .overlay {
-    @apply rounded-xl border border-edge bg-surface shadow-overlay;
+    @apply rounded-xl bg-canvas shadow-overlay;
   }
 
+  /* Fields are paper - white wells inside chalk tiles - so the place you
+     type is always the brightest thing in its tile. */
   .input {
-    @apply w-full rounded-lg border border-edge bg-surface px-3 py-2 text-md text-fg
+    @apply w-full rounded-lg border border-edge-strong/70 bg-canvas px-3.5 py-2 text-md text-fg
            placeholder:text-fg-subtle transition-colors duration-150
            hover:border-edge-strong focus:border-accent;
   }
@@ -379,29 +290,34 @@
     @apply border-danger hover:border-danger focus:border-danger;
   }
 
+  /* Controls are pills. Radius follows size: pill < field < tile. */
   .btn {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm
-           font-medium transition-all duration-150 ease-out
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm
+           font-medium transition-colors duration-150 ease-out
            disabled:pointer-events-none disabled:opacity-45;
   }
   .btn-primary {
-    @apply btn bg-accent text-accent-fg hover:bg-accent-hover active:scale-[0.985];
+    @apply btn bg-accent text-accent-fg hover:bg-accent-hover;
   }
+  /* Transparent with an outline, so it sits correctly on paper AND chalk. */
   .btn-secondary {
-    @apply btn border border-edge bg-surface text-fg hover:border-edge-strong hover:bg-surface-muted;
+    @apply btn border border-edge-strong text-fg hover:bg-fg/[0.05];
   }
   .btn-ghost {
-    @apply btn text-fg-muted hover:bg-surface-muted hover:text-fg;
+    @apply btn text-fg-muted hover:bg-fg/[0.06] hover:text-fg;
   }
   .btn-danger {
     @apply btn bg-danger text-white hover:opacity-90;
   }
 
+  /* The selected item in a set - a nav tab, a filter chip. */
+  .is-marked {
+    @apply bg-mark font-medium text-mark-fg;
+  }
+
   /*
-   * Icon-only controls: a toggle, a close (x), a hamburger. Their visible box
-   * is the icon, which is 16-20px, so the tap area has to be stated. Opt-in
-   * rather than automatic because the product also uses bare <button>s as
-   * inline text links, where a 44px floor would be wrong.
+   * Icon-only controls: the tap area has to be stated. Opt-in, because bare
+   * <button>s are also used as inline text links.
    */
   .touch-target {
     @apply inline-flex items-center justify-center;
@@ -413,262 +329,70 @@
     }
   }
 
-  /*
-   * Long unbroken strings - a pasted URL, an email address, a 40-character
-   * student number - are the single most common cause of a card growing wider
-   * than the phone. `anywhere` rather than `break-all` so ordinary words still
-   * break at their boundaries.
-   */
+  /* Long unbroken strings (URLs, emails, student numbers) must not widen a
+     tile past the phone. */
   .break-anywhere {
     overflow-wrap: anywhere;
     word-break: break-word;
   }
 
-  /*
-   * Status pills and inline alerts.
-   *
-   * Only the tones that actually appear in the product are defined. A full
-   * six-tone vocabulary was written first and most of it was dead CSS: the
-   * admin panel has its own centralised Badge component (see
-   * components/admin/primitives.tsx) which already owns the back-office
-   * tones, so duplicating them here would have created two places to change a
-   * status colour and no way to tell which one a given screen used.
-   */
   .badge {
-    @apply inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium;
+    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-medium;
   }
   .badge-accent {
-    @apply badge border-accent/25 bg-accent-soft text-accent;
+    @apply badge bg-accent-soft text-accent;
   }
 
   .alert {
-    @apply flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs;
+    @apply flex items-start gap-2 rounded-xl px-3.5 py-3 text-xs;
   }
   .alert-danger {
-    @apply alert border-danger/40 bg-danger-soft text-danger-fg;
+    @apply alert bg-danger-soft text-danger-fg;
   }
 
-  /* A 1px rule that fades at both ends — separates sections without the heavy
-     full-width line that makes a page look like a form. */
   .rule {
-    @apply h-px w-full border-0;
-    background: linear-gradient(90deg, transparent, rgb(var(--edge)) 12%, rgb(var(--edge)) 88%, transparent);
+    @apply h-px w-full border-0 bg-edge;
   }
 
-  /* Faint grid, used once behind the hero. Masked so it dissolves rather than
-     stopping at a hard edge. */
-  .grid-field {
-    background-image:
-      linear-gradient(to right, rgb(var(--fg) / 0.045) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(var(--fg) / 0.045) 1px, transparent 1px);
-    background-size: 64px 64px;
-    mask-image: radial-gradient(ellipse 70% 55% at 50% 0%, #000 40%, transparent 100%);
-  }
-
-  /*
-   * Decorative wash behind every page.
-   *
-   * This used to be FOUR fully-saturated blobs - orange, yellow, green, red,
-   * straight off the Tailwind ramp - at 0.32 opacity, on every screen in the
-   * product. Two problems, and the second is the one that mattered: green and
-   * red are load-bearing in this palette (verified, destructive), so painting
-   * the whole canvas in them meant a status colour no longer stood out from
-   * the wallpaper. And yellow sitting under a warning banner is how a warning
-   * stops reading as a warning.
-   *
-   * So: TWO blobs, both drawn from the brand tokens rather than raw hex, at
-   * roughly half the opacity. That still lifts the canvas off flat grey - the
-   * thing the wash is for - without spending a semantic hue on decoration.
-   * The dark theme takes them down further; the drift stops under reduced
-   * motion (below).
-   */
-  .warm-backdrop {
-    --blob-opacity: 0.18;
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    overflow: hidden;
-    pointer-events: none;
-  }
-  [data-theme='dark'] .warm-backdrop {
-    --blob-opacity: 0.1;
-  }
-  .warm-blob {
-    position: absolute;
-    width: 42vmax;
-    height: 42vmax;
-    border-radius: 9999px;
-    filter: blur(90px);
-    opacity: var(--blob-opacity);
-    animation: warm-drift 28s ease-in-out infinite alternate;
-  }
-  .warm-blob-brand {
-    top: -14vmax;
-    left: -10vmax;
-    background: radial-gradient(circle, rgb(var(--brand)), transparent 70%);
-  }
-  .warm-blob-accent {
-    bottom: -12vmax;
-    right: -8vmax;
-    background: radial-gradient(circle, rgb(var(--accent)), transparent 70%);
-    animation-delay: -14s;
-  }
-  @keyframes warm-drift {
-    to {
-      transform: translate3d(4vmax, 3vmax, 0) scale(1.08);
-    }
-  }
-
-  /* Watermark layer (WarmBackdrop). Kept to a few percent opacity: enough to
-     break up an empty canvas, never enough to compete with text on top. Each
-     shape sets its tone with a text-* utility and draws in currentColor. */
-  .watermarks {
-    --watermark-opacity: 0.045;
-    position: absolute;
-    inset: 0;
-  }
-  [data-theme='dark'] .watermarks {
-    --watermark-opacity: 0.04;
-  }
-  .watermark {
-    position: absolute;
-    display: block;
-    opacity: var(--watermark-opacity);
-  }
-  .watermark-ring {
-    border-radius: 9999px;
-    border: 18px solid currentColor;
-  }
-  .watermark-dots {
-    background-image: radial-gradient(currentColor 1.5px, transparent 1.5px);
-    background-size: 16px 16px;
-    mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
-  }
-  @media (max-width: 639px) {
-    .watermarks .sm-only {
-      display: none;
-    }
-  }
-
-  .marquee-mask {
-    mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
-  }
-
-  /*
-   * Verified avatar ring (UserAvatar): brand orange sweeping through accent
-   * blue and back.
-   *
-   * Two hues, not the six it had. A ring that cycled orange -> pink -> blue ->
-   * green -> amber put five colours around every verified face in the feed,
-   * which is most of them - so the badge that is supposed to MEAN something
-   * was the loudest object on the page and there were forty of it. Two stops
-   * still read as a gradient ring rather than a plain border, and green stays
-   * reserved for the verified tick itself.
-   */
+  /* Verified avatar ring: a plain ballpoint ring, standing still. */
   .avatar-ring {
-    background: conic-gradient(
-      from 0deg,
-      rgb(var(--brand)),
-      rgb(var(--accent)),
-      rgb(var(--brand))
-    );
+    background: rgb(var(--accent));
   }
 
   /* ------------------------------------------------------------------------
-     Landing page only: the social palette.
-
-     It used to run on SIX ad-hoc hues - orange, pink, violet, blue, green,
-     yellow - none of them from the token system, each with a hand-written dark
-     override. That is what made the front end read as loud: not the
-     saturation of any one colour, but the number of unrelated ones competing
-     on a single screen, with nothing to tell the eye which mattered.
-
-     This is the same page on TWO hues plus green, all pulled from the tokens
-     the rest of the product already uses:
-
-       brand (orange)   warmth, energy, the campusnotehub mark
-       accent (blue)    interaction
-       verified (green) people and community
-
-     Vibrancy now comes from gradient MOVEMENT, generous radii, float and tilt
-     - form rather than hue. Because everything below resolves through tokens,
-     the dark theme needs no overrides at all: twelve of them are gone.
+     Landing hero: the activity list, highlighted line by line once on load.
+     The highlight is a pseudo-element scaled from 0 so the text never moves.
      ------------------------------------------------------------------------ */
-  .fun-mesh {
-    background:
-      radial-gradient(40rem 28rem at 8% 12%, rgb(var(--brand) / 0.16), transparent 62%),
-      radial-gradient(38rem 30rem at 88% 88%, rgb(var(--accent) / 0.14), transparent 62%);
+  .mark-line {
+    position: relative;
+    isolation: isolate;
   }
-  [data-theme='dark'] .fun-mesh {
-    background:
-      radial-gradient(40rem 28rem at 8% 12%, rgb(var(--brand) / 0.12), transparent 62%),
-      radial-gradient(38rem 30rem at 88% 88%, rgb(var(--accent) / 0.12), transparent 62%);
+  .mark-line::before {
+    content: '';
+    position: absolute;
+    inset: 0.12em -0.3em 0.02em;
+    z-index: -1;
+    border-radius: 0.25em 0.4em 0.3em 0.2em;
+    background: rgb(var(--mark));
+    transform-origin: left center;
+    animation: mark-sweep 420ms cubic-bezier(0.65, 0, 0.35, 1) both;
+    animation-delay: var(--mark-delay, 0ms);
   }
-
-  /* One gradient, two stops. A four-stop rainbow across a headline is
-     unreadable at small sizes and dates a page instantly. */
-  .fun-gradient-text {
-    background: linear-gradient(95deg, rgb(var(--brand)) 0%, rgb(var(--accent)) 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-
-  .fun-bubble {
-    @apply animate-float rounded-2xl border px-3.5 py-2.5 text-sm font-semibold shadow-overlay backdrop-blur;
-  }
-  /*
-   * Three tones, each a token triplet, so light and dark are one swap. The
-   * `-soft` fill carries the `DEFAULT` hue as its text in BOTH themes - that
-   * pairing is contrast-checked in the token block at the top of this file,
-   * which is exactly what the hand-rolled hex versions were not.
-   */
-  .fun-bubble-brand {
-    background: rgb(var(--brand-soft) / 0.92);
-    border-color: rgb(var(--brand) / 0.35);
-    color: rgb(var(--brand));
-  }
-  .fun-bubble-accent {
-    background: rgb(var(--accent-soft) / 0.92);
-    border-color: rgb(var(--accent) / 0.35);
-    color: rgb(var(--accent));
-  }
-  .fun-bubble-verified {
-    background: rgb(var(--verified-soft) / 0.92);
-    border-color: rgb(var(--verified) / 0.35);
-    color: rgb(var(--verified));
-  }
-
-  .fun-cta {
-    background: linear-gradient(120deg, rgb(var(--brand)) 0%, rgb(var(--accent)) 100%);
+  @keyframes mark-sweep {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
   }
 
   /* ------------------------------------------------------------------------
-     GradCap (components/ui/GradCap.tsx): a mortarboard tossed now and then,
-     on a warm aura. The cap is currentColor, so the caller picks a low-
-     contrast text-* tone; the tassel and the glow are the brand orange.
-
-     The keyframes are the design spec's, verbatim. The rules are scoped under
-     .gradcap only because "cap" and "tassel" are too generic to own globally.
+     GradCap (components/ui/GradCap.tsx): a mortarboard tossed now and then.
+     The cap is currentColor; the tassel is ballpoint.
      ------------------------------------------------------------------------ */
   .gradcap {
     position: relative;
     display: inline-block;
     aspect-ratio: 200 / 120;
-    color: rgb(var(--fg-subtle));
+    color: rgb(var(--fg));
     pointer-events: none;
-  }
-  /* The aura: a soft brand glow behind the cap, static. */
-  .gradcap::before {
-    content: '';
-    position: absolute;
-    inset: -30% -12% -8%;
-    border-radius: 9999px;
-    background: radial-gradient(closest-side, rgb(var(--brand) / 0.26), transparent);
-    filter: blur(4px);
-  }
-  [data-theme='dark'] .gradcap::before {
-    background: radial-gradient(closest-side, rgb(var(--brand) / 0.18), transparent);
   }
   .gradcap svg {
     position: relative;
@@ -683,23 +407,22 @@
   }
   .gradcap-cord {
     fill: none;
-    stroke: rgb(var(--brand));
+    stroke: rgb(var(--accent));
     stroke-width: 3;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
   .gradcap-accent {
-    fill: rgb(var(--brand));
+    fill: rgb(var(--accent));
   }
 
-  /* Isolate the cap group and pivot it at the neck */
   .gradcap .cap {
     fill: currentColor;
     transform-box: view-box;
     transform-origin: 100px 90px;
     animation: cap-toss 3.4s cubic-bezier(.4,0,.2,1) infinite;
   }
-  .gradcap .tassel {       /* pendulum on its own cord */
+  .gradcap .tassel {
     transform-box: view-box;
     transform-origin: 100px 52px;
     animation: tassel-sway 3.4s ease-in-out infinite;
@@ -707,12 +430,12 @@
 
   @keyframes cap-toss {
     0%   { transform: translateY(0)     rotate(0deg);   }
-    9%   { transform: translateY(4px)   rotate(1.2deg); }  /* anticipate */
-    26%  { transform: translateY(-34px) rotate(-7deg);  }  /* launch   */
-    38%  { transform: translateY(-40px) rotate(4.5deg); }  /* hang     */
-    56%  { transform: translateY(0)     rotate(0deg);   }  /* fall     */
-    63%  { transform: translateY(-9px)  rotate(-2deg);  }  /* bounce   */
-    80%,100% { transform: translateY(0) rotate(0deg);   }  /* settle   */
+    9%   { transform: translateY(4px)   rotate(1.2deg); }
+    26%  { transform: translateY(-34px) rotate(-7deg);  }
+    38%  { transform: translateY(-40px) rotate(4.5deg); }
+    56%  { transform: translateY(0)     rotate(0deg);   }
+    63%  { transform: translateY(-9px)  rotate(-2deg);  }
+    80%,100% { transform: translateY(0) rotate(0deg);   }
   }
 
   @keyframes tassel-sway {
@@ -728,8 +451,8 @@
   }
 }
 
-/* Every animation here is decorative and carries no information, so all of it
-   can be switched off for someone who asked the OS for no motion. */
+/* Every animation here is decorative, so all of it switches off for someone
+   who asked the OS for no motion. The hero highlights then simply appear. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

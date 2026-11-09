@@ -103,7 +103,7 @@ export function AdminShell({
           are deliberately wider than a phone, each inside its own
           overflow-x-auto. `clip` bounds the PAGE without creating a second
           scroll container, which would break the sticky rail. */}
-      <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-surface-muted">
+      <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-canvas">
         {/* Skip link: the panel is table-heavy and tabbing past a nav on every
             page is exactly the case skip links exist for. */}
         <a

@@ -47,14 +47,14 @@ export function SiteHeader() {
 
   return (
     <header
-      className={`sticky top-0 z-40 bg-canvas/80 backdrop-blur-md transition-colors duration-200 ${
+      className={`sticky top-0 z-40 bg-canvas/85 backdrop-blur-xl transition-colors duration-200 ${
         scrolled ? 'border-b border-edge' : 'border-b border-transparent'
       }`}
     >
       {/* gap-3 below sm: at 360px the logo, two toggles and the hamburger are
           already 300px of content, and a 24px gap pushed the menu button off
           the right edge. */}
-      <div className="mx-auto flex h-14 w-full max-w-shell items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-14 w-full max-w-shell items-center justify-between gap-3 px-4 sm:h-16 sm:gap-6 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-7">
           <Logo />
           <nav className="hidden items-center gap-6 md:flex" aria-label="Main">
@@ -79,10 +79,10 @@ export function SiteHeader() {
 
           <div className="mx-1.5 hidden h-4 w-px bg-edge sm:block" aria-hidden="true" />
 
-          <Link href="/login" className="btn-ghost hidden h-8 sm:inline-flex">
+          <Link href="/login" className="btn-ghost hidden h-9 sm:inline-flex">
             {t('nav.login')}
           </Link>
-          <Link href="/register" className="btn-primary hidden h-8 sm:inline-flex">
+          <Link href="/register" className="btn-primary hidden h-9 sm:inline-flex">
             {t('nav.register')}
           </Link>
 
@@ -106,15 +106,15 @@ export function SiteHeader() {
                 key={link.href}
                 href={link.href}
                 onClick={() => setMenuOpen(false)}
-                className="block rounded-lg px-3 py-2.5 text-md text-fg-muted transition-colors
- hover:bg-surface-muted hover:text-fg"
+                className="block rounded-full px-4 py-2.5 text-md text-fg-muted transition-colors
+ hover:bg-fg/[0.05] hover:text-fg"
               >
                 {link.label}
               </Link>
             ))}
             <WindowsDownloadLink
               onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-md text-fg-muted transition-colors hover:bg-surface-muted hover:text-fg"
+              className="flex items-center gap-2 rounded-full px-4 py-2.5 text-md text-fg-muted transition-colors hover:bg-fg/[0.05] hover:text-fg"
             />
             <div className="grid grid-cols-2 gap-2 pt-2">
               <Link href="/login" onClick={() => setMenuOpen(false)} className="btn-secondary py-2.5">

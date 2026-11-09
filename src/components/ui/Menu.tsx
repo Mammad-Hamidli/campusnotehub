@@ -368,7 +368,7 @@ export function MenuSeparator() {
 
 export function MenuLabel({ children }: { children: ReactNode }) {
   return (
-    <div className="px-2.5 pb-1 pt-2 text-2xs font-medium uppercase tracking-wider text-fg-subtle">
+    <div className="px-2.5 pb-1 pt-2 text-xs font-medium text-fg-subtle">
       {children}
     </div>
   );

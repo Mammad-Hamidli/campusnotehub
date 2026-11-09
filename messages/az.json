@@ -1223,6 +1223,22 @@
     },
     "universities": {
       "title": "Qoşulan universitetlər"
+    },
+    "preview": {
+      "you": "Sən",
+      "now": "indi",
+      "postBody": "Cümə axşamı Riyazi analiz II aralıq imtahanına birlikdə hazırlaşaq? Kitabxana, 3-cü mərtəbə, 16:00-dan sonra.",
+      "tag": "riyaziyyat",
+      "noteTitle": "Riyazi analiz II: aralıq imtahan xülasəsi",
+      "noteMeta": "PDF, 12 səhifə",
+      "free": "Pulsuz",
+      "mentorTitle": "Məhsul meneceri ilə karyera söhbəti",
+      "mentorTime": "Cümə axşamı, 18:00",
+      "mentorLength": "30 dəq",
+      "mentorAction": "Sorğu göndər",
+      "universitiesTitle": "Tələbələrimiz bu universitetlərdəndir",
+      "universitiesMore": "daha {count}",
+      "universitiesLess": "Daha az göstər"
     }
   },
   "register": {

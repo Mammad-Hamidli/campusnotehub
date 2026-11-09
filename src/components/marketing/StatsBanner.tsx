@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useT } from '@/lib/i18n/LocaleProvider';
+import { useLocale } from '@/lib/i18n/LocaleProvider';
 import type { PublicStats } from '@/lib/stats/public';
+import { UNIVERSITIES } from '@/lib/universities';
 
 /**
  * Counts 0 -> target once scrolled into view.
@@ -52,47 +53,76 @@ function useCountUp(target: number, durationMs = 1400) {
 }
 
 /**
- * Four live numbers as tiles under the hero (real numbers - see
- * stats/public.ts).
+ * Where the students come from: the live counts (stats/public.ts) beside the
+ * participating universities (the same list the count is taken from).
  *
- * Each tile used to carry its own hue: orange, pink, violet, sky. Four
- * numbers in four colours implies the colours encode something, and they did
- * not - the tiles are one homogeneous set of counts. They now alternate brand
- * and accent, which keeps the row from looking like a spreadsheet without
- * pretending the tiles differ in kind.
+ * A count that is zero or unreadable is left out rather than shown as "0" or
+ * a dash - a row of zeros on a new deployment reads as a broken page. If no
+ * count survives, the numbers column disappears and the names stand alone.
  */
-const TONES = ['text-brand', 'text-accent', 'text-brand', 'text-accent'] as const;
+/** How many names show before "+N more"; about three rows on a laptop. */
+const UNIVERSITIES_PREVIEW = 12;
 
-export function StatsRow({ stats }: { stats: PublicStats }) {
-  const t = useT();
+export function CampusReach({ stats }: { stats: PublicStats }) {
+  const { locale, t } = useLocale();
+  const [showAll, setShowAll] = useState(false);
+  const hidden = UNIVERSITIES.length - UNIVERSITIES_PREVIEW;
+  const shown = showAll ? UNIVERSITIES : UNIVERSITIES.slice(0, UNIVERSITIES_PREVIEW);
   const rows = [
     { key: 'students', value: stats.students },
     { key: 'notes', value: stats.notes },
     { key: 'hours', value: stats.mentorHours },
     { key: 'universities', value: stats.universities },
-  ];
+  ].filter((row): row is { key: string; value: number } => typeof row.value === 'number' && row.value > 0);
 
   return (
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      {rows.map((stat, i) => (
-        <StatItem key={stat.key} target={stat.value} label={t(`landing.stats.${stat.key}`)} tone={TONES[i]} />
-      ))}
-    </dl>
+    <section className="border-t border-edge">
+      <div className="mx-auto max-w-shell px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+        {rows.length > 0 && (
+          <dl className="mb-14 grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-4">
+            {rows.map((row) => (
+              <StatItem key={row.key} target={row.value} label={t(`landing.stats.${row.key}`)} />
+            ))}
+          </dl>
+        )}
+
+        <h2 className="text-md text-fg-muted">{t('landing.preview.universitiesTitle')}</h2>
+        <ul id="campus-reach-list" className="mt-5 flex flex-wrap gap-x-2 gap-y-2.5">
+          {shown.map((university) => (
+            <li key={university.id} className="rounded-full border border-edge-strong/70 px-4 py-2 text-sm text-fg">
+              {university[locale]}
+            </li>
+          ))}
+          {hidden > 0 && (
+            <li>
+              <button
+                type="button"
+                onClick={() => setShowAll((v) => !v)}
+                aria-expanded={showAll}
+                aria-controls="campus-reach-list"
+                className="rounded-full bg-surface px-4 py-2 text-sm font-medium text-accent transition-colors hover:bg-surface-muted"
+              >
+                {showAll
+                  ? t('landing.preview.universitiesLess')
+                  : t('landing.preview.universitiesMore', { count: hidden })}
+              </button>
+            </li>
+          )}
+        </ul>
+      </div>
+    </section>
   );
 }
 
-/** `null` is an unreadable stat: shown as a dash rather than a false zero. */
-function StatItem({ target, label, tone }: { target: number | null; label: string; tone: string }) {
-  const { ref, value } = useCountUp(target ?? 0);
+function StatItem({ target, label }: { target: number; label: string }) {
+  const { ref, value } = useCountUp(target);
 
   return (
-    <div ref={ref} className="flex flex-col-reverse gap-1 rounded-2xl border border-edge bg-surface/80 px-4 py-3.5 backdrop-blur">
+    <div ref={ref} className="flex flex-col-reverse gap-2">
       {/* min-w-0 + leading-snug: AZ and RU labels run up to twice the length
           of the English ones and must wrap, not clip. */}
-      <dt className="min-w-0 text-xs leading-snug text-fg-muted">{label}</dt>
-      <dd className={`tabular text-2xl font-extrabold ${tone}`}>
-        {target === null ? '—' : value.toLocaleString()}
-      </dd>
+      <dt className="min-w-0 text-sm leading-snug text-fg-muted">{label}</dt>
+      <dd className="tabular text-4xl font-semibold text-fg">{value.toLocaleString()}</dd>
     </div>
   );
 }

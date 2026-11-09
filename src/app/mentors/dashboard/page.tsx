@@ -136,7 +136,7 @@ export default async function MentorDashboardPage({
   ];
 
   return (
-    <main id="main" className="min-h-dvh bg-surface-muted">
+    <main id="main" className="min-h-dvh bg-canvas">
       <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
         <BackLink fallbackHref="/dashboard" />
 

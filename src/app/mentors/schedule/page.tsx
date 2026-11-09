@@ -15,7 +15,7 @@ export default async function MentorSchedulePage() {
   const dict = DICTIONARIES[isLocale(raw) ? raw : DEFAULT_LOCALE];
 
   return (
-    <main id="main" className="min-h-dvh bg-surface-muted">
+    <main id="main" className="min-h-dvh bg-canvas">
       <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
         <BackLink fallbackHref="/dashboard" className="mb-3" />
         <h1 className="text-xl font-bold tracking-tight text-fg">{translate(dict, 'mentors.schedule.title')}</h1>

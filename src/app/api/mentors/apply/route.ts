@@ -45,11 +45,21 @@ const applySchema = z.object({
     .number()
     .int()
     .refine((v) => [30, 45, 60, 90].includes(v)),
+  // z.url() alone accepts javascript: and data: URLs, and this value is
+  // rendered as a link on the public mentor profile and in the admin console.
   linkedinUrl: z
     .string()
     .trim()
     .max(300)
     .url()
+    .refine((value) => {
+      try {
+        const url = new URL(value);
+        return url.protocol === 'https:' && /(^|\.)linkedin\.com$/i.test(url.hostname);
+      } catch {
+        return false;
+      }
+    }, 'errors.validationFailed')
     .optional()
     .nullable()
     .or(z.literal('').transform(() => null)),

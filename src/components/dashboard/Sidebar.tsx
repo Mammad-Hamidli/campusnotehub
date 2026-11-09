@@ -53,19 +53,16 @@ function CommunityRankings() {
   if (!data) return null;
   const universityName = (u: RankingData['universities'][number]) =>
     locale === 'en' ? u.nameEn : locale === 'ru' ? u.nameRu : u.nameAz;
-  const medals = [
-    'bg-amber-100 text-amber-800 ring-amber-300',
-    'bg-slate-100 text-slate-700 ring-slate-300',
-    'bg-orange-100 text-orange-800 ring-orange-300',
-  ];
+  // First place takes the highlighter; second and third a chalk disc.
+  const medals = ['bg-mark text-mark-fg', 'bg-surface-inset text-fg', 'bg-surface-inset text-fg'];
 
   return (
-    <div className="mt-4 space-y-4 border-t border-edge pt-4">
+    <div className="mt-6 space-y-5 border-t border-edge pt-5">
       <section aria-labelledby="university-ranking-title">
-        <h2 id="university-ranking-title" className="px-2 text-xs font-semibold text-fg">{t('dashboard.rankings.universities')}</h2>
+        <h2 id="university-ranking-title" className="px-3 text-xs font-medium text-fg-subtle">{t('dashboard.rankings.universities')}</h2>
         <ol className="mt-1 space-y-0.5">
           {data.universities.map((university, index) => (
-            <li key={university.code} className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-xs">
+            <li key={university.code} className="flex min-w-0 items-center gap-2 rounded-md px-3 py-1 text-xs">
               <span className="tabular w-4 shrink-0 text-right text-fg-subtle">{index + 1}</span>
               <span className="min-w-0 flex-1 truncate text-fg-muted" title={universityName(university)}>{universityName(university)}</span>
               <span className="tabular shrink-0 font-medium text-fg">{university.count}</span>
@@ -74,11 +71,11 @@ function CommunityRankings() {
         </ol>
       </section>
       <section aria-labelledby="note-sharers-title">
-        <h2 id="note-sharers-title" className="px-2 text-xs font-semibold text-fg">{t('dashboard.rankings.noteSharers')}</h2>
+        <h2 id="note-sharers-title" className="px-3 text-xs font-medium text-fg-subtle">{t('dashboard.rankings.noteSharers')}</h2>
         <ol className="mt-1 space-y-0.5">
           {data.topNoteSharers.map((user, index) => (
-            <li key={user.id} className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-xs">
-              <span role="img" aria-label={t('dashboard.rankings.rank', { rank: index + 1 })} className={`tabular flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-bold ring-1 ${medals[index] ?? 'bg-surface-inset text-fg-muted ring-edge'}`}>{index + 1}</span>
+            <li key={user.id} className="flex min-w-0 items-center gap-2 rounded-md px-3 py-1 text-xs">
+              <span role="img" aria-label={t('dashboard.rankings.rank', { rank: index + 1 })} className={`tabular flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-semibold ${medals[index] ?? 'text-fg-subtle'}`}>{index + 1}</span>
               <Link href={`/u/${encodeURIComponent(user.nickname)}`} className="min-w-0 flex-1 truncate text-fg-muted hover:text-fg">@{user.nickname}</Link>
               <span className="tabular shrink-0 text-fg-subtle">{user.count}</span>
             </li>
@@ -159,20 +156,14 @@ export function Sidebar({
             type="button"
             onClick={() => select(tab)}
             aria-current={isActive ? 'page' : undefined}
-            className={`relative flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm
+            className={`relative flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-md
                         transition-colors duration-150 ${
                           isActive
-                            ? 'bg-surface-inset font-medium text-fg'
-                            : 'text-fg-muted hover:bg-surface-muted hover:text-fg'
+                            ? 'is-marked'
+                            : 'text-fg-muted hover:bg-fg/[0.05] hover:text-fg'
                         }`}
           >
-            {isActive && (
-              <span
-                className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-r bg-accent"
-                aria-hidden="true"
-              />
-            )}
-            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <Icon className="h-[1.125rem] w-[1.125rem] shrink-0" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
             <span className="min-w-0 truncate">{t(labelKey)}</span>
             {badge > 0 && (
               <span
@@ -195,10 +186,10 @@ export function Sidebar({
           key={href}
           href={href}
           onClick={() => setMobileOpen(false)}
-          className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-fg-muted
- transition-colors duration-150 hover:bg-surface-muted hover:text-fg"
+          className="flex items-center gap-3 rounded-full px-3.5 py-2 text-md text-fg-muted
+                     transition-colors duration-150 hover:bg-fg/[0.05] hover:text-fg"
         >
-          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <Icon className="h-[1.125rem] w-[1.125rem] shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span className="min-w-0 truncate">{t(labelKey)}</span>
           {href === '/notifications' && pending > 0 && (
             <span
@@ -223,7 +214,7 @@ export function Sidebar({
     <nav
       aria-label="Dashboard"
       data-tab-bar
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-edge bg-canvas/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-edge bg-canvas/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
     >
       <ul className="mx-auto grid max-w-lg grid-cols-6">
         {TABS.map(({ tab, icon: Icon, shortKey }) => {
@@ -236,17 +227,18 @@ export function Sidebar({
                 onClick={() => select(tab)}
                 aria-current={isActive ? 'page' : undefined}
                 className={`relative flex h-14 w-full min-w-0 flex-col items-center justify-center gap-1 px-1 transition-colors duration-150 ${
-                  isActive ? 'text-accent' : 'text-fg-muted hover:text-fg'
+                  isActive ? 'text-fg' : 'text-fg-muted hover:text-fg'
                 }`}
               >
-                {isActive && (
-                  <span className="absolute inset-x-3 top-0 h-0.5 rounded-b bg-accent" aria-hidden="true" />
-                )}
-                <span className="relative flex h-5 w-5 shrink-0 items-center justify-center">
-                  <Icon className="h-5 w-5" aria-hidden="true" />
+                <span
+                  className={`relative flex h-6 w-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${
+                    isActive ? 'bg-mark text-mark-fg' : ''
+                  }`}
+                >
+                  <Icon className="h-5 w-5" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
                   {badge > 0 && (
                     <span
-                      className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg"
+                      className="absolute -right-0.5 -top-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg"
                       aria-label={t('messages.badge', { count: badge })}
                     >
                       {badge > 9 ? '9+' : badge}
@@ -285,12 +277,12 @@ export function Sidebar({
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? id : undefined}
-          className="flex w-full items-center gap-2.5 rounded-lg border border-edge bg-surface p-2
- text-left transition-colors duration-150 hover:bg-surface-muted"
+          className="flex w-full items-center gap-2.5 rounded-2xl bg-surface p-2
+                     text-left transition-colors duration-150 hover:bg-surface-muted"
         >
           <span
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full
- bg-surface-inset text-2xs font-medium text-fg-muted"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full
+                       bg-fg text-2xs font-semibold text-canvas"
             aria-hidden="true"
           >
             {user.initials}
@@ -354,7 +346,7 @@ export function Sidebar({
     <>
       {/* Mobile bar. The rail is hidden below lg; duplicating into a sheet
           beats squeezing a 240px rail onto a 360px screen. */}
-      <div className="sticky top-0 z-40 flex h-14 w-full max-w-full items-center justify-between gap-2 border-b border-edge bg-canvas/85 px-3 backdrop-blur sm:px-4 lg:hidden">
+      <div className="sticky top-0 z-40 flex h-14 w-full max-w-full items-center justify-between gap-2 bg-canvas/85 px-3 backdrop-blur-xl sm:px-4 lg:hidden">
         <div className="min-w-0 shrink">
           <Logo href="/dashboard" />
         </div>
@@ -377,7 +369,7 @@ export function Sidebar({
         // Overlay drawer under the bar: fixed so it does not push the feed down,
         // and scrollable so the account menu stays reachable on short phones.
         // The tabs live in the bottom bar, so the drawer holds the rest.
-        <div className="fixed inset-x-0 top-14 z-40 max-h-[calc(100dvh-3.5rem)] animate-fade-in overflow-y-auto border-b border-edge bg-canvas p-3 shadow-raised lg:hidden">
+        <div className="fixed inset-x-0 top-14 z-40 max-h-[calc(100dvh-3.5rem)] animate-fade-in overflow-y-auto bg-canvas p-3 shadow-overlay lg:hidden">
           {secondary}
           <div className="mt-3">{account}</div>
         </div>
@@ -385,13 +377,13 @@ export function Sidebar({
 
       {tabBar}
 
-  <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col justify-between overflow-y-auto border-r border-edge px-3 py-4 lg:flex">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col justify-between overflow-y-auto px-4 py-6 lg:flex">
         <div>
-          <div className="mb-6 px-2">
+          <div className="mb-8 px-3">
             <Logo href="/dashboard" />
           </div>
           {tabs}
-          <div className="my-2 h-px bg-edge" aria-hidden="true" />
+          <div className="my-3 h-px bg-edge" aria-hidden="true" />
           {secondary}
           <CommunityRankings />
         </div>

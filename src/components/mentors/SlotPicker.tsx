@@ -161,7 +161,7 @@ export function SlotPicker({
           {(['morning', 'afternoon', 'evening'] as const).map((bucket) =>
             grouped[bucket].length === 0 ? null : (
               <fieldset key={bucket}>
-                <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-subtle">
+                <legend className="mb-2 text-xs font-semibold text-fg-subtle">
                   {BUCKET_LABEL[bucket][locale]}
                 </legend>
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">

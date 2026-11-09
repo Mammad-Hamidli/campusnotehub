@@ -16,7 +16,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   await requirePageSession(`/search${q ? `?q=${encodeURIComponent(q)}` : ''}`);
 
   return (
-    <main id="main" className="min-h-dvh bg-surface-muted">
+    <main id="main" className="min-h-dvh bg-canvas">
       <UserSearchResults initialQuery={typeof q === 'string' ? q.slice(0, 25) : ''} />
     </main>
   );

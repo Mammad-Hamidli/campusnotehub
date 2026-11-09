@@ -1,124 +1,59 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowUpRight, BookOpen, Check, MessagesSquare, UserRoundSearch, type LucideIcon } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 
-type Feature = {
-  key: 'notes' | 'mentor' | 'feed';
-  icon: LucideIcon;
-  href: string;
-  /**
-   * Icon chip + top wash, both from the token palette. These were
-   * `bg-pink-500` / `bg-orange-500` / `bg-violet-500` - three raw Tailwind
-   * ramp colours that existed nowhere else in the product, so the section that
-   * introduces the three features was also the section that introduced three
-   * new colours.
-   */
-  chip: string;
-  wash: string;
-  tilt: string;
-};
+type Feature = { key: 'feed' | 'notes' | 'mentor'; href: string };
 
+/** The social feed leads - the product is a place to hang out first. */
 const FEATURES: Feature[] = [
-  {
-    key: 'feed',
-    icon: MessagesSquare,
-    href: '/dashboard',
-    chip: 'bg-accent text-accent-fg',
-    wash: 'from-accent/10',
-    tilt: 'lg:-rotate-1',
-  },
-  {
-    key: 'notes',
-    icon: BookOpen,
-    href: '/notes',
-    chip: 'bg-brand text-brand-fg',
-    wash: 'from-brand/10',
-    tilt: 'lg:rotate-1 lg:translate-y-4',
-  },
-  {
-    key: 'mentor',
-    icon: UserRoundSearch,
-    href: '/mentors',
-    chip: 'bg-verified text-white',
-    wash: 'from-verified/10',
-    tilt: 'lg:-rotate-1',
-  },
+  { key: 'feed', href: '/dashboard' },
+  { key: 'notes', href: '/notes' },
+  { key: 'mentor', href: '/mentors' },
 ];
 
 /**
- * Feature section: three slightly tilted cards that straighten and lift on
- * hover. The social feed leads - the product is a place to hang out first and
- * a marketplace second.
- *
- * The energy is in the tilt and the hover, not in the fill: the cards sit on
- * `bg-surface` like every other card in the product, with one token-coloured
- * chip each.
+ * The three products, as reading rather than as tiles: the section heading
+ * stays pinned on the left while the three entries scroll past on the right.
  */
 export function FeatureGrid() {
   const t = useT();
 
   return (
-    <section id="features" className="border-b border-edge">
-      <div className="mx-auto max-w-shell px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-        <div className="max-w-2xl">
-          <p className="text-xs font-bold uppercase tracking-wider text-brand">{t('landing.features.eyebrow')}</p>
-          <h2 className="mt-3 text-balance text-3xl font-extrabold tracking-tight text-fg sm:text-4xl">
-            {t('landing.features.title')}
-          </h2>
-          <p className="mt-3 text-pretty text-md leading-relaxed text-fg-muted">{t('landing.features.subtitle')}</p>
+    <section id="features" className="border-t border-edge">
+      <div className="mx-auto grid max-w-shell grid-cols-[minmax(0,1fr)] gap-12 px-4 py-20 sm:px-6 sm:py-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] lg:gap-20 lg:px-8">
+        <div className="lg:sticky lg:top-28 lg:self-start">
+          <h2 className="max-w-md text-3xl font-semibold text-fg sm:text-4xl">{t('landing.features.title')}</h2>
+          <p className="mt-4 max-w-md text-pretty text-lg leading-relaxed text-fg-muted">
+            {t('landing.features.subtitle')}
+          </p>
         </div>
 
-        <div className="mt-12 grid gap-5 sm:grid-cols-3">
-          {FEATURES.map((feature) => (
-            <FeatureCard key={feature.key} feature={feature} t={t} />
-          ))}
+        <div className="divide-y divide-edge">
+          {FEATURES.map(({ key, href }) => {
+            const base = `landing.features.${key}`;
+            return (
+              <article key={key} className="py-10 first:pt-0 last:pb-0">
+                <h3 className="text-2xl font-semibold text-fg">{t(`${base}.title`)}</h3>
+                <p className="mt-3 max-w-xl text-lg leading-relaxed text-fg-muted">{t(`${base}.body`)}</p>
+                <ul className="mt-5 flex flex-wrap gap-2">
+                  {(['p1', 'p2', 'p3'] as const).map((point) => (
+                    <li key={point} className="rounded-full bg-surface px-3.5 py-1.5 text-sm text-fg">
+                      {t(`${base}.${point}`)}
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  href={href}
+                  className="mt-6 inline-block text-md font-medium text-accent underline decoration-accent/30 underline-offset-4 transition-colors hover:decoration-accent"
+                >
+                  {t(`${base}.cta`)}
+                </Link>
+              </article>
+            );
+          })}
         </div>
       </div>
     </section>
-  );
-}
-
-function FeatureCard({ feature, t }: { feature: Feature; t: (key: string) => string }) {
-  const Icon = feature.icon;
-  const base = `landing.features.${feature.key}`;
-
-  return (
-    <Link
-      href={feature.href}
-      className={`group relative flex flex-col overflow-hidden rounded-3xl border border-edge bg-surface p-6
-                  shadow-raised transition duration-200 ease-out hover:-translate-y-1 hover:rotate-0 hover:shadow-overlay
-                  ${feature.tilt}`}
-    >
-      <span
-        className={`pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b ${feature.wash} to-transparent`}
-        aria-hidden="true"
-      />
-
-      <span className={`relative flex h-11 w-11 items-center justify-center rounded-2xl ${feature.chip}`}>
-        <Icon className="h-5 w-5" aria-hidden="true" />
-      </span>
-
-      <h3 className="relative mt-4 text-lg font-bold text-fg">{t(`${base}.title`)}</h3>
-      <p className="relative mt-2 flex-1 text-sm leading-relaxed text-fg-muted">{t(`${base}.body`)}</p>
-
-      <ul className="relative mt-5 space-y-2">
-        {(['p1', 'p2', 'p3'] as const).map((point) => (
-          <li key={point} className="flex gap-2 text-sm leading-snug text-fg">
-            <Check className="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" aria-hidden="true" />
-            <span className="min-w-0">{t(`${base}.${point}`)}</span>
-          </li>
-        ))}
-      </ul>
-
-      <span className="relative mt-6 inline-flex items-center gap-1 text-sm font-bold text-fg transition-colors group-hover:text-brand">
-        {t(`${base}.cta`)}
-        <ArrowUpRight
-          className="h-4 w-4 transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-          aria-hidden="true"
-        />
-      </span>
-    </Link>
   );
 }

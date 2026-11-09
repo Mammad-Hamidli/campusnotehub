@@ -35,7 +35,7 @@ export function SitePageView({
     <div className="mx-auto max-w-shell px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
       <article className="mx-auto min-w-0 max-w-prose">
         <header>
-          <p className="text-2xs font-medium uppercase tracking-wide text-accent">{eyebrow}</p>
+          <p className="text-xs font-medium text-accent">{eyebrow}</p>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-fg sm:text-3xl">{title}</h1>
           <p className="mt-3 text-sm leading-relaxed text-fg-muted">{rich(summary)}</p>
         </header>

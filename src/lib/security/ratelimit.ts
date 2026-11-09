@@ -327,15 +327,28 @@ export async function resetRateLimit(
 }
 
 /**
- * Extracts the client IP behind the CDN. Trusts only the leftmost address in
- * the header the platform itself sets - reading a raw X-Forwarded-For allows
- * anyone to spoof their way past an IP-based limit or blocklist entry.
+ * Extracts the client IP from the header the hosting platform sets.
+ *
+ * Production is served by Vercel directly (www.campusnotehub.com has no
+ * Cloudflare proxy in front of it). Vercel overwrites x-vercel-forwarded-for,
+ * x-real-ip and x-forwarded-for, but passes CF-Connecting-IP through untouched,
+ * so reading it first let any client choose its own IP - a fresh rate-limit
+ * bucket per request and a way around IP blocklist entries.
+ *
+ * CF-Connecting-IP is honoured only when TRUST_CF_CONNECTING_IP=1, which is
+ * correct only if Cloudflare proxies every request AND the *.vercel.app origin
+ * is unreachable directly.
  */
 export function clientIp(headers: Headers): string {
+  const first = (value: string | null) => value?.split(',')[0]?.trim() || null;
+  if (process.env.TRUST_CF_CONNECTING_IP === '1') {
+    const cf = first(headers.get('cf-connecting-ip'));
+    if (cf) return cf;
+  }
   return (
-    headers.get('cf-connecting-ip') ??
-    headers.get('x-real-ip') ??
-    headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+    first(headers.get('x-vercel-forwarded-for')) ??
+    first(headers.get('x-real-ip')) ??
+    first(headers.get('x-forwarded-for')) ??
     '0.0.0.0'
   );
 }

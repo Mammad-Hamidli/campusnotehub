@@ -36,7 +36,7 @@ export default function NotFound() {
             <SearchX className="h-5 w-5 text-fg-subtle" aria-hidden="true" />
           </div>
 
-          <p className="mt-5 text-2xs font-medium uppercase tracking-wider text-fg-subtle">404</p>
+          <p className="mt-5 text-xs font-medium text-fg-subtle">404</p>
           <h1 className="mt-1.5 text-lg font-semibold tracking-tight text-fg">
             {t('notFound.title')}
           </h1>

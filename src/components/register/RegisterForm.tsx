@@ -194,7 +194,7 @@ export function RegisterForm({ providers }: { providers: string[] }) {
           </div>
           <p className="mt-2 text-2xs leading-snug text-fg-subtle">{t('auth.register.quickHint')}</p>
 
-          <div className="my-6 flex items-center gap-3 text-2xs uppercase tracking-wide text-fg-subtle">
+          <div className="my-6 flex items-center gap-3 text-xs text-fg-subtle">
             <span className="h-px flex-1 bg-edge" aria-hidden="true" />
             {t('auth.oauth.or')}
             <span className="h-px flex-1 bg-edge" aria-hidden="true" />

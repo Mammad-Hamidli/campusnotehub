@@ -10,6 +10,7 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
 import { GoogleMark } from '@/components/auth/GoogleMark';
+import { isSafeInternalPath } from '@/lib/security/safe-redirect';
 
 /** Every code the OAuth callback can send back as ?oauth=... - see lib/auth/oauth/http.ts. */
 const OAUTH_OUTCOMES = new Set([
@@ -74,8 +75,7 @@ export function LoginForm({ providers = [] }: { providers?: string[] }) {
    * the network like any other response body.
    */
   function finish(payload: { next?: { href?: unknown }; recoveryCodesRemaining?: unknown }) {
-    const samePath = (value: unknown): value is string =>
-      typeof value === 'string' && value.startsWith('/') && !value.startsWith('//');
+    const samePath = isSafeInternalPath;
 
     const requested = params.get('next');
     const suggested = payload?.next?.href;
@@ -348,7 +348,7 @@ export function LoginForm({ providers = [] }: { providers?: string[] }) {
 
       {providers.length > 0 && (
         <>
-          <div className="my-6 flex items-center gap-3 text-2xs uppercase tracking-wide text-fg-subtle">
+          <div className="my-6 flex items-center gap-3 text-xs text-fg-subtle">
             <span className="h-px flex-1 bg-edge" aria-hidden="true" />
             {t('auth.oauth.or')}
             <span className="h-px flex-1 bg-edge" aria-hidden="true" />
@@ -358,7 +358,7 @@ export function LoginForm({ providers = [] }: { providers?: string[] }) {
               // Plain navigation, not fetch: the flow leaves this site for the
               // provider and comes back through the callback.
               const next = params.get('next');
-              const returnTo = next && next.startsWith('/') && !next.startsWith('//') ? `?returnTo=${encodeURIComponent(next)}` : '';
+              const returnTo = isSafeInternalPath(next) ? `?returnTo=${encodeURIComponent(next)}` : '';
               return (
                 <a
                   key={provider}

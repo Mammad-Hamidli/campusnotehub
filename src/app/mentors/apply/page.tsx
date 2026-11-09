@@ -50,7 +50,7 @@ export default async function Page() {
     const t = (key: string) => translate(dict, key);
 
     return (
-      <main id="main" className="min-h-dvh bg-surface-muted">
+      <main id="main" className="min-h-dvh bg-canvas">
         <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">
           <BackLink fallbackHref="/" className="mb-3" />
           <h1 className="text-xl font-bold tracking-tight text-fg">
@@ -87,7 +87,7 @@ export default async function Page() {
   }
 
   return (
-    <main id="main" className="min-h-dvh bg-surface-muted">
+    <main id="main" className="min-h-dvh bg-canvas">
       <MentorApplyForm />
     </main>
   );

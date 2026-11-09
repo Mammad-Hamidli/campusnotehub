@@ -50,7 +50,7 @@ export function PaymentReminderCard({
 
       <dl className="mt-4 space-y-3">
         <div>
-          <dt className="text-2xs font-medium uppercase tracking-wide text-fg-subtle">
+          <dt className="text-xs font-medium text-fg-subtle">
             {t('mentorDashboard.fee.nextDue')}
           </dt>
           <dd className="mt-0.5 text-lg font-semibold tracking-tight text-fg">

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { VerificationStatus, UserRole } from '@/lib/enums';
+import { AccountStatus, VerificationStatus, UserRole } from '@/lib/enums';
 import { z } from 'zod';
 import { findCaseById, updateCase } from '@/lib/firebase/repositories/verification';
 import { findUserById, updateUser } from '@/lib/firebase/repositories/users';
@@ -29,12 +29,23 @@ export const dynamic = 'force-dynamic';
  * can take on this platform, and it must never be possible to do it silently.
  */
 
+/**
+ * Same bar as requireAdmin(): a staff role, MFA on this session (requireSession
+ * already downgrades the role without it), and an account that is not frozen
+ * or restricted. A suspended moderator must not keep reading national IDs.
+ */
 async function requireModerator(request: NextRequest) {
   const { userId, viewer } = await requireSession(request);
   if (viewer.role !== UserRole.MODERATOR && viewer.role !== UserRole.ADMIN) {
     throw new ForbiddenError();
   }
-  return userId;
+  if (
+    viewer.accountStatus === AccountStatus.SUSPENDED ||
+    viewer.accountStatus === AccountStatus.RESTRICTED
+  ) {
+    throw new ForbiddenError();
+  }
+  return { userId, isAdmin: viewer.role === UserRole.ADMIN };
 }
 
 class ForbiddenError extends Error {
@@ -56,7 +67,7 @@ export async function GET(
 ) {
   let moderatorId: string;
   try {
-    moderatorId = await requireModerator(request);
+    ({ userId: moderatorId } = await requireModerator(request));
   } catch {
     return NextResponse.json({ error: 'errors.forbidden' }, { status: 403 });
   }
@@ -190,8 +201,9 @@ export async function POST(
   { params }: { params: Promise<{ caseId: string }> },
 ) {
   let moderatorId: string;
+  let actorIsAdmin: boolean;
   try {
-    moderatorId = await requireModerator(request);
+    ({ userId: moderatorId, isAdmin: actorIsAdmin } = await requireModerator(request));
   } catch {
     return NextResponse.json({ error: 'errors.forbidden' }, { status: 403 });
   }
@@ -202,6 +214,14 @@ export async function POST(
     return NextResponse.json({ error: 'errors.validationFailed' }, { status: 400 });
   }
   const { decision, reason, codes, role } = parsed.data;
+
+  // Granting a role is changing who holds power, which is ADMIN-only on
+  // PATCH /api/admin/users. Without this a moderator could approve any
+  // NEEDS_REVIEW case - including a second account of their own - with
+  // role: 'ADMIN' and promote themselves.
+  if (role && !actorIsAdmin) {
+    return NextResponse.json({ error: 'errors.forbidden' }, { status: 403 });
+  }
 
   const kase = await findCaseById(caseId);
 
@@ -214,6 +234,10 @@ export async function POST(
   const applicant = await findUserById(kase.userId);
   if (!applicant) {
     return NextResponse.json({ error: 'errors.notFound' }, { status: 404 });
+  }
+  // Nobody decides their own case.
+  if (applicant.id === moderatorId) {
+    return NextResponse.json({ error: 'admin.users.errors.cannotActOnSelf' }, { status: 409 });
   }
 
   // Destroy the documents FIRST, before writing the decision.

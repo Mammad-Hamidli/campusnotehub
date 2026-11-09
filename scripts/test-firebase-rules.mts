@@ -56,8 +56,17 @@ const cases: Case[] = [
   { label: 'WRITE a ledger entry (forge money)', expect: 'deny', run: () => setDoc(doc(db, 'ledgerEntries', 'evil'), { amountMinor: 999999 }) },
   { label: 'WRITE an audit log (forge history)', expect: 'deny', run: () => setDoc(doc(db, 'auditLogs', 'evil'), { action: 'FAKE' }) },
 
-  // The public catalogue the registration form renders before sign-in.
-  { label: 'universities (public catalogue)', expect: 'allow', run: () => getDocs(collection(db, 'universities')) },
+  // Formerly "public" reads. The app serves all of these through the API
+  // (blocks, private accounts, field projection, rate limits); a direct read
+  // would skip every one of those, so the rules now refuse them too.
+  { label: 'universities (served by /api/universities)', expect: 'deny', run: () => getDocs(collection(db, 'universities')) },
+  { label: 'posts (served by /api/feed)', expect: 'deny', run: () => getDocs(collection(db, 'posts')) },
+  { label: 'single post document', expect: 'deny', run: () => getDoc(doc(db, 'posts', 'anything')) },
+  { label: 'notes (served by /api/notes)', expect: 'deny', run: () => getDocs(collection(db, 'notes')) },
+  { label: 'mentorProfiles (served by /api/mentors)', expect: 'deny', run: () => getDocs(collection(db, 'mentorProfiles')) },
+  { label: 'mentor availability', expect: 'deny', run: () => getDocs(collection(db, 'mentorProfiles', 'anything', 'availability')) },
+  { label: 'comments', expect: 'deny', run: () => getDocs(collection(db, 'comments')) },
+  { label: 'notifications', expect: 'deny', run: () => getDocs(collection(db, 'notifications')) },
 ];
 
 let pass = 0;

@@ -69,7 +69,7 @@ export function LegalDocumentView({
       <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
         <aside className="hidden lg:block">
           <nav aria-label={t('legal.onThisPage')} className="sticky top-20">
-            <p className="mb-2 px-2 text-2xs font-medium uppercase tracking-wide text-fg-subtle">
+            <p className="mb-2 px-2 text-xs font-medium text-fg-subtle">
               {t('legal.onThisPage')}
             </p>
             {toc}
@@ -78,7 +78,7 @@ export function LegalDocumentView({
 
         <article className="min-w-0 max-w-prose">
           <header>
-            <p className="text-2xs font-medium uppercase tracking-wide text-accent">
+            <p className="text-xs font-medium text-accent">
               {t('landing.footer.legal')}
             </p>
             <h1 className="mt-2 text-2xl font-bold tracking-tight text-fg sm:text-3xl">{title}</h1>
@@ -124,7 +124,7 @@ export function LegalDocumentView({
           ))}
 
           <footer className="mt-10 border-t border-edge pt-6">
-            <p className="text-2xs font-medium uppercase tracking-wide text-fg-subtle">{t('legal.related')}</p>
+            <p className="text-xs font-medium text-fg-subtle">{t('legal.related')}</p>
             <Link
               href={related.href}
               className="card group mt-3 flex items-center gap-3 p-4 transition-colors duration-150 hover:border-edge-strong"
