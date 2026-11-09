@@ -26,6 +26,7 @@ const ICON_FOR: { match: (mime: string) => boolean; icon: LucideIcon; label: str
   { match: (m) => m.includes('sheet') || m.includes('excel'), icon: FileSpreadsheet, label: 'XLS' },
   { match: (m) => m.includes('presentation') || m.includes('powerpoint'), icon: Presentation, label: 'PPT' },
   { match: (m) => m.startsWith('image/'), icon: FileImage, label: 'IMG' },
+  { match: (m) => m === 'text/plain', icon: FileText, label: 'TXT' },
 ];
 
 function describe(mime: string) {

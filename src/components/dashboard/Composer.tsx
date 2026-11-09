@@ -6,6 +6,7 @@ import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
 import { IMAGE_ACCEPT_ATTRIBUTE, MAX_SOURCE_IMAGE_BYTES, MAX_SOURCE_IMAGE_MB } from '@/lib/media/constants';
 import { completedHashtags, extractHashtags, MAX_POST_TAGS } from '@/lib/feed/hashtags';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 
 const MAX_CHARS = 2000;
 const SUGGESTED_TAGS = ['ExamAlert', 'Career', 'Notes', 'Internship', 'Scholarship', 'Deadline'];
@@ -39,7 +40,8 @@ export function Composer({
   initialTemplates = [],
   onPost,
 }: {
-  author: { initials: string; name: string };
+  /** The viewer, drawn with the same avatar their published posts carry. */
+  author: { nickname: string; avatarUrl: string | null; verified: boolean };
   /** The viewer's saved hashtag templates, from GET /api/me. */
   initialTemplates?: string[];
   /**
@@ -210,13 +212,12 @@ export function Composer({
   return (
     <div className="card p-4">
       <div className="flex gap-3">
-        <span
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full
- bg-surface-inset text-xs font-bold text-accent"
-          aria-hidden="true"
-        >
-          {author.initials}
-        </span>
+        <UserAvatar
+          nickname={author.nickname}
+          src={author.avatarUrl}
+          verified={author.verified}
+          verifiedLabel={t('profile.verified')}
+        />
 
         <div className="min-w-0 flex-1">
           <label htmlFor="composer" className="sr-only">

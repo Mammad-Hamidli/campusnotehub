@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  BadgeCheck,
   Bell,
   BookOpen,
   Bookmark,
@@ -14,6 +13,8 @@ import {
   Mail,
   Menu as MenuIcon,
   MessagesSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   Search,
   UserRoundSearch,
@@ -24,6 +25,7 @@ import { Logo } from '@/components/ui/Logo';
 import { LanguageToggle } from '@/components/ui/LanguageToggle';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { Menu, MenuItem, MenuSeparator } from '@/components/ui/Menu';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useLocale, useT } from '@/lib/i18n/LocaleProvider';
 import { useLiveNotifications } from '@/components/notifications/LiveNotifications';
 import { UserRole } from '@/lib/enums';
@@ -103,6 +105,40 @@ const LINKS: { href: string; icon: LucideIcon; labelKey: string }[] = [
   { href: '/notifications', icon: Bell, labelKey: 'nav.notifications' },
 ];
 
+const RAIL_COLLAPSED_KEY = 'campusnotehub:sidebar-collapsed';
+
+/**
+ * Desktop rail open/closed, remembered per browser.
+ *
+ * Starts open and reads storage after mount, so the server render and the
+ * first client render agree (no hydration mismatch).
+ */
+function useRailCollapsed() {
+  const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem(RAIL_COLLAPSED_KEY) === '1');
+    } catch {
+      // Storage blocked: the rail just starts open.
+    }
+  }, []);
+
+  const toggle = useCallback(() => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(RAIL_COLLAPSED_KEY, next ? '1' : '0');
+      } catch {
+        // Not persisted; still toggles for this page.
+      }
+      return next;
+    });
+  }, []);
+
+  return [collapsed, toggle] as const;
+}
+
 /**
  * Dashboard rail.
  *
@@ -123,6 +159,8 @@ export function Sidebar({
     university: string;
     verified: boolean;
     initials: string;
+    /** Profile picture; initials are drawn when it is missing. */
+    avatarUrl?: string | null;
     isMentor?: boolean;
     /** Opens the "Mentor panel" link; see mentorConsole in /api/me. */
     mentorConsole?: boolean;
@@ -133,6 +171,7 @@ export function Sidebar({
   const t = useT();
   const isStaff = user.role === UserRole.ADMIN || user.role === UserRole.MODERATOR;
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, toggleCollapsed] = useRailCollapsed();
   const live = useLiveNotifications();
   const pending = live.unread + live.followRequests;
   const messageBadge = live.messages.unread + live.messages.requests;
@@ -145,7 +184,30 @@ export function Sidebar({
     setMobileOpen(false);
   };
 
-  const tabs = (
+  /**
+   * Rail rows. `compact` (collapsed rail) moves the label into the tooltip and
+   * accessible name, and pins the count to the icon's corner.
+   */
+  const rowClass = (compact: boolean) =>
+    `relative flex w-full items-center rounded-full text-md transition-colors duration-150 ${
+      compact ? 'h-10 justify-center' : 'gap-3 px-3.5 py-2'
+    }`;
+
+  const countBadge = (count: number, label: string, compact: boolean) =>
+    count > 0 && (
+      <span
+        className={`rounded-full bg-accent text-center font-semibold text-accent-fg ${
+          compact
+            ? 'absolute right-1 top-0.5 min-w-4 px-1 text-[0.625rem] leading-4'
+            : 'ml-auto min-w-5 px-1.5 text-2xs leading-5'
+        }`}
+        aria-label={label}
+      >
+        {compact ? (count > 9 ? '9+' : count) : count > 99 ? '99+' : count}
+      </span>
+    );
+
+  const renderTabs = (compact: boolean) => (
     <nav className="space-y-0.5" aria-label="Dashboard">
       {TABS.map(({ tab, icon: Icon, labelKey }) => {
         const isActive = tab === active;
@@ -156,49 +218,36 @@ export function Sidebar({
             type="button"
             onClick={() => select(tab)}
             aria-current={isActive ? 'page' : undefined}
-            className={`relative flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-md
-                        transition-colors duration-150 ${
-                          isActive
-                            ? 'is-marked'
-                            : 'text-fg-muted hover:bg-fg/[0.05] hover:text-fg'
-                        }`}
+            aria-label={compact ? t(labelKey) : undefined}
+            title={compact ? t(labelKey) : undefined}
+            className={`${rowClass(compact)} ${
+              isActive ? 'is-marked' : 'text-fg-muted hover:bg-fg/[0.05] hover:text-fg'
+            }`}
           >
             <Icon className="h-[1.125rem] w-[1.125rem] shrink-0" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
-            <span className="min-w-0 truncate">{t(labelKey)}</span>
-            {badge > 0 && (
-              <span
-                className="ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-2xs font-semibold leading-5 text-accent-fg"
-                aria-label={t('messages.badge', { count: badge })}
-              >
-                {badge > 99 ? '99+' : badge}
-              </span>
-            )}
+            {!compact && <span className="min-w-0 truncate">{t(labelKey)}</span>}
+            {countBadge(badge, t('messages.badge', { count: badge }), compact)}
           </button>
         );
       })}
     </nav>
   );
 
-  const secondary = (
+  const renderSecondary = (compact: boolean) => (
     <div className="space-y-0.5">
       {links.map(({ href, icon: Icon, labelKey }) => (
         <Link
           key={href}
           href={href}
           onClick={() => setMobileOpen(false)}
-          className="flex items-center gap-3 rounded-full px-3.5 py-2 text-md text-fg-muted
-                     transition-colors duration-150 hover:bg-fg/[0.05] hover:text-fg"
+          aria-label={compact ? t(labelKey) : undefined}
+          title={compact ? t(labelKey) : undefined}
+          className={`${rowClass(compact)} text-fg-muted hover:bg-fg/[0.05] hover:text-fg`}
         >
           <Icon className="h-[1.125rem] w-[1.125rem] shrink-0" strokeWidth={1.75} aria-hidden="true" />
-          <span className="min-w-0 truncate">{t(labelKey)}</span>
-          {href === '/notifications' && pending > 0 && (
-            <span
-              className="ml-auto min-w-5 rounded-full bg-accent px-1.5 text-center text-2xs font-semibold leading-5 text-accent-fg"
-              aria-label={t('notifications.unreadCount', { count: pending })}
-            >
-              {pending > 99 ? '99+' : pending}
-            </span>
-          )}
+          {!compact && <span className="min-w-0 truncate">{t(labelKey)}</span>}
+          {href === '/notifications' &&
+            countBadge(pending, t('notifications.unreadCount', { count: pending }), compact)}
         </Link>
       ))}
     </div>
@@ -256,7 +305,7 @@ export function Sidebar({
     </nav>
   );
 
-  const account = (
+  const renderAccount = (compact: boolean) => (
     <Menu
       label={t('a11y.userMenu')}
       align="start"
@@ -277,27 +326,28 @@ export function Sidebar({
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? id : undefined}
-          className="flex w-full items-center gap-2.5 rounded-2xl bg-surface p-2
-                     text-left transition-colors duration-150 hover:bg-surface-muted"
+          aria-label={compact ? `@${user.nickname}` : undefined}
+          title={compact ? `@${user.nickname}` : undefined}
+          className={`flex w-full items-center rounded-2xl text-left transition-colors duration-150 ${
+            compact ? 'justify-center p-1 hover:bg-surface-muted' : 'gap-2.5 bg-surface p-2 hover:bg-surface-muted'
+          }`}
         >
-          <span
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full
-                       bg-fg text-2xs font-semibold text-canvas"
-            aria-hidden="true"
-          >
-            {user.initials}
-          </span>
-          <span className="min-w-0 flex-1">
-            {/* The NICKNAME, never the legal name. No shared surface in the
-                product displays the name that has to match an ID document. */}
-            <span className="flex items-center gap-1">
-              <span className="truncate text-xs font-medium text-fg">@{user.nickname}</span>
-              {user.verified && (
-                <BadgeCheck className="h-3 w-3 shrink-0 text-verified" aria-hidden="true" />
-              )}
+          {/* Same avatar the viewer's posts carry; its badge marks verification. */}
+          <UserAvatar
+            nickname={user.nickname}
+            src={user.avatarUrl}
+            verified={user.verified}
+            size="sm"
+            verifiedLabel={t('profile.verified')}
+          />
+          {!compact && (
+            <span className="min-w-0 flex-1">
+              {/* The NICKNAME, never the legal name. No shared surface in the
+                  product displays the name that has to match an ID document. */}
+              <span className="block truncate text-xs font-medium text-fg">@{user.nickname}</span>
+              <span className="block truncate text-2xs text-fg-subtle">{user.university}</span>
             </span>
-            <span className="block truncate text-2xs text-fg-subtle">{user.university}</span>
-          </span>
+          )}
         </button>
       )}
     >
@@ -370,30 +420,52 @@ export function Sidebar({
         // and scrollable so the account menu stays reachable on short phones.
         // The tabs live in the bottom bar, so the drawer holds the rest.
         <div className="fixed inset-x-0 top-14 z-40 max-h-[calc(100dvh-3.5rem)] animate-fade-in overflow-y-auto bg-canvas p-3 shadow-overlay lg:hidden">
-          {secondary}
-          <div className="mt-3">{account}</div>
+          {renderSecondary(false)}
+          <div className="mt-3">{renderAccount(false)}</div>
         </div>
       )}
 
       {tabBar}
 
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col justify-between overflow-y-auto px-4 py-6 lg:flex">
-        <div>
-          <div className="mb-8 px-3">
-            <Logo href="/dashboard" />
-          </div>
-          {tabs}
-          <div className="my-3 h-px bg-edge" aria-hidden="true" />
-          {secondary}
-          <CommunityRankings />
+      {/* Desktop rail. Header and account block are pinned (shrink-0) and only
+          the middle scrolls, so the profile block stays put however long the
+          rankings get. The rail itself never scrolls. */}
+      <aside
+        id="dashboard-rail"
+        className={`sticky top-0 hidden h-dvh shrink-0 flex-col py-6 transition-[width] duration-200 ease-out
+                    motion-reduce:transition-none lg:flex ${collapsed ? 'w-[4.5rem] px-2.5' : 'w-64 px-4'}`}
+      >
+        <div className={`mb-6 flex shrink-0 ${collapsed ? 'flex-col items-center gap-3' : 'items-center justify-between gap-2 pl-3'}`}>
+          <Logo href="/dashboard" showWord={!collapsed} />
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-controls="dashboard-rail"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? t('a11y.expandSidebar') : t('a11y.collapseSidebar')}
+            title={collapsed ? t('a11y.expandSidebar') : t('a11y.collapseSidebar')}
+            className="btn-ghost h-8 w-8 shrink-0 p-0"
+          >
+            {collapsed
+              ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
+          </button>
         </div>
 
-        <div className="space-y-2">
-          <div className="flex items-center gap-1 px-1">
+        {/* min-h-0 lets this flex child shrink below its content and scroll. */}
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 [scrollbar-width:thin]">
+          {renderTabs(collapsed)}
+          <div className="my-3 h-px bg-edge" aria-hidden="true" />
+          {renderSecondary(collapsed)}
+          {!collapsed && <CommunityRankings />}
+        </div>
+
+        <div className="mt-3 shrink-0 space-y-2 border-t border-edge pt-3">
+          <div className={`flex items-center gap-1 ${collapsed ? 'flex-col' : 'px-1'}`}>
             <LanguageToggle />
             <ThemeToggle />
           </div>
-          {account}
+          {renderAccount(collapsed)}
         </div>
       </aside>
     </>

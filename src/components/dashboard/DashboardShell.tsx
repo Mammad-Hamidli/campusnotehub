@@ -47,6 +47,8 @@ type Viewer = {
   nickname: string;
   name: string;
   initials: string;
+  /** Profile picture; null falls back to initials everywhere the viewer is drawn. */
+  avatarUrl: string | null;
   university: string;
   verified: boolean;
   /** Drives the mentor onboarding prompt below; see mentorTodo. */
@@ -174,6 +176,7 @@ export function DashboardShell({
             nickname: user.nickname,
             name: user.fullName,
             initials: user.initials,
+            avatarUrl: typeof user.avatarUrl === 'string' && user.avatarUrl ? user.avatarUrl : null,
             university: user.university?.code ?? '—',
             verified: user.isVerified,
             role: user.role,

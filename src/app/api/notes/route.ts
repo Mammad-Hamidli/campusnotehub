@@ -17,7 +17,7 @@ import { rateLimit, clientIp } from '@/lib/security/ratelimit';
 import { can } from '@/lib/permissions';
 import {
   MAX_NOTE_BYTES,
-  NOTE_UPLOAD_MIME,
+  isUploadableNote,
   REJECTION_KEY,
   validateNoteFile,
 } from '@/lib/notes/fileTypes';
@@ -179,9 +179,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Upload policy: PDF and Word only. Decided from the sniffed type, never
-  // from the extension or the browser's claim.
-  if (!NOTE_UPLOAD_MIME.includes(verdict.mime)) {
+  // Upload policy: PDF, Word and .txt. Decided from the sniffed type; the
+  // extension only narrows text/plain to .txt (validateNoteFile has already
+  // checked it agrees with the bytes).
+  if (!isUploadableNote(verdict)) {
     return NextResponse.json(
       { error: 'notes.upload.errors.typeNotAllowed', reason: 'MIME_NOT_ALLOWED' },
       { status: 400 },

@@ -315,16 +315,30 @@ export const REJECTION_KEY: Record<NoteFileRejection, string> = {
 };
 
 /**
- * The UniNotes UPLOAD policy: PDF and Word only (.pdf, .doc, .docx).
+ * The UniNotes UPLOAD policy: PDF, Word and plain text (.pdf, .doc, .docx, .txt).
  *
  * validateNoteFile() above still recognises more formats - it decides what a
  * file IS from its bytes - and this list decides what may be uploaded.
  * Keeping them separate means existing notes in other formats still download.
+ *
+ * Text is also gated by extension: the sniffer files .md and .csv under
+ * text/plain too, and only .txt is part of this policy.
  */
 export const NOTE_UPLOAD_MIME: readonly AllowedNoteMime[] = [
   'application/pdf',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/plain',
 ];
 
-export const NOTE_UPLOAD_ACCEPT = [...NOTE_UPLOAD_MIME, '.pdf', '.doc', '.docx'].join(',');
+export const NOTE_UPLOAD_EXTENSIONS: readonly string[] = ['pdf', 'doc', 'docx', 'txt'];
+
+/** The verdict of validateNoteFile() is one this product accepts as a new note. */
+export function isUploadableNote(verdict: { mime: AllowedNoteMime; extension: string }): boolean {
+  return NOTE_UPLOAD_MIME.includes(verdict.mime) && NOTE_UPLOAD_EXTENSIONS.includes(verdict.extension);
+}
+
+export const NOTE_UPLOAD_ACCEPT = [
+  ...NOTE_UPLOAD_MIME,
+  ...NOTE_UPLOAD_EXTENSIONS.map((ext) => `.${ext}`),
+].join(',');
