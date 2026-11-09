@@ -15,11 +15,12 @@ import { answerDeadline, isPendingRequest } from '@/lib/mentors/requests';
 import { billingSnapshot } from '@/lib/mentors/billing';
 import { buildMentorChecklist } from '@/lib/mentors/checklist';
 import { mentorActivationPending, mentorJoinDate } from '@/lib/mentors/membership';
-import { hasPendingMentorPaymentReceipt } from '@/lib/firebase/repositories/mentorPayments';
+import { latestMentorPaymentReceipt } from '@/lib/firebase/repositories/mentorPayments';
 import { DEFAULT_LOCALE, DICTIONARIES, LOCALE_COOKIE, isLocale, translate } from '@/lib/i18n/dictionaries';
 import { MENTOR_DASHBOARD_PATH } from '@/lib/site';
 import { OnboardingChecklist } from '@/components/mentors/dashboard/OnboardingChecklist';
 import { PaymentReminderCard } from '@/components/mentors/dashboard/PaymentReminderCard';
+import { PaymentReceiptCard } from '@/components/mentors/dashboard/PaymentReceiptCard';
 import { MentorStats } from '@/components/mentors/dashboard/MentorStats';
 import { UpcomingSessions } from '@/components/mentors/dashboard/UpcomingSessions';
 import { SessionRequestsCard } from '@/components/mentors/dashboard/SessionRequestsCard';
@@ -107,6 +108,17 @@ export default async function MentorDashboardPage({
   const joinedAt = mentorJoinDate(user);
   const billing = joinedAt ? billingSnapshot(joinedAt, now) : null;
 
+  // Mentor accounts that pay a fee: /mentors/join ones, and any with a fee clock.
+  const paysFee = Boolean(user.mentorRegistrationStatus || user.mentorSince);
+  const activationPending = mentorActivationPending(user);
+  const latestReceipt = paysFee ? await latestMentorPaymentReceipt(user.id) : null;
+  const receiptCard = paysFee ? (
+    <PaymentReceiptCard
+      latest={latestReceipt ? { status: latestReceipt.status, aiCheckState: latestReceipt.aiCheckState ?? null } : null}
+      activationPending={activationPending}
+    />
+  ) : null;
+
   const steps = buildMentorChecklist({
     emailVerified: user.emailVerifiedAt != null,
     verificationStatus: user.verificationStatus,
@@ -116,9 +128,8 @@ export default async function MentorDashboardPage({
     profile: profile ? { isApproved: profile.isApproved, isAcceptingBookings: profile.isAcceptingBookings } : null,
     payment: user.mentorRegistrationStatus
       ? {
-          activated: !mentorActivationPending(user),
-          // Only read while it can change the step: an active account is done.
-          receiptPending: mentorActivationPending(user) && (await hasPendingMentorPaymentReceipt(user.id)),
+          activated: !activationPending,
+          receiptPending: activationPending && latestReceipt?.status === 'PENDING',
         }
       : null,
   });
@@ -166,6 +177,7 @@ export default async function MentorDashboardPage({
               moved to the right-hand column from lg up. */}
           <aside className="space-y-5 lg:order-last">
             {billing && <PaymentReminderCard billing={billing} locale={locale} t={t} />}
+            {!activationPending && receiptCard}
 
             <GoogleCalendarCard
               link={calendarLink ? { status: calendarLink.status, accountHint: calendarLink.accountHint } : null}
@@ -188,6 +200,8 @@ export default async function MentorDashboardPage({
           </aside>
 
           <div className="min-w-0 space-y-5 lg:col-span-2">
+            {/* Activation is the one thing an unpaid account can do: first in the main column. */}
+            {activationPending && receiptCard}
             {live && (
               <SessionRequestsCard
                 requests={requests}

@@ -27,7 +27,20 @@ export async function GET(request: NextRequest) {
       receipts: receipts.map((r) => {
         const user = users.get(r.userId);
         return {
-          ...r,
+          // Explicit projection: buffer identifiers and hashes stay server-side.
+          id: r.id,
+          status: r.status,
+          source: r.source ?? 'EMAIL',
+          fromAddress: r.fromAddress,
+          subject: r.subject,
+          receivedAt: r.receivedAt,
+          attachmentNames: r.attachmentNames,
+          decidedAt: r.decidedAt,
+          decidedBy: r.decidedAt ? (r.decidedById ? 'MODERATOR' : 'AI') : null,
+          expectedAmount: r.expectedAmount ?? null,
+          aiCheckState: r.aiCheckState ?? null,
+          aiCodes: r.aiCodes ?? [],
+          hasImage: Boolean(r.reviewBufferKey),
           user: user && !user.deletedAt
             ? {
                 id: user.id,

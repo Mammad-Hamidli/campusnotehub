@@ -29,6 +29,8 @@ import {
   type CheckedDocument,
 } from './documentCheck';
 import { runVisionModel, WorkersAiStopError } from './workersAi';
+import { aiQueuedReceipts } from '@/lib/firebase/repositories/mentorPayments';
+import { processReceipt, ReceiptStorageError } from './receiptQueue';
 
 /**
  * The verification queue: submissions wait "under review" and a nightly batch
@@ -67,6 +69,10 @@ import { runVisionModel, WorkersAiStopError } from './workersAi';
  * invocation (see the route) so a long queue still drains the same night.
  *
  * Only one batch runs at a time: a lease in siteConfig/verificationAiBatch.
+ *
+ * Mentor payment receipts (receiptQueue.ts) ride the same queue: they are
+ * merged with the cases by submission time, under the same lease, budget and
+ * stop rules, so one Workers AI allocation serves both.
  */
 
 /** The documents the model reads. Backs carry nothing the comparison uses. */
@@ -226,8 +232,13 @@ export async function runAiVerificationBatch(
   }
 
   const flaggedCases: { caseId: string; codes: string[] }[] = [];
+  const flaggedReceipts: { receiptId: string; codes: string[] }[] = [];
   try {
-    const queue = await aiQueuedCases();
+    const [cases, receipts] = await Promise.all([aiQueuedCases(), aiQueuedReceipts()]);
+    const queue = [
+      ...cases.map((c) => ({ type: 'case' as const, id: c.id, at: c.submittedAt.getTime() })),
+      ...receipts.map((r) => ({ type: 'receipt' as const, id: r.id, at: r.receivedAt.getTime() })),
+    ].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
     result.remaining = queue.length;
 
     for (const queued of queue) {
@@ -241,7 +252,7 @@ export async function runAiVerificationBatch(
 
       let outcome: CaseOutcome;
       try {
-        outcome = await processCase(queued.id, now());
+        outcome = queued.type === 'case' ? await processCase(queued.id, now()) : await processReceipt(queued.id, now());
       } catch (error) {
         if (error instanceof WorkersAiStopError) {
           result.stoppedReason =
@@ -249,15 +260,18 @@ export async function runAiVerificationBatch(
           result.stoppedDetail = error.message;
           break;
         }
-        if (error instanceof StorageUnavailableError) {
+        if (error instanceof StorageUnavailableError || error instanceof ReceiptStorageError) {
           result.stoppedReason = 'STORAGE_UNAVAILABLE';
           result.stoppedDetail = error.message;
           break;
         }
         // A bug or a database error on ONE case must not hold up everyone
         // behind it: hand the case to a human and move on.
-        console.error('[verification-ai] case %s failed: %s', queued.id, (error as Error)?.name ?? 'Error');
-        outcome = await flagCase(queued.id, flagOutcome(['AI_CHECK_FAILED']), now()).catch(() => 'UNCHANGED' as const);
+        console.error('[verification-ai] %s %s failed: %s', queued.type, queued.id, (error as Error)?.name ?? 'Error');
+        outcome = await (queued.type === 'case'
+          ? flagCase(queued.id, flagOutcome(['AI_CHECK_FAILED']), now())
+          : flagFailedReceipt(queued.id, now())
+        ).catch(() => 'UNCHANGED' as const);
       }
 
       result.processed += 1;
@@ -266,7 +280,8 @@ export async function runAiVerificationBatch(
       else if (outcome === 'SKIPPED' || outcome === 'UNCHANGED') result.skipped += 1;
       else {
         result.flagged += 1;
-        flaggedCases.push({ caseId: queued.id, codes: outcome.codes });
+        if (queued.type === 'case') flaggedCases.push({ caseId: queued.id, codes: outcome.codes });
+        else flaggedReceipts.push({ receiptId: queued.id, codes: outcome.codes });
       }
     }
   } finally {
@@ -286,7 +301,7 @@ export async function runAiVerificationBatch(
     result.stoppedReason,
   );
 
-  await alertStaff(result, flaggedCases);
+  await alertStaff(result, flaggedCases, flaggedReceipts);
   return result;
 }
 
@@ -299,7 +314,7 @@ const STOP_MESSAGES: Partial<Record<BatchStopReason, string>> = {
   AI_CONFIG:
     'Cloudflare Workers AI refused the request (account id, API token, or the Llama 3.2 licence has not been accepted). Nothing is checked automatically until this is fixed; see the server log.',
   STORAGE_UNAVAILABLE:
-    'The verification images could not be fetched from Cloudinary. The remaining cases are retried at the next nightly run.',
+    'The verification or receipt images could not be fetched from Cloudinary. The remaining cases are retried at the next nightly run.',
 };
 
 /**
@@ -309,13 +324,17 @@ const STOP_MESSAGES: Partial<Record<BatchStopReason, string>> = {
  * a mail half-sent. sendEmail() never rejects; a failure is parked in the
  * outbox.
  */
-async function alertStaff(result: BatchResult, flagged: { caseId: string; codes: string[] }[]): Promise<void> {
+async function alertStaff(
+  result: BatchResult,
+  flagged: { caseId: string; codes: string[] }[],
+  receipts: { receiptId: string; codes: string[] }[],
+): Promise<void> {
   const stopped = STOP_MESSAGES[result.stoppedReason] ?? null;
-  if (flagged.length === 0 && !stopped) return;
+  if (flagged.length === 0 && receipts.length === 0 && !stopped) return;
   await sendEmail(
     verificationAlertInbox(),
     'verificationAiDigest',
-    { flagged, approved: result.approved, remaining: result.remaining, stopped },
+    { flagged, receipts, approved: result.approved, remaining: result.remaining, stopped },
     { dedupeKey: `verification-ai-digest:${result.runId}` },
   );
 }
@@ -501,6 +520,18 @@ async function approveCase(kase: VerificationCaseRecord, check: CheckOutcome, no
     );
   }
   return 'APPROVED';
+}
+
+/** A receipt whose processing threw: hand it to a moderator, as for a case. */
+async function flagFailedReceipt(receiptId: string, now: Date): Promise<CaseOutcome> {
+  const ref = adminDb().collection(COLLECTIONS.mentorPaymentReceipts).doc(receiptId);
+  const applied = await adminDb().runTransaction(async (tx) => {
+    const live = (await tx.get(ref)).data();
+    if (!live || live.status !== 'PENDING' || live.aiCheckState !== 'QUEUED') return false;
+    tx.update(ref, forFirestore({ aiCheckState: 'FLAGGED', aiCheckedAt: now, aiCodes: ['AI_CHECK_FAILED'] }));
+    return true;
+  });
+  return applied ? { codes: ['AI_CHECK_FAILED'] } : 'UNCHANGED';
 }
 
 async function flagCase(caseId: string, check: CheckOutcome, now: Date): Promise<CaseOutcome> {

@@ -5,6 +5,7 @@ import { decideMentorPaymentReceipt } from '@/lib/firebase/repositories/mentorPa
 import { findUserById } from '@/lib/firebase/repositories/users';
 import { writeAuditLog } from '@/lib/firebase/repositories/audit';
 import { sendEmailAsync } from '@/lib/email/send';
+import { discardReceiptImage } from '@/lib/verification/receiptQueue';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -33,6 +34,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       throw error;
     }
     if (!receipt) return NextResponse.json({ error: 'errors.notFound' }, { status: 404 });
+    // Decided either way: the uploaded image has served its purpose.
+    await discardReceiptImage(receipt);
 
     await writeAuditLog({
       actorId: actor.id,

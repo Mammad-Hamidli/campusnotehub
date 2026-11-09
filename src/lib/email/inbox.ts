@@ -21,8 +21,9 @@ import { sendEmailAsync } from './send';
  *
  * This reads UNSEEN messages, records each one in Firestore where the admin
  * side can see it, and marks it seen so the next run does not re-read it.
- * Mentor payment receipts get a narrow, deduplicated acknowledgment; other
- * messages remain available for the team to work in Gmail.
+ * A mentor who emails a payment receipt gets one deduplicated answer pointing
+ * to the in-app upload (receipts are only accepted there, where the nightly
+ * AI check can read them); other messages remain available in Gmail.
  *
  * ---------------------------------------------------------------------------
  * THE MAILBOX IS FIXED
@@ -132,10 +133,10 @@ export async function drainSupportInbox(limit = 25): Promise<InboxResult> {
         if (stored) result.stored += 1;
         else result.skipped += 1;
 
-        // The support copy above is the record of truth; a receipt-queue failure
+        // The support copy above is the record of truth; a failed receipt answer
         // must not leave the message unseen and stall every later run on it.
-        await recordMentorPaymentReceipt(parsed, uid).catch((error) => {
-          console.error('[inbox] mentor payment receipt not recorded', error);
+        await answerEmailedReceipt(parsed, uid).catch((error) => {
+          console.error('[inbox] emailed receipt not answered', error);
         });
 
         // Only after the row is safely written: a crash before this point
@@ -160,46 +161,26 @@ export async function drainSupportInbox(limit = 25): Promise<InboxResult> {
 
 type Parsed = Awaited<ReturnType<typeof simpleParser>>;
 
-/** Route replies to the mentor payment instructions into the review queue. */
-async function recordMentorPaymentReceipt(parsed: Parsed, uid: number): Promise<void> {
+/**
+ * Answers a receipt sent by email with a pointer to the upload in the mentor
+ * panel. Nothing enters the receipt queue from here any more: an emailed
+ * attachment stays in Gmail, where the AI check cannot read it.
+ */
+async function answerEmailedReceipt(parsed: Parsed, uid: number): Promise<void> {
   const fromAddress = parsed.from?.value?.[0]?.address?.trim().toLowerCase();
   const subject = parsed.subject?.trim() ?? '';
   if (!fromAddress || !/(mentor subscription payment instructions|payment receipt)/i.test(subject)) return;
-  // Our own acknowledgement ("We received your payment receipt") matches the
-  // subject rule, so an out-of-office reply to it would otherwise become a new
-  // receipt, a new acknowledgement, another auto-reply - forever.
+  // Our own mail matches the subject rule, so an out-of-office reply to it
+  // would otherwise be answered, auto-replied to again - forever.
   if (isAutomatedReply(parsed)) return;
 
   const user = await findUserByEmail(fromAddress);
-  // A mentor account: active (mentorSince) or still waiting for the first
-  // payment to be approved (mentorRegistrationStatus set, mentorSince null).
+  // A mentor account: active (mentorSince) or still waiting for activation.
   if (!user || user.deletedAt || (!user.mentorSince && !user.mentorRegistrationStatus)) return;
 
-  const id = documentId(parsed.messageId, uid);
-  const receipts = adminDb().collection(COLLECTIONS.mentorPaymentReceipts);
-  const ref = receipts.doc(id);
-  // Equality-only filters: served by Firestore's single-field indexes.
-  const alreadyPending = !(await receipts.where('userId', '==', user.id).where('status', '==', 'PENDING').limit(1).get()).empty;
-  const created = await adminDb().runTransaction(async (tx) => {
-    const existing = await tx.get(ref);
-    if (existing.exists) return false;
-    tx.create(ref, {
-      userId: user.id,
-      status: 'PENDING',
-      fromAddress,
-      subject: subject.slice(0, 500),
-      receivedAt: new Date(),
-      attachmentNames: (parsed.attachments ?? []).map((file) => file.filename?.slice(0, 255) ?? 'attachment'),
-      decidedAt: null,
-      decidedById: null,
-    });
-    return true;
+  sendEmailAsync(fromAddress, 'mentorReceiptUploadOnline', { nickname: user.nickname }, {
+    dedupeKey: `mentor-receipt-upload-online:${documentId(parsed.messageId, uid)}`,
   });
-  // One acknowledgement per review cycle: follow-up mail while a receipt is
-  // still pending is queued for the moderator but not answered again.
-  if (created && !alreadyPending) {
-    sendEmailAsync(fromAddress, 'mentorReceiptReceived', undefined, { dedupeKey: `mentor-receipt-received:${id}` });
-  }
 }
 
 /** RFC 3834 Auto-Submitted plus the de-facto vacation/list markers. */

@@ -76,6 +76,7 @@ export const SAMPLE_PARAMS = {
   mentorReceiptReceived: undefined,
   mentorPaymentApproved: { nickname: 'aysel' },
   mentorPaymentInvalid: { nickname: 'aysel' },
+  mentorReceiptUploadOnline: { nickname: 'aysel' },
   noteApproved: { nickname: 'aysel', title: 'Alqoritmlər - tam semestr konspekti' },
   noteRejected: {
     nickname: 'aysel',
@@ -127,6 +128,7 @@ export const SAMPLE_PARAMS = {
       { caseId: 'Xk2pQe7RtY9aLm3n', codes: ['NAME_MISMATCH'] },
       { caseId: 'Bv8sWd1KjH4cZq6u', codes: ['SCREEN_RECAPTURE', 'BLURRY'] },
     ],
+    receipts: [{ receiptId: 'Rc4tYh8QwE2mNb7k', codes: ['AMOUNT_TOO_LOW'] }],
     approved: 11,
     remaining: 4,
     stopped: 'The Cloudflare Workers AI daily allocation ran out. The remaining cases are checked at the next nightly run.',

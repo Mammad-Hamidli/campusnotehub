@@ -136,6 +136,8 @@ export const LIMITS = {
   'auth:reauth': { limit: 5, windowMs: 15 * 60_000 },
   // Document uploads are expensive downstream (OCR + model inference).
   'verification:submit': { limit: 3, windowMs: 24 * 60 * 60_000 },
+  // Payment receipt uploads (Cloudinary + a nightly model call each).
+  'mentors:receipt': { limit: 5, windowMs: 24 * 60 * 60_000 },
   'verification:presign': { limit: 20, windowMs: 60 * 60_000 },
   // Content endpoints: generous enough that a real user never sees them.
   'feed:post': { limit: 20, windowMs: 60 * 60_000 },

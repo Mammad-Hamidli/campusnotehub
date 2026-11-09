@@ -1,6 +1,9 @@
 import { appUrl, renderEmail, type EmailContent } from './layout';
 import type { EmailAttachment } from './assets';
 
+/** Where a mentor uploads a payment receipt: the panel's receipt card. */
+const RECEIPT_UPLOAD_URL = appUrl('/mentors/dashboard#payment-receipt');
+
 /**
  * Every transactional message the platform sends, as data.
  *
@@ -64,6 +67,7 @@ export type TemplateName =
   | 'mentorReceiptReceived'
   | 'mentorPaymentApproved'
   | 'mentorPaymentInvalid'
+  | 'mentorReceiptUploadOnline'
   | 'noteApproved'
   | 'noteRejected'
   | 'followRequest'
@@ -153,7 +157,9 @@ export const TEMPLATES = {
         { label: 'Card number', value: p.cardNumber },
         { label: 'Monthly fee', value: `${p.monthlyFee} AZN` },
       ] },
-      { kind: 'paragraph', text: 'Reply to this email and attach your payment receipt. We will review it and email you the result.' },
+      { kind: 'paragraph', text: 'After the transfer, upload a screenshot or PDF of the receipt in your mentor panel. Please do not reply to this email with the receipt: receipts are only accepted on the website.' },
+      { kind: 'button', label: 'Upload my receipt', href: RECEIPT_UPLOAD_URL },
+      { kind: 'paragraph', text: 'Most receipts are checked automatically overnight. We email you as soon as your account is activated.' },
     ],
   }),
 
@@ -161,7 +167,11 @@ export const TEMPLATES = {
     subject: 'We received your payment receipt',
     heading: 'Payment receipt received',
     preheader: 'Your payment receipt is being reviewed.',
-    blocks: [{ kind: 'paragraph', text: 'Thank you. Your payment receipt is being reviewed. You will receive a status update (Account Approved / Invalid Receipt) within maximum 3 business days.' }],
+    blocks: [
+      { kind: 'paragraph', text: 'Thank you. Your payment receipt is being reviewed. Most receipts are checked automatically within 24 hours; if a moderator needs to look at it, it can take up to 3 business days.' },
+      { kind: 'paragraph', text: 'You will receive a status update (Account Approved / Invalid Receipt) by email, and you can follow it in your mentor panel.' },
+      { kind: 'button', label: 'Open my mentor panel', href: RECEIPT_UPLOAD_URL },
+    ],
   }),
 
   mentorPaymentApproved: (p: { nickname: string }): EmailContent => ({
@@ -175,7 +185,27 @@ export const TEMPLATES = {
     subject: 'Mentor payment receipt needs attention',
     heading: 'Invalid Receipt',
     preheader: 'Your payment receipt could not be validated.',
-    blocks: [{ kind: 'paragraph', text: hi(p.nickname) }, { kind: 'paragraph', text: 'We could not validate your payment receipt. Please reply with a clear receipt showing the transfer details.' }],
+    blocks: [
+      { kind: 'paragraph', text: hi(p.nickname) },
+      { kind: 'paragraph', text: 'We could not validate your payment receipt. Please upload a clear receipt that shows the amount, the date, the receiving card and the transaction number.' },
+      { kind: 'button', label: 'Upload a new receipt', href: RECEIPT_UPLOAD_URL },
+    ],
+  }),
+
+  /**
+   * The answer to a receipt sent by email. Receipts are accepted only as
+   * uploads now; the subject must not match the inbox's receipt rule
+   * (src/lib/email/inbox.ts), or an auto-reply to it could start a loop.
+   */
+  mentorReceiptUploadOnline: (p: { nickname: string }): EmailContent => ({
+    subject: 'Please upload your receipt in the mentor panel',
+    heading: 'Upload your receipt on the website',
+    preheader: 'Receipts sent by email are not processed.',
+    blocks: [
+      { kind: 'paragraph', text: hi(p.nickname) },
+      { kind: 'paragraph', text: 'Thanks for your email. Payment receipts are no longer accepted by email: please upload a screenshot or PDF of the receipt in your mentor panel, where it is checked automatically.' },
+      { kind: 'button', label: 'Upload my receipt', href: RECEIPT_UPLOAD_URL },
+    ],
   }),
 
   verificationSubmitted: (p: { nickname: string }): EmailContent => ({
@@ -1012,23 +1042,28 @@ export const TEMPLATES = {
    */
   verificationAiDigest: (p: {
     flagged: { caseId: string; codes: string[] }[];
+    /** Mentor payment receipts flagged by the same run. Optional for outbox rows queued before receipts existed. */
+    receipts?: { receiptId: string; codes: string[] }[];
     approved: number;
     remaining: number;
     stopped: string | null;
   }): EmailContent => {
     const shown = p.flagged.slice(0, 25);
+    const receipts = p.receipts ?? [];
+    const total = p.flagged.length + receipts.length;
     return {
       subject:
-        p.flagged.length > 0
-          ? `${p.flagged.length} verification${p.flagged.length === 1 ? '' : 's'} need review`
+        total > 0
+          ? `${total} item${total === 1 ? '' : 's'} need review`
           : 'Nightly verification check stopped early',
       heading: 'Nightly verification check',
-      preheader: `${p.flagged.length} flagged, ${p.approved} approved automatically, ${p.remaining} still queued.`,
+      preheader: `${total} flagged, ${p.approved} approved automatically, ${p.remaining} still queued.`,
       blocks: [
         {
           kind: 'facts',
           rows: [
             { label: 'Flagged for review', value: String(p.flagged.length) },
+            ...(receipts.length > 0 ? [{ label: 'Payment receipts flagged', value: String(receipts.length) }] : []),
             { label: 'Approved automatically', value: String(p.approved) },
             { label: 'Still queued', value: String(p.remaining) },
           ],
@@ -1047,7 +1082,18 @@ export const TEMPLATES = {
                 : []),
             ]
           : []),
-        { kind: 'button', label: 'Open the review queue', href: appUrl('/admin/verifications') },
+        ...(shown.length > 0 || receipts.length === 0
+          ? [{ kind: 'button' as const, label: 'Open the review queue', href: appUrl('/admin/verifications') }]
+          : []),
+        ...(receipts.length > 0
+          ? [
+              {
+                kind: 'facts' as const,
+                rows: receipts.slice(0, 25).map((r) => ({ label: `Receipt ${r.receiptId}`, value: r.codes.join(', ') || 'AI_CHECK_FAILED' })),
+              },
+              { kind: 'button' as const, label: 'Open mentor payments', href: appUrl('/admin/mentor-payments') },
+            ]
+          : []),
       ],
     };
   },

@@ -96,6 +96,8 @@ export function buildMentorChecklist(input: ChecklistInput): ChecklistStep[] {
     ? [{
         key: 'payment',
         state: input.payment.activated ? 'done' : input.payment.receiptPending ? 'waiting' : 'current',
+        // The upload card on the same page.
+        href: '#payment-receipt',
       }]
     : [];
 

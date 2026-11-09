@@ -647,8 +647,25 @@
   "mentors": {
     "payment": {
       "alreadyDecided": "Bu ödəniş qəbzi artıq yoxlanılıb.",
-      "required": "Mentor hesabınız ilk ödənişiniz təsdiqləndikdən sonra aktivləşir. Ödəniş təlimatı məktubuna qəbzlə cavab verin.",
-      "pendingForApproval": "Bu mentor hələ ödəniş etməyib. Əvvəlcə ödəniş qəbzini təsdiqləyin."
+      "required": "Mentor hesabınız ilk ödənişiniz təsdiqləndikdən sonra aktivləşir. Qəbzi mentor panelində yükləyin.",
+      "pendingForApproval": "Bu mentor hələ ödəniş etməyib. Əvvəlcə ödəniş qəbzini təsdiqləyin.",
+      "upload": {
+        "title": "Ödəniş qəbzi",
+        "introActivation": "Köçürmə qəbzinin ekran görüntüsünü və ya PDF faylını yükləyin. Qəbzdə məbləğ, tarix, alan kart və əməliyyat nömrəsi görünməlidir. Təsdiqdən sonra hesabınız aktivləşəcək.",
+        "introRenewal": "Bu ayın haqqını ödədiniz? Köçürmə qəbzini burada yükləyin.",
+        "queued": "Qəbz alındı. Bu gecə avtomatik yoxlanılacaq və nəticəni sizə e-poçtla göndərəcəyik.",
+        "inReview": "Qəbzinizi moderator yoxlayır. Bu, 3 iş gününədək çəkə bilər.",
+        "invalid": "Son qəbziniz təsdiqlənmədi. Zəhmət olmasa, aydın qəbz yükləyin.",
+        "approved": "Son ödənişiniz təsdiqləndi.",
+        "cta": "Qəbzi yüklə",
+        "uploading": "Yüklənir...",
+        "formats": "JPEG, PNG və ya PDF, 4 MB-dək.",
+        "tooLarge": "Fayl çox böyükdür. 4 MB-dan kiçik fayl yükləyin.",
+        "tooSmall": "Şəkil oxumaq üçün çox kiçikdir. Tam ölçülü ekran görüntüsü yükləyin.",
+        "wrongFormat": "JPEG, PNG və ya PDF formatında qəbz yükləyin.",
+        "alreadyPending": "Bir qəbz artıq yoxlanılır. Qərar verildikdən sonra yenisini yükləyə bilərsiniz.",
+        "duplicate": "Bu qəbz artıq yüklənib."
+      }
     },
     "title": "PocketMentor",
     "subtitle": "Peşəkarlarla birbaşa karyera məsləhəti",
@@ -947,8 +964,9 @@
       },
       "payment": {
         "title": "İlk aylıq haqqı ödəyin",
-        "current": "Haqqı sizə göndərdiyimiz rekvizitlərlə köçürün, sonra həmin məktuba qəbzlə cavab verin. Təsdiqdən sonra hesabınız aktivləşəcək.",
-        "waiting": "Qəbzinizi aldıq. Moderator köçürməni yoxlayır."
+        "current": "Haqqı sizə göndərdiyimiz rekvizitlərlə köçürün, sonra qəbzi aşağıda yükləyin. Təsdiqdən sonra hesabınız aktivləşəcək.",
+        "waiting": "Qəbzinizi aldıq. O, gecə avtomatik yoxlanılır; bəzi qəbzlərə moderator da baxır.",
+        "cta": "Qəbzi yüklə"
       }
     },
     "fee": {
@@ -1813,7 +1831,7 @@
     },
     "mentorPayments": {
       "title": "Mentor ödənişləri",
-      "description": "Mentorların ödəniş məktubuna cavab olaraq göndərdiyi qəbzlər. Köçürməni dəstək poçt qutusunda yoxlayın, sonra qərar verin. İlk qəbzin təsdiqi mentor hesabını aktivləşdirir.",
+      "description": "Yüklənən qəbzlər gecə AI yoxlamasından keçir: tam uyğunluq avtomatik təsdiqlənir, qalanları səbəbləri ilə burada gözləyir. İlk qəbzin təsdiqi mentor hesabını aktivləşdirir.",
       "tabs": {
         "PENDING": "Gözləyir",
         "APPROVED": "Təsdiqlənib",
@@ -1826,10 +1844,25 @@
       "approve": "Təsdiqlə",
       "reject": "Rədd et",
       "confirmApprove": "{name} tərəfindən ödənişi təsdiqləyirsiniz? Hesab aktivləşdirmə gözləyirsə, indi aktiv mentor olacaq.",
-      "confirmReject": "{name} tərəfindən qəbzi rədd edirsiniz? Mentora məktub göndəriləcək və yeni qəbz göndərilə bilər.",
+      "confirmReject": "{name} tərəfindən qəbzi rədd edirsiniz? Mentora məktub göndəriləcək və o, yeni qəbz yükləyə biləcək.",
       "activated": "Ödəniş təsdiqləndi. Mentor hesabı artıq aktivdir.",
       "approved": "Ödəniş təsdiqləndi.",
-      "rejected": "Qəbz rədd edildi."
+      "rejected": "Qəbz rədd edildi.",
+      "source": {
+        "EMAIL": "E-poçtla",
+        "UPLOAD": "Yüklənib"
+      },
+      "ai": {
+        "QUEUED": "AI yoxlaması bu gecə",
+        "APPROVED": "AI təsdiqlədi",
+        "FLAGGED": "AI işarələdi",
+        "SKIPPED": "AI keçdi"
+      },
+      "aiReasons": "AI səbəbləri: {codes}",
+      "decidedByAi": "Avtomatik təsdiq: {when}",
+      "viewReceipt": "Qəbzə bax",
+      "receiptAlt": "Yüklənmiş ödəniş qəbzi",
+      "imageExpired": "Qəbz şəkli artıq saxlanılmır (7 günlük limit). Mentorun yenisini yükləməsi üçün onu rədd edin."
     }
   },
   "settings": {

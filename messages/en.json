@@ -647,8 +647,25 @@
   "mentors": {
     "payment": {
       "alreadyDecided": "This payment receipt has already been reviewed.",
-      "required": "Your mentor account is activated once your first payment is confirmed. Reply to the payment instructions email with your receipt.",
-      "pendingForApproval": "This mentor has not paid yet. Approve their payment receipt first."
+      "required": "Your mentor account is activated once your first payment is confirmed. Upload your receipt in the mentor panel.",
+      "pendingForApproval": "This mentor has not paid yet. Approve their payment receipt first.",
+      "upload": {
+        "title": "Payment receipt",
+        "introActivation": "Upload a screenshot or PDF of your transfer receipt. It must show the amount, the date, the receiving card and the transaction number. Your account is activated once it is confirmed.",
+        "introRenewal": "Paid this month's fee? Upload the transfer receipt here.",
+        "queued": "Receipt received. It is checked automatically tonight and we will email you the result.",
+        "inReview": "A moderator is checking your receipt. This can take up to 3 business days.",
+        "invalid": "Your last receipt could not be validated. Please upload a clear receipt.",
+        "approved": "Your last payment was confirmed.",
+        "cta": "Upload receipt",
+        "uploading": "Uploading...",
+        "formats": "JPEG, PNG or PDF, up to 4 MB.",
+        "tooLarge": "The file is too large. Upload a file under 4 MB.",
+        "tooSmall": "The image is too small to read. Upload a full-size screenshot.",
+        "wrongFormat": "Upload a JPEG, PNG or PDF receipt.",
+        "alreadyPending": "A receipt is already being checked. You can upload another once it is decided.",
+        "duplicate": "This receipt was already uploaded."
+      }
     },
     "title": "PocketMentor",
     "subtitle": "One-on-one career guidance from working professionals",
@@ -947,8 +964,9 @@
       },
       "payment": {
         "title": "Pay the first monthly fee",
-        "current": "Transfer the fee using the details we emailed you, then reply to that email with the receipt. Your account is activated once it is confirmed.",
-        "waiting": "We received your receipt. A moderator is checking the transfer."
+        "current": "Transfer the fee using the details we emailed you, then upload the receipt below. Your account is activated once it is confirmed.",
+        "waiting": "We received your receipt. It is checked automatically overnight; some receipts also need a moderator.",
+        "cta": "Upload receipt"
       }
     },
     "fee": {
@@ -1813,7 +1831,7 @@
     },
     "mentorPayments": {
       "title": "Mentor payments",
-      "description": "Receipts mentors sent in reply to the payment email. Check the transfer in the support mailbox, then decide. Approving the first receipt activates the mentor account.",
+      "description": "Uploaded receipts are checked by the nightly AI run: a complete match is approved automatically, anything else waits here with the reasons. Approving the first receipt activates the mentor account.",
       "tabs": {
         "PENDING": "Pending",
         "APPROVED": "Approved",
@@ -1826,10 +1844,25 @@
       "approve": "Approve",
       "reject": "Reject",
       "confirmApprove": "Approve the payment from {name}? If the account is waiting for activation, it becomes an active mentor now.",
-      "confirmReject": "Reject the receipt from {name}? They will be emailed and can send a new one.",
+      "confirmReject": "Reject the receipt from {name}? They will be emailed and can upload a new one.",
       "activated": "Payment approved. The mentor account is now active.",
       "approved": "Payment approved.",
-      "rejected": "Receipt rejected."
+      "rejected": "Receipt rejected.",
+      "source": {
+        "EMAIL": "By email",
+        "UPLOAD": "Uploaded"
+      },
+      "ai": {
+        "QUEUED": "AI check tonight",
+        "APPROVED": "AI approved",
+        "FLAGGED": "AI flagged",
+        "SKIPPED": "AI skipped"
+      },
+      "aiReasons": "AI reasons: {codes}",
+      "decidedByAi": "Approved automatically {when}",
+      "viewReceipt": "View receipt",
+      "receiptAlt": "Uploaded payment receipt",
+      "imageExpired": "The receipt image is no longer stored (7-day limit). Reject it so the mentor can upload a new one."
     }
   },
   "settings": {

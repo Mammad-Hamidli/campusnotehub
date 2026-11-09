@@ -283,3 +283,143 @@ describe('enqueueSubmission', () => {
     expect(get('users/u1')).toMatchObject({ verificationStatus: 'NEEDS_REVIEW' });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Mentor payment receipts in the same batch
+// ---------------------------------------------------------------------------
+
+const { decideMentorPaymentReceipt } = await import('@/lib/firebase/repositories/mentorPayments');
+const { referenceHashOf } = await import('./receiptCheck');
+
+const today = () => new Date().toISOString().slice(0, 10);
+const goodReceipt = () => ({
+  documentType: 'PAYMENT_RECEIPT',
+  transactionStatus: 'SUCCESS',
+  amount: 10,
+  currency: 'AZN',
+  transactionDate: today(),
+  recipientCard: '4169 73** **** 1234',
+  recipientName: null,
+  reference: 'RRN 123456789',
+  legible: true,
+  signsOfEditing: false,
+});
+
+function seedReceipt(id: string, receivedDaysAgo = 0) {
+  fake.store.set(`users/u-${id}`, {
+    role: 'MENTOR',
+    accountStatus: 'ACTIVE',
+    mentorRegistrationStatus: 'PENDING',
+    mentorSince: null,
+    mentorType: 'INDIVIDUAL',
+    createdAt: new Date(Date.now() - 10 * DAY),
+    email: `${id}@example.com`,
+    nickname: id,
+  });
+  fake.store.set(`mentorPaymentReceipts/${id}`, {
+    userId: `u-${id}`,
+    status: 'PENDING',
+    source: 'UPLOAD',
+    fromAddress: `${id}@example.com`,
+    subject: '',
+    receivedAt: new Date(Date.now() - receivedDaysAgo * DAY),
+    attachmentNames: ['receipt.png'],
+    decidedAt: null,
+    decidedById: null,
+    expectedAmount: 10,
+    fileHash: `hash-${id}`,
+    referenceHash: null,
+    aiCheckState: 'QUEUED',
+    aiCheckedAt: null,
+    aiCodes: [],
+    reviewBufferKey: `buf-${id}`,
+    reviewExpiresAt: new Date(Date.now() + 7 * DAY),
+    reviewDocuments: [{ kind: 'PAYMENT_RECEIPT', publicId: `buf-${id}/PAYMENT_RECEIPT` }],
+  });
+  script.set(id, goodReceipt);
+}
+
+describe('runAiVerificationBatch - payment receipts', () => {
+  beforeEach(() => {
+    vi.stubEnv('MENTOR_PAYMENT_CARD_NUMBER', '4169 7388 1111 1234');
+    vi.stubEnv('MENTOR_PAYMENT_CARDHOLDER', 'Campus Hub');
+  });
+
+  it('approves a complete match: receipt approved by the AI, account activated, image destroyed, mentor emailed', async () => {
+    seedReceipt('r1');
+
+    const result = await runAiVerificationBatch();
+
+    expect(result).toMatchObject({ processed: 1, approved: 1, flagged: 0 });
+    expect(get('mentorPaymentReceipts/r1')).toMatchObject({
+      status: 'APPROVED',
+      decidedById: null,
+      aiCheckState: 'APPROVED',
+      referenceHash: referenceHashOf('RRN 123456789'),
+      reviewBufferKey: null,
+    });
+    expect(get('users/u-r1')).toMatchObject({ mentorRegistrationStatus: 'APPROVED', mentorSince: expect.any(Date) });
+    expect(destroy).toHaveBeenCalledWith('buf-r1');
+    expect(sendEmail).toHaveBeenCalledWith('r1@example.com', 'mentorPaymentApproved', { nickname: 'r1' }, expect.anything());
+  });
+
+  it('flags a short payment for a moderator, keeps the image and the account pending, and tells staff', async () => {
+    seedReceipt('r1');
+    script.set('r1', () => ({ ...goodReceipt(), amount: 5 }));
+
+    const result = await runAiVerificationBatch();
+
+    expect(result).toMatchObject({ flagged: 1, approved: 0 });
+    expect(get('mentorPaymentReceipts/r1')).toMatchObject({
+      status: 'PENDING',
+      aiCheckState: 'FLAGGED',
+      aiCodes: ['AMOUNT_TOO_LOW'],
+      reviewBufferKey: 'buf-r1',
+    });
+    expect(get('users/u-r1')).toMatchObject({ mentorRegistrationStatus: 'PENDING', mentorSince: null });
+    expect(destroy).not.toHaveBeenCalled();
+    const digest = sendEmail.mock.calls.find((call) => call[1] === 'verificationAiDigest')!;
+    expect(digest[2]).toMatchObject({ flagged: [], receipts: [{ receiptId: 'r1', codes: ['AMOUNT_TOO_LOW'] }] });
+  });
+
+  it('never approves the same transfer twice', async () => {
+    seedReceipt('r1');
+    fake.store.set('mentorPaymentReceipts/old', {
+      userId: 'u-someone',
+      status: 'APPROVED',
+      receivedAt: new Date(Date.now() - 3 * DAY),
+      referenceHash: referenceHashOf('RRN 123456789'),
+      aiCheckState: 'APPROVED',
+    });
+
+    await runAiVerificationBatch();
+
+    expect(get('mentorPaymentReceipts/r1')).toMatchObject({ status: 'PENDING', aiCheckState: 'FLAGGED', aiCodes: ['DUPLICATE_REFERENCE'] });
+    expect(get('users/u-r1')).toMatchObject({ mentorRegistrationStatus: 'PENDING' });
+  });
+
+  it('shares one FIFO queue with verification cases and stops on quota with the receipt still queued', async () => {
+    seedCase('c1', { name: ['Aysel', 'Məmmədova'] }, 3);
+    seedReceipt('r1', 2);
+    seedCase('c2', { name: ['Leyla', 'Əliyeva'] }, 1);
+    script.set('r1', () => new WorkersAiStopError('QUOTA', 'Workers AI 429 (code 3036)'));
+
+    const result = await runAiVerificationBatch();
+
+    expect(modelCalls).toEqual(['c1:ID_FRONT', 'r1:PAYMENT_RECEIPT']);
+    expect(result).toMatchObject({ processed: 1, remaining: 2, stoppedReason: 'AI_QUOTA' });
+    expect(get('mentorPaymentReceipts/r1')).toMatchObject({ status: 'PENDING', aiCheckState: 'QUEUED', reviewBufferKey: 'buf-r1' });
+  });
+
+  it('leaves a receipt a moderator decided first alone, and takes it off the AI queue', async () => {
+    seedReceipt('r1');
+
+    const decided = await decideMentorPaymentReceipt('r1', 'INVALID', 'mod');
+    expect(decided).toMatchObject({ status: 'INVALID', activated: false });
+    expect(get('mentorPaymentReceipts/r1')).toMatchObject({ status: 'INVALID', decidedById: 'mod', aiCheckState: 'SKIPPED' });
+
+    const result = await runAiVerificationBatch();
+    expect(modelCalls).toEqual([]);
+    expect(result).toMatchObject({ processed: 0, remaining: 0 });
+  });
+});
