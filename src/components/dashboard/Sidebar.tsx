@@ -11,14 +11,12 @@ import {
   LayoutDashboard,
   LogOut,
   Mail,
-  Menu as MenuIcon,
   MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
   Search,
   UserRoundSearch,
-  X,
   type LucideIcon,
 } from 'lucide-react';
 import { Logo } from '@/components/ui/Logo';
@@ -170,7 +168,6 @@ export function Sidebar({
 }) {
   const t = useT();
   const isStaff = user.role === UserRole.ADMIN || user.role === UserRole.MODERATOR;
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, toggleCollapsed] = useRailCollapsed();
   const live = useLiveNotifications();
   const pending = live.unread + live.followRequests;
@@ -181,7 +178,6 @@ export function Sidebar({
 
   const select = (tab: DashboardTab) => {
     onSelect(tab);
-    setMobileOpen(false);
   };
 
   /**
@@ -239,7 +235,6 @@ export function Sidebar({
         <Link
           key={href}
           href={href}
-          onClick={() => setMobileOpen(false)}
           aria-label={compact ? t(labelKey) : undefined}
           title={compact ? t(labelKey) : undefined}
           className={`${rowClass(compact)} text-fg-muted hover:bg-fg/[0.05] hover:text-fg`}
@@ -263,9 +258,9 @@ export function Sidebar({
     <nav
       aria-label="Dashboard"
       data-tab-bar
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-edge bg-canvas/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-edge bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_8px_rgba(0,0,0,0.04)] backdrop-blur-xl lg:hidden"
     >
-      <ul className="mx-auto grid max-w-lg grid-cols-6">
+      <ul className="mx-auto grid max-w-lg grid-cols-6 gap-0.5 px-1.5 py-1">
         {TABS.map(({ tab, icon: Icon, shortKey }) => {
           const isActive = tab === active;
           const badge = tab === 'messages' ? messageBadge : 0;
@@ -275,26 +270,26 @@ export function Sidebar({
                 type="button"
                 onClick={() => select(tab)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative flex h-14 w-full min-w-0 flex-col items-center justify-center gap-1 px-1 transition-colors duration-150 ${
+                className={`group relative flex h-14 w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 transition-all duration-150 active:scale-95 ${
                   isActive ? 'text-fg' : 'text-fg-muted hover:text-fg'
                 }`}
               >
                 <span
-                  className={`relative flex h-6 w-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${
-                    isActive ? 'bg-mark text-mark-fg' : ''
+                  className={`relative flex h-8 w-12 shrink-0 items-center justify-center rounded-full transition-all duration-150 ${
+                    isActive ? 'bg-mark text-mark-fg shadow-xs' : 'group-hover:bg-surface-muted'
                   }`}
                 >
-                  <Icon className="h-5 w-5" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
+                  <Icon className="h-[1.35rem] w-[1.35rem]" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
                   {badge > 0 && (
                     <span
-                      className="absolute -right-0.5 -top-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg"
+                      className="absolute right-0.5 top-0 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg ring-2 ring-surface"
                       aria-label={t('messages.badge', { count: badge })}
                     >
                       {badge > 9 ? '9+' : badge}
                     </span>
                   )}
                 </span>
-                <span className={`block max-w-full truncate text-2xs leading-none ${isActive ? 'font-semibold' : 'font-medium'}`}>
+                <span className={`block max-w-full truncate text-[0.65rem] leading-tight tracking-tight ${isActive ? 'font-semibold text-fg' : 'font-medium text-fg-muted'}`}>
                   {t(shortKey)}
                 </span>
               </button>
@@ -305,19 +300,16 @@ export function Sidebar({
     </nav>
   );
 
-  const renderAccount = (compact: boolean) => (
+  const renderAccount = (
+    compact: boolean,
+    placement: 'top' | 'bottom' = 'top',
+    align: 'start' | 'end' = 'start',
+  ) => (
     <Menu
       label={t('a11y.userMenu')}
-      align="start"
+      align={align}
       width="w-56"
-      /**
-       * This trigger is the last element of a full-height sidebar, so the
-       * default downward panel opened below the viewport and the button looked
-       * dead. Stated explicitly rather than left to the auto heuristic,
-       * because this is the case the heuristic exists for and a reader should
-       * not have to infer it from the button's position.
-       */
-      placement="top"
+      placement={placement}
       trigger={({ open, toggle, id }) => (
         <button
           type="button"
@@ -328,8 +320,10 @@ export function Sidebar({
           aria-controls={open ? id : undefined}
           aria-label={compact ? `@${user.nickname}` : undefined}
           title={compact ? `@${user.nickname}` : undefined}
-          className={`flex w-full items-center rounded-2xl text-left transition-colors duration-150 ${
-            compact ? 'justify-center p-1 hover:bg-surface-muted' : 'gap-2.5 border border-edge bg-canvas/70 p-2 hover:bg-surface-muted'
+          className={`flex items-center rounded-full text-left transition-colors duration-150 ${
+            compact
+              ? 'justify-center p-0.5 hover:bg-surface-muted'
+              : 'w-full gap-2.5 rounded-2xl border border-edge bg-canvas/70 p-2 hover:bg-surface-muted'
           }`}
         >
           {/* Same avatar the viewer's posts carry; its badge marks verification. */}
@@ -368,6 +362,11 @@ export function Sidebar({
               {t('nav.mentorSchedule')}
             </MenuItem>
           )}
+          {user.mentorConsole && (
+            <MenuItem href={MENTOR_DASHBOARD_PATH} icon={<GraduationCap className="h-4 w-4" />} onSelect={close}>
+              {t('nav.mentorPanel')}
+            </MenuItem>
+          )}
           <MenuSeparator />
           {/* The mirror of the panel's "Back to app" row, in the same place.
               Shown to both staff tiers, like the panel itself. A staff member
@@ -394,8 +393,7 @@ export function Sidebar({
 
   return (
     <>
-      {/* Mobile bar. The rail is hidden below lg; duplicating into a sheet
-          beats squeezing a 240px rail onto a 360px screen. */}
+      {/* Mobile top bar: logo on left; language, theme, bell + profile avatar on right. */}
       <div className="sticky top-0 z-40 flex h-14 w-full max-w-full items-center justify-between gap-2 border-b border-edge bg-surface/90 px-3 backdrop-blur-xl sm:px-4 lg:hidden">
         <div className="min-w-0 shrink">
           <Logo href="/dashboard" />
@@ -403,27 +401,25 @@ export function Sidebar({
         <div className="flex shrink-0 items-center gap-1">
           <LanguageToggle />
           <ThemeToggle />
-          <button
-            type="button"
-            onClick={() => setMobileOpen((v) => !v)}
-            aria-expanded={mobileOpen}
-            aria-label={mobileOpen ? t('a11y.closeMenu') : t('a11y.openMenu')}
-            className="btn-ghost h-8 w-8 p-0"
+          <Link
+            href="/notifications"
+            aria-label={pending > 0 ? t('notifications.unreadCount', { count: pending }) : t('nav.notifications')}
+            title={t('nav.notifications')}
+            className="btn-ghost relative h-9 w-9 p-0"
           >
-            {mobileOpen ? <X className="h-4 w-4" /> : <MenuIcon className="h-4 w-4" />}
-          </button>
+            <Bell className="h-4 w-4" aria-hidden="true" />
+            {pending > 0 && (
+              <span
+                className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg ring-2 ring-surface"
+                aria-hidden="true"
+              >
+                {pending > 99 ? '99+' : pending}
+              </span>
+            )}
+          </Link>
+          {renderAccount(true, 'bottom', 'end')}
         </div>
       </div>
-
-      {mobileOpen && (
-        // Overlay drawer under the bar: fixed so it does not push the feed down,
-        // and scrollable so the account menu stays reachable on short phones.
-        // The tabs live in the bottom bar, so the drawer holds the rest.
-        <div className="fixed inset-x-0 top-14 z-40 max-h-[calc(100dvh-3.5rem)] animate-fade-in overflow-y-auto bg-canvas p-3 shadow-overlay lg:hidden">
-          {renderSecondary(false)}
-          <div className="mt-3">{renderAccount(false)}</div>
-        </div>
-      )}
 
       {tabBar}
 

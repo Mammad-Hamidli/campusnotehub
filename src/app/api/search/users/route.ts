@@ -1,13 +1,17 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { requireSession, UnauthorizedError } from '@/lib/auth/session';
 import { searchUsersByHandlePrefix, type UserRecord } from '@/lib/firebase/repositories/users';
+import { listBlocked } from '@/lib/firebase/repositories/messages';
+import { findUniversitiesByIds } from '@/lib/firebase/repositories/reference';
+import { adminDb } from '@/lib/firebase/admin.core';
+import { SUBCOLLECTIONS } from '@/lib/firebase/collections';
 import { clientIp, rateLimit } from '@/lib/security/ratelimit';
 import { isMessageable } from '@/lib/messages/serialize';
-import { visibleAvatar } from '@/lib/profile/visibility';
+import { visibleAvatar, visibleTo, type VisibilityRelationship } from '@/lib/profile/visibility';
 import { visibilityRelationshipsFor } from '@/lib/profile/visibility.server';
 import { isFollowing } from '@/lib/firebase/repositories/follows';
 import { hasPendingRequest } from '@/lib/firebase/repositories/followRequests';
-import { can } from '@/lib/permissions';
+import { can, type Viewer } from '@/lib/permissions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,6 +28,29 @@ const MAX_ROUNDS = 3;
 const FRAGMENT = /^[a-z0-9_]{1,24}$/;
 /** A cursor is a whole handle, so it may be longer than a typed fragment. */
 const CURSOR = /^[a-z0-9_]{1,40}$/;
+/** University document IDs are alphanumeric/dash/underscore. */
+const UNIVERSITY_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+function isFrozen(user: UserRecord, nowMs: number): boolean {
+  return Boolean(user.frozenUntil && user.frozenUntil.getTime() > nowMs);
+}
+
+/**
+ * Checks which candidate user IDs have blocked `viewerId`.
+ */
+async function blockersOfViewer(candidateIds: string[], viewerId: string): Promise<Set<string>> {
+  const blocked = new Set<string>();
+  if (candidateIds.length === 0) return blocked;
+  const db = adminDb();
+  const refs = candidateIds.map((id) => db.collection(SUBCOLLECTIONS.userBlocks(id)).doc(viewerId));
+  for (let offset = 0; offset < refs.length; offset += 100) {
+    const snaps = await db.getAll(...refs.slice(offset, offset + 100));
+    snaps.forEach((snap, idx) => {
+      if (snap.exists) blocked.add(candidateIds[offset + idx]);
+    });
+  }
+  return blocked;
+}
 
 /**
  * One page of visible matches after `after`.
@@ -33,22 +60,59 @@ const CURSOR = /^[a-z0-9_]{1,40}$/;
  * the index has nothing further; a page cut short by MAX_ROUNDS still carries
  * a cursor, and the next request simply goes on from there.
  */
-async function page(prefix: string, limit: number, after: string | undefined, viewerId: string) {
+async function page(
+  prefix: string,
+  universityId: string | undefined,
+  limit: number,
+  after: string | undefined,
+  viewerId: string,
+  viewer: Viewer | null,
+  blockedByViewer: Set<string>,
+) {
   const hits: UserRecord[] = [];
+  const relationships = new Map<string, VisibilityRelationship>();
   let cursor = after;
+  const nowMs = Date.now();
+
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
-    const batch = await searchUsersByHandlePrefix(prefix, SCAN, cursor);
+    const batch = await searchUsersByHandlePrefix(prefix, SCAN, cursor, universityId);
+    const baseCandidates = batch.filter(
+      (u) => isMessageable(u, viewerId) && !isFrozen(u, nowMs) && !blockedByViewer.has(u.id),
+    );
+    const [blockedViewerSet, batchRelationships] = await Promise.all([
+      blockersOfViewer(
+        baseCandidates.map((u) => u.id),
+        viewerId,
+      ),
+      universityId
+        ? visibilityRelationshipsFor(
+            baseCandidates.map((u) => u.id),
+            viewer,
+          )
+        : Promise.resolve(new Map<string, VisibilityRelationship>()),
+    ]);
+
     for (const user of batch) {
-      if (isMessageable(user, viewerId)) {
+      const rel = batchRelationships.get(user.id) ?? 'NONE';
+      const universityVisible = !universityId || visibleTo(user.showUniversity, viewer, false, rel);
+      const visible =
+        isMessageable(user, viewerId) &&
+        !isFrozen(user, nowMs) &&
+        !blockedByViewer.has(user.id) &&
+        !blockedViewerSet.has(user.id) &&
+        universityVisible;
+
+      if (visible) {
         // A visible match beyond the page: there is more, and it starts here.
-        if (hits.length === limit) return { hits, next: cursor ?? null };
+        if (hits.length === limit) return { hits, relationships, next: cursor ?? null };
         hits.push(user);
+        if (universityId) relationships.set(user.id, rel);
       }
       cursor = user.nicknameLower;
     }
-    if (batch.length < SCAN) return { hits, next: null };
+    if (batch.length < SCAN) return { hits, relationships, next: null };
   }
-  return { hits, next: cursor ?? null };
+  return { hits, relationships, next: cursor ?? null };
 }
 
 /**
@@ -81,9 +145,21 @@ export async function GET(request: NextRequest) {
 
   const params = request.nextUrl.searchParams;
   const raw = (params.get('q') ?? '').trim().replace(/^@/, '').toLowerCase();
+  const rawUni = (params.get('universityId') ?? '').trim();
+  const universityId = rawUni ? rawUni : undefined;
   const after = params.get('after') ?? undefined;
-  // A cursor must lie inside this prefix's range; anything else is not a continuation.
-  if (!FRAGMENT.test(raw) || (after !== undefined && (!CURSOR.test(after) || !after.startsWith(raw)))) {
+
+  if (universityId !== undefined && !UNIVERSITY_ID.test(universityId)) {
+    return NextResponse.json({ users: [], nextCursor: null }, { headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (raw && !FRAGMENT.test(raw)) {
+    return NextResponse.json({ users: [], nextCursor: null }, { headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (!raw && !universityId) {
+    return NextResponse.json({ users: [], nextCursor: null }, { headers: { 'Cache-Control': 'no-store' } });
+  }
+  // A cursor must lie inside this prefix's range when a prefix is provided.
+  if (after !== undefined && (!CURSOR.test(after) || (raw && !after.startsWith(raw)))) {
     return NextResponse.json({ users: [], nextCursor: null }, { headers: { 'Cache-Control': 'no-store' } });
   }
   const requestedLimit = Number.parseInt(params.get('limit') ?? '', 10);
@@ -97,23 +173,47 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const { hits, next } = await page(raw, limit, after, auth.userId);
-  const [relationships, following, requestedStates] = await Promise.all([
-    visibilityRelationshipsFor(hits.map((user) => user.id), auth.viewer),
+  const blockedRows = await listBlocked(auth.userId);
+  const blockedByViewer = new Set(blockedRows.map((row) => row.blockedId));
+
+  const { hits, relationships: precomputedRels, next } = await page(
+    raw,
+    universityId,
+    limit,
+    after,
+    auth.userId,
+    auth.viewer,
+    blockedByViewer,
+  );
+  const [relationships, universities, following, requestedStates] = await Promise.all([
+    universityId
+      ? Promise.resolve(precomputedRels)
+      : visibilityRelationshipsFor(hits.map((user) => user.id), auth.viewer),
+    findUniversitiesByIds(
+      hits.map((user) => user.universityId).filter((id): id is string => Boolean(id)),
+    ),
     Promise.all(hits.map((user) => isFollowing(auth.userId, user.id))),
     Promise.all(hits.map((user) => hasPendingRequest(auth.userId, user.id))),
   ]);
-  const users = hits.map((user, index) => ({
-    id: user.id,
-    nickname: user.nickname,
-    avatarUrl: visibleAvatar(user, auth.viewer, relationships.get(user.id)),
-    isVerified: user.isVerified,
-    headline: user.headline,
-    exchangeCountry: user.exchangeCountry ?? null,
-    following: following[index],
-    requested: requestedStates[index],
-    canFollow: can(auth.viewer, 'users:follow'),
-  }));
+  const users = hits.map((user, index) => {
+    const rel = relationships.get(user.id) ?? 'NONE';
+    const uni =
+      user.universityId && visibleTo(user.showUniversity, auth.viewer, false, rel)
+        ? universities.get(user.universityId) ?? null
+        : null;
+    return {
+      id: user.id,
+      nickname: user.nickname,
+      avatarUrl: visibleAvatar(user, auth.viewer, rel),
+      isVerified: user.isVerified,
+      headline: user.headline,
+      universityCode: uni?.code ?? null,
+      exchangeCountry: user.exchangeCountry ?? null,
+      following: following[index],
+      requested: requestedStates[index],
+      canFollow: can(auth.viewer, 'users:follow'),
+    };
+  });
 
   return NextResponse.json({ users, nextCursor: next }, { headers: { 'Cache-Control': 'no-store' } });
 }

@@ -8,10 +8,18 @@ import { useToast } from '@/components/ui/Feedback';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
 import { SearchRecommendations } from '@/components/search/SearchRecommendations';
+import { useConfirmUnfollow } from '@/components/social/UnfollowConfirm';
 import type { ChatPeer } from '@/components/messages/MessagesPanel';
 
-export type UserHit = ChatPeer & { headline: string | null; following: boolean; requested: boolean; canFollow: boolean };
+export type UserHit = ChatPeer & {
+  headline: string | null;
+  universityCode?: string | null;
+  following: boolean;
+  requested: boolean;
+  canFollow: boolean;
+};
 export type UserPage = { users: UserHit[]; nextCursor: string | null };
+export type UniversityOption = { id: string; code: string; nameAz?: string; nameEn?: string; nameRu?: string };
 
 /** Long enough to skip the keystrokes of a word being typed, short enough to feel live. */
 const DEBOUNCE_MS = 200;
@@ -26,10 +34,11 @@ export const toFragment = (query: string) => query.trim().replace(/^@/, '').toLo
 /** One page of GET /api/search/users. Rejects on a non-2xx answer. */
 export async function fetchUserPage(
   fragment: string,
-  options: { limit: number; after?: string | null; signal?: AbortSignal },
+  options: { limit: number; after?: string | null; universityId?: string; signal?: AbortSignal },
 ): Promise<UserPage> {
   const params = new URLSearchParams({ q: fragment, limit: String(options.limit) });
   if (options.after) params.set('after', options.after);
+  if (options.universityId) params.set('universityId', options.universityId);
   const response = await fetch(`/api/search/users?${params}`, { signal: options.signal, cache: 'no-store' });
   if (!response.ok) throw new Error(String(response.status));
   return (await response.json()) as UserPage;
@@ -56,17 +65,21 @@ export function UserSearch({
   onMessage,
   onPick,
   onOpenProfile,
+  viewerUniversityCode,
   autoFocus = false,
   className = '',
 }: {
   onMessage?: (user: UserHit) => void;
   onPick?: (user: UserHit) => void;
   onOpenProfile?: (nickname: string) => void;
+  viewerUniversityCode?: string;
   autoFocus?: boolean;
   className?: string;
 }) {
   const t = useT();
   const [query, setQuery] = useState('');
+  const [selectedUniversityId, setSelectedUniversityId] = useState('');
+  const [universities, setUniversities] = useState<UniversityOption[]>([]);
   const [results, setResults] = useState<UserHit[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
@@ -74,8 +87,23 @@ export function UserSearch({
   const inputId = useId();
   const statusId = useId();
 
+  useEffect(() => {
+    if (onPick) return;
+    const controller = new AbortController();
+    fetch('/api/universities', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : { universities: [] }))
+      .then((data: { universities: UniversityOption[] }) => setUniversities(data.universities ?? []))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [onPick]);
+
+  const ownUniversity = viewerUniversityCode
+    ? universities.find((u) => u.code === viewerUniversityCode) ?? null
+    : null;
+
   const fragment = toFragment(query);
   const valid = HANDLE_FRAGMENT.test(fragment);
+  const shouldSearch = (fragment.length > 0 && valid) || (fragment.length === 0 && Boolean(selectedUniversityId));
 
   useEffect(() => {
     const show = (page: UserPage) => {
@@ -83,13 +111,14 @@ export function UserSearch({
       setHasMore(page.nextCursor !== null);
       setStatus('done');
     };
-    if (!valid) {
+    if (!shouldSearch) {
       setResults([]);
       setHasMore(false);
       setStatus('idle');
       return;
     }
-    const known = cache.current.get(fragment);
+    const cacheKey = `${selectedUniversityId}:${fragment}`;
+    const known = cache.current.get(cacheKey);
     if (known) {
       show(known);
       return;
@@ -98,9 +127,13 @@ export function UserSearch({
     setStatus('loading');
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      fetchUserPage(fragment, { limit: DROPDOWN_LIMIT, signal: controller.signal })
+      fetchUserPage(fragment, {
+        limit: DROPDOWN_LIMIT,
+        universityId: selectedUniversityId || undefined,
+        signal: controller.signal,
+      })
         .then((page) => {
-          cache.current.set(fragment, page);
+          cache.current.set(cacheKey, page);
           show(page);
         })
         .catch((error: Error) => {
@@ -115,9 +148,10 @@ export function UserSearch({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [fragment, valid]);
+  }, [fragment, selectedUniversityId, shouldSearch]);
 
   const typed = fragment.length > 0;
+  const activeBrowse = typed || Boolean(selectedUniversityId);
   const announce =
     status === 'done'
       ? results.length > 0
@@ -177,10 +211,58 @@ export function UserSearch({
         {announce}
       </p>
 
+      {!onPick && universities.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label={t('notes.filters.university')}>
+          <button
+            type="button"
+            onClick={() => setSelectedUniversityId('')}
+            aria-pressed={selectedUniversityId === ''}
+            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              selectedUniversityId === ''
+                ? 'is-marked'
+                : 'border border-edge bg-surface text-fg-muted hover:bg-surface-muted hover:text-fg'
+            }`}
+          >
+            {t('search.allUniversities')}
+          </button>
+          {ownUniversity && (
+            <button
+              type="button"
+              onClick={() =>
+                setSelectedUniversityId((prev) => (prev === ownUniversity.id ? '' : ownUniversity.id))
+              }
+              aria-pressed={selectedUniversityId === ownUniversity.id}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                selectedUniversityId === ownUniversity.id
+                  ? 'is-marked'
+                  : 'border border-edge bg-surface text-fg-muted hover:bg-surface-muted hover:text-fg'
+              }`}
+            >
+              {ownUniversity.code}
+            </button>
+          )}
+          <select
+            aria-label={t('notes.filters.university')}
+            value={selectedUniversityId}
+            onChange={(e) => setSelectedUniversityId(e.target.value)}
+            className="input h-7 min-w-[9rem] max-w-[13rem] py-0 pl-2.5 pr-7 text-xs"
+          >
+            <option value="">{t('search.selectUniversity')}</option>
+            {universities.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.code}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {typed && !valid && <p className="mt-2 text-2xs text-fg-muted">{t('dashboard.search.hint')}</p>}
       {status === 'error' && <p className="mt-2 text-2xs text-danger">{t('dashboard.search.error')}</p>}
       {status === 'done' && results.length === 0 && (
-        <p className="mt-2 text-xs text-fg-muted">{t('dashboard.search.empty', { query: fragment })}</p>
+        <p className="mt-2 text-xs text-fg-muted">
+          {typed ? t('dashboard.search.empty', { query: fragment }) : t('search.universityEmpty')}
+        </p>
       )}
 
       {results.length > 0 && (
@@ -231,7 +313,10 @@ export function UserSearch({
       {/* The picker keeps narrowing by typing; the people search links out. */}
       {hasMore && !onPick && (
         <Link
-          href={`/search?q=${encodeURIComponent(fragment)}`}
+          href={`/search?${new URLSearchParams({
+            ...(fragment ? { q: fragment } : {}),
+            ...(selectedUniversityId ? { universityId: selectedUniversityId } : {}),
+          }).toString()}`}
           className="mt-2 flex items-center justify-center gap-1.5 rounded-lg border border-edge px-3 py-2 text-xs font-medium text-accent transition hover:bg-surface-muted"
         >
           {t('dashboard.search.viewAll')}
@@ -239,7 +324,7 @@ export function UserSearch({
         </Link>
       )}
 
-      {!typed && !onPick && (
+      {!activeBrowse && !onPick && (
         <div className="mt-4">
           <SearchRecommendations
             onSelectUser={(nickname) => {
@@ -263,9 +348,10 @@ export function SearchFollowButton({ user }: { user: UserHit }) {
   const [following, setFollowing] = useState(user.following);
   const [requested, setRequested] = useState(user.requested);
   const [busy, setBusy] = useState(false);
+  const { requestConfirm, confirmDialog } = useConfirmUnfollow();
   const removable = following || requested;
 
-  async function toggle() {
+  async function executeToggle() {
     if (busy || (!removable && !user.canFollow)) return;
     setBusy(true);
     try {
@@ -287,19 +373,34 @@ export function SearchFollowButton({ user }: { user: UserHit }) {
     }
   }
 
+  function handleClick() {
+    if (busy || (!removable && !user.canFollow)) return;
+    if (removable) {
+      requestConfirm(
+        { nickname: user.nickname, mode: following ? 'unfollow' : 'cancelRequest' },
+        executeToggle,
+      );
+      return;
+    }
+    void executeToggle();
+  }
+
   const label = following ? t('publicProfile.following') : requested ? t('publicProfile.requested') : t('publicProfile.follow');
   return (
-    <button
-      type="button"
-      onClick={() => void toggle()}
-      disabled={busy || (!removable && !user.canFollow)}
-      aria-pressed={following || requested}
-      title={requested ? t('publicProfile.requestedHint') : undefined}
-      className={`mr-1 inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition disabled:opacity-50 ${removable ? 'bg-surface-inset text-fg' : 'bg-accent text-accent-fg hover:brightness-105'}`}
-    >
-      {following ? <UserCheck className="h-3.5 w-3.5" aria-hidden="true" /> : <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}
-      {label}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={busy || (!removable && !user.canFollow)}
+        aria-pressed={following || requested}
+        title={requested ? t('publicProfile.requestedHint') : undefined}
+        className={`mr-1 inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition disabled:opacity-50 ${removable ? 'bg-surface-inset text-fg' : 'bg-accent text-accent-fg hover:brightness-105'}`}
+      >
+        {following ? <UserCheck className="h-3.5 w-3.5" aria-hidden="true" /> : <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+        {label}
+      </button>
+      {confirmDialog}
+    </>
   );
 }
 
@@ -310,8 +411,13 @@ export function Hit({ user }: { user: UserHit }) {
     <>
       <UserAvatar nickname={user.nickname} src={user.avatarUrl} verified={user.isVerified} verifiedLabel={t('profile.verified')} size="sm" />
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1">
+        <span className="flex items-center gap-1.5">
           <span className="truncate text-sm font-medium text-fg">@{user.nickname}</span>
+          {user.universityCode && (
+            <span className="shrink-0 rounded bg-surface-inset px-1.5 py-0.5 text-[0.625rem] font-semibold text-fg-muted">
+              {user.universityCode}
+            </span>
+          )}
           <ExchangeBadge countryCode={user.exchangeCountry} />
         </span>
         {user.headline && <span className="block truncate text-2xs text-fg-muted">{user.headline}</span>}

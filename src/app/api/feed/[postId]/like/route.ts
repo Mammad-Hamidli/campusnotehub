@@ -4,6 +4,7 @@ import { requireSession, UnauthorizedError } from '@/lib/auth/session';
 import { can } from '@/lib/permissions';
 import { findVisiblePost } from '@/lib/feed/visibility';
 import { setPostLike } from '@/lib/firebase/repositories/posts';
+import { findUserById } from '@/lib/firebase/repositories/users';
 import { createNotification } from '@/lib/firebase/repositories/notifications';
 
 export const runtime = 'nodejs';
@@ -81,11 +82,19 @@ export async function POST(
    * is what reproduces that.
    */
   if (changed && post.authorId !== auth.userId) {
+    const actor = await findUserById(auth.userId);
+    const actorNickname = actor?.nickname ?? '';
     await createNotification({
       userId: post.authorId,
       type: NotificationType.POST_LIKE,
       titleKey: 'notifications.postLike.title',
       bodyKey: 'notifications.postLike.body',
+      params: {
+        actorId: auth.userId,
+        actorNickname,
+        nickname: actorNickname,
+        postId,
+      },
       linkUrl: `/dashboard?post=${postId}`,
     });
   }

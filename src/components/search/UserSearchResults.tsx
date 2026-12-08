@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Loader2, Search, UserRoundSearch } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { BackLink } from '@/components/ui/BackLink';
-import { HANDLE_FRAGMENT, Hit, SearchFollowButton, fetchUserPage, toFragment, type UserHit } from '@/components/dashboard/UserSearch';
+import { HANDLE_FRAGMENT, Hit, SearchFollowButton, fetchUserPage, toFragment, type UniversityOption, type UserHit } from '@/components/dashboard/UserSearch';
 import { SearchRecommendations } from './SearchRecommendations';
 
 const PAGE_SIZE = 20;
@@ -24,25 +24,51 @@ type State =
  * (Next keeps it in sync): no server re-render per keystroke, and Back leaves
  * the page instead of stepping through what was typed.
  */
-export function UserSearchResults({ initialQuery }: { initialQuery: string }) {
+export function UserSearchResults({
+  initialQuery,
+  initialUniversityId = '',
+}: {
+  initialQuery: string;
+  initialUniversityId?: string;
+}) {
   const t = useT();
   const inputId = useId();
   const [query, setQuery] = useState(initialQuery);
+  const [universityId, setUniversityId] = useState(initialUniversityId);
+  const [universities, setUniversities] = useState<UniversityOption[]>([]);
   const [state, setState] = useState<State>({ status: 'idle' });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/universities', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : { universities: [] }))
+      .then((data: { universities: UniversityOption[] }) => setUniversities(data.universities ?? []))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   const fragment = toFragment(query);
   const valid = HANDLE_FRAGMENT.test(fragment);
+  const shouldSearch = (fragment.length > 0 && valid) || (fragment.length === 0 && Boolean(universityId));
 
   useEffect(() => {
-    if (!valid) {
+    if (!shouldSearch) {
       setState({ status: 'idle' });
       return;
     }
     setState({ status: 'loading' });
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      window.history.replaceState(null, '', `/search?q=${encodeURIComponent(fragment)}`);
-      fetchUserPage(fragment, { limit: PAGE_SIZE, signal: controller.signal })
+      const nextParams = new URLSearchParams();
+      if (fragment) nextParams.set('q', fragment);
+      if (universityId) nextParams.set('universityId', universityId);
+      const qs = nextParams.toString();
+      window.history.replaceState(null, '', `/search${qs ? `?${qs}` : ''}`);
+      fetchUserPage(fragment, {
+        limit: PAGE_SIZE,
+        universityId: universityId || undefined,
+        signal: controller.signal,
+      })
         .then((page) => setState({ status: 'done', ...page, more: 'idle' }))
         .catch((error: Error) => {
           if (error.name !== 'AbortError') setState({ status: 'error' });
@@ -52,13 +78,17 @@ export function UserSearchResults({ initialQuery }: { initialQuery: string }) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [fragment, valid]);
+  }, [fragment, universityId, shouldSearch]);
 
   async function loadMore() {
     if (state.status !== 'done' || !state.nextCursor || state.more === 'loading') return;
     setState({ ...state, more: 'loading' });
     try {
-      const page = await fetchUserPage(fragment, { limit: PAGE_SIZE, after: state.nextCursor });
+      const page = await fetchUserPage(fragment, {
+        limit: PAGE_SIZE,
+        universityId: universityId || undefined,
+        after: state.nextCursor,
+      });
       // Keyed by the cursor it continued from: a query changed meanwhile wins.
       setState((prev) =>
         prev.status === 'done' && prev.nextCursor === state.nextCursor
@@ -98,10 +128,39 @@ export function UserSearchResults({ initialQuery }: { initialQuery: string }) {
           />
         </div>
         {fragment.length > 0 && !valid && <p className="mt-2 text-2xs text-fg-muted">{t('dashboard.search.hint')}</p>}
+        {universities.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label={t('notes.filters.university')}>
+            <button
+              type="button"
+              onClick={() => setUniversityId('')}
+              aria-pressed={universityId === ''}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                universityId === ''
+                  ? 'is-marked'
+                  : 'border border-edge bg-surface text-fg-muted hover:bg-surface-muted hover:text-fg'
+              }`}
+            >
+              {t('search.allUniversities')}
+            </button>
+            <select
+              aria-label={t('notes.filters.university')}
+              value={universityId}
+              onChange={(e) => setUniversityId(e.target.value)}
+              className="input h-7 min-w-[9rem] max-w-[14rem] py-0 pl-2.5 pr-7 text-xs"
+            >
+              <option value="">{t('search.selectUniversity')}</option>
+              {universities.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.code}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       <section className="mt-4" aria-live="polite" aria-busy={state.status === 'loading'}>
-        {fragment.length === 0 && state.status === 'idle' && <SearchRecommendations />}
+        {fragment.length === 0 && !universityId && state.status === 'idle' && <SearchRecommendations />}
         {state.status === 'loading' && (
           <div className="flex justify-center py-10">
             <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" aria-hidden="true" />
@@ -109,7 +168,9 @@ export function UserSearchResults({ initialQuery }: { initialQuery: string }) {
         )}
         {state.status === 'error' && <p className="card p-6 text-center text-sm text-danger">{t('dashboard.search.error')}</p>}
         {state.status === 'done' && state.users.length === 0 && (
-          <p className="card p-6 text-center text-sm text-fg-muted">{t('dashboard.search.empty', { query: fragment })}</p>
+          <p className="card p-6 text-center text-sm text-fg-muted">
+            {fragment ? t('dashboard.search.empty', { query: fragment }) : t('search.universityEmpty')}
+          </p>
         )}
         {state.status === 'done' && state.users.length > 0 && (
           <>

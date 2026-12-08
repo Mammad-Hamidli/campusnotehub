@@ -65,9 +65,9 @@ export function GuestPostPreview({
         </div>
       </header>
 
-      <main id="main" className="mx-auto w-full max-w-2xl px-4 py-6 pb-24 sm:px-6">
+      <main id="main" className="mx-auto w-full max-w-2xl px-0 py-0 pb-24 sm:px-6 sm:py-6">
         {isGuest && (
-          <div className="card mb-4 flex flex-wrap items-center justify-between gap-3 border border-edge p-4">
+          <div className="card mx-4 mb-4 mt-4 flex flex-wrap items-center justify-between gap-3 border border-edge p-4 sm:mx-0 sm:mt-0">
             <p className="text-xs leading-relaxed text-fg-muted">{t('guest.previewBanner')}</p>
             <Link href={loginHref} className="btn-primary h-8 shrink-0 px-3.5 text-xs">
               {t('nav.login')}

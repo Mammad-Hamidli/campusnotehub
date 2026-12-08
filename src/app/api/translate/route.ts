@@ -4,6 +4,7 @@ import { getViewer } from '@/lib/auth/session';
 import { normalizeTargetLang } from '@/lib/i18n/translatable';
 import { clientIp, rateLimit } from '@/lib/security/ratelimit';
 import { TranslationError, type TranslationErrorCode } from '@/lib/translate/errors';
+import { translateWithFallback } from '@/lib/translate/fallback';
 import { libreTranslateConfig, translatePost } from '@/lib/translate/libretranslate';
 
 export const runtime = 'nodejs';
@@ -43,8 +44,6 @@ function failure(code: TranslationErrorCode, status = STATUS[code], headers: Rec
  */
 export async function POST(request: NextRequest) {
   const config = libreTranslateConfig();
-  // Not configured: the card says "unavailable" and no bucket is charged.
-  if (!config) return failure('unavailable');
 
   // A malformed request is the caller's fault (400), though the card can only say "failed".
   const parsed = Body.safeParse(await request.json().catch(() => null));
@@ -58,10 +57,26 @@ export async function POST(request: NextRequest) {
   if (!rate.ok) return failure('quota', 429, { 'Retry-After': String(rate.retryAfterSeconds) });
 
   try {
-    const translation = await translatePost(parsed.data.text, target, config);
+    let translation: string;
+    if (!config) {
+      // No LibreTranslate configured: keyless fallback provider.
+      translation = await translateWithFallback(parsed.data.text, target);
+    } else {
+      try {
+        translation = await translatePost(parsed.data.text, target, config);
+      } catch (error) {
+        // Only an outage or provider failure falls back; quota/same-language/empty are answers.
+        if (error instanceof TranslationError && (error.code === 'unavailable' || error.code === 'failed')) {
+          translation = await translateWithFallback(parsed.data.text, target);
+        } else {
+          throw error;
+        }
+      }
+    }
     return NextResponse.json({ translation }, { headers: NO_STORE });
   } catch (error) {
     if (error instanceof TranslationError) return failure(error.code);
-    throw error;
+    console.error('[translate] unexpected failure', error);
+    return failure('failed');
   }
 }

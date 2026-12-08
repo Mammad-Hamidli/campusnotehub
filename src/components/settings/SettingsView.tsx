@@ -33,6 +33,8 @@ import { DevicesPanel } from './DevicesPanel';
 import { AvatarUploader } from '@/components/profile/AvatarUploader';
 import { CountrySelect } from '@/components/ui/CountrySelect';
 import { CourseTeacherSettings } from './CourseTeacherSettings';
+import { getLocationDeniedMessageKey } from '@/lib/push/client';
+import { AZ_NEIGHBOURHOODS, formatLocationLabel } from '@/lib/location/reverse-geocode';
 import { PushSettingsCard } from './PushSettingsCard';
 
 type Section = 'profile' | 'verification' | 'privacy' | 'appearance' | 'account';
@@ -54,6 +56,8 @@ export type SettingsData = {
   isVerified: boolean;
   showLocation: boolean;
   hasLocation?: boolean;
+  locationCity?: string | null;
+  discoverableByContacts: boolean;
   privacy: {
     showAvatar: Visibility;
     showRealName: Visibility;
@@ -107,6 +111,8 @@ const EMPTY: SettingsData = {
   isVerified: false,
   showLocation: true,
   hasLocation: false,
+  locationCity: null,
+  discoverableByContacts: false,
   privacy: {
     showAvatar: 'PUBLIC',
     showRealName: 'VERIFIED_ONLY',
@@ -196,6 +202,8 @@ export function SettingsView() {
           isVerified: Boolean(u.isVerified),
           showLocation: u.showLocation !== false,
           hasLocation: Boolean(u.hasLocation),
+          locationCity: typeof u.locationCity === 'string' ? u.locationCity : null,
+          discoverableByContacts: Boolean(u.discoverableByContacts),
           privacy: {
             showAvatar: asVisibility(u.showAvatar, EMPTY.privacy.showAvatar),
             showRealName: asVisibility(u.showRealName, EMPTY.privacy.showRealName),
@@ -284,6 +292,9 @@ export function SettingsView() {
       if (data.headline.trim() !== baseline.headline.trim()) patch.headline = data.headline.trim();
       if (data.bio.trim() !== baseline.bio.trim()) patch.bio = data.bio.trim();
       if (data.showLocation !== baseline.showLocation) patch.showLocation = data.showLocation;
+      if (data.discoverableByContacts !== baseline.discoverableByContacts) {
+        patch.discoverableByContacts = data.discoverableByContacts;
+      }
 
       for (const key of [
         'showAvatar',
@@ -441,11 +452,18 @@ export function SettingsView() {
                 privacy={data.privacy}
                 showLocation={data.showLocation}
                 hasLocation={Boolean(data.hasLocation)}
+                locationCity={data.locationCity ?? null}
+                discoverableByContacts={data.discoverableByContacts}
                 onChange={patchPrivacy}
                 onToggleLocation={(next) => patch({ showLocation: next })}
-                onLocationSaved={() => {
-                  setData((prev) => ({ ...prev, hasLocation: true }));
-                  setBaseline((prev) => ({ ...prev, hasLocation: true }));
+                onToggleDiscoverable={(next) => patch({ discoverableByContacts: next })}
+                onLocationSaved={(city) => {
+                  setData((prev) => ({ ...prev, hasLocation: true, locationCity: city ?? null }));
+                  setBaseline((prev) => ({ ...prev, hasLocation: true, locationCity: city ?? null }));
+                }}
+                onLocationCleared={() => {
+                  setData((prev) => ({ ...prev, hasLocation: false, locationCity: null }));
+                  setBaseline((prev) => ({ ...prev, hasLocation: false, locationCity: null }));
                 }}
               />
             )}
@@ -665,20 +683,29 @@ function PrivacySection({
   privacy,
   showLocation,
   hasLocation,
+  locationCity,
+  discoverableByContacts,
   onChange,
   onToggleLocation,
+  onToggleDiscoverable,
   onLocationSaved,
+  onLocationCleared,
 }: {
   privacy: SettingsData['privacy'];
   showLocation: boolean;
   hasLocation: boolean;
+  locationCity: string | null;
+  discoverableByContacts: boolean;
   onChange: (patch: Partial<SettingsData['privacy']>) => void;
   onToggleLocation: (next: boolean) => void;
-  onLocationSaved: () => void;
+  onToggleDiscoverable: (next: boolean) => void;
+  onLocationSaved: (city?: string | null) => void;
+  onLocationCleared: () => void;
 }) {
   const t = useT();
   const toast = useToast();
   const [locating, setLocating] = useState(false);
+  const [clearingLocation, setClearingLocation] = useState(false);
 
   function shareLocation() {
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
@@ -695,20 +722,63 @@ function PrivacySection({
             body: JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
           });
           if (!res.ok) throw new Error('failed');
-          onLocationSaved();
-          toast.success(t('search.locationSaved'));
+          const body = (await res.json()) as { label?: string | null; city?: string | null };
+          const label = body.label ?? body.city ?? null;
+          onLocationSaved(label);
+          toast.success(label ? t('search.locationSavedLabel', { label }) : t('search.locationSaved'));
         } catch {
           toast.error(t('errors.generic'));
         } finally {
           setLocating(false);
         }
       },
-      () => {
+      (err) => {
         setLocating(false);
-        toast.error(t('search.locationDenied'));
+        if (err.code === 1) {
+          toast.error(t(getLocationDeniedMessageKey()));
+        } else if (err.code === 3) {
+          toast.error(t('search.locationTimeout'));
+        } else {
+          toast.error(t('search.locationUnavailable'));
+        }
       },
       { enableHighAccuracy: false, timeout: 10_000 },
     );
+  }
+
+  async function saveManualArea(areaName: string) {
+    if (!areaName) return;
+    setLocating(true);
+    try {
+      const res = await fetch('/api/me/location', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ areaName }),
+      });
+      if (!res.ok) throw new Error('failed');
+      const body = (await res.json()) as { label?: string | null; city?: string | null };
+      const label = body.label ?? body.city ?? null;
+      onLocationSaved(label);
+      toast.success(label ? t('search.locationSavedLabel', { label }) : t('search.locationSaved'));
+    } catch {
+      toast.error(t('errors.generic'));
+    } finally {
+      setLocating(false);
+    }
+  }
+
+  async function clearLocation() {
+    setClearingLocation(true);
+    try {
+      const res = await fetch('/api/me/location', { method: 'DELETE' });
+      if (!res.ok) throw new Error('failed');
+      onLocationCleared();
+      toast.success(t('settings.privacy.locationCleared'));
+    } catch {
+      toast.error(t('errors.generic'));
+    } finally {
+      setClearingLocation(false);
+    }
   }
 
   const fields = [
@@ -749,16 +819,72 @@ function PrivacySection({
         <div className="flex flex-col items-stretch justify-between gap-3 border-t border-edge pt-4 sm:flex-row sm:items-center">
           <span className="inline-flex items-center gap-1.5 text-xs text-fg-muted">
             <MapPin className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
-            {t(hasLocation ? 'settings.privacy.locationOnFile' : 'settings.privacy.locationNotSet')}
+            {hasLocation
+              ? locationCity
+                ? `📍 ${locationCity}`
+                : t('settings.privacy.locationOnFile')
+              : t('settings.privacy.locationNotSet')}
           </span>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <select
+              aria-label={t('search.locationManualSelect')}
+              defaultValue=""
+              disabled={locating}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v) void saveManualArea(v);
+              }}
+              className="h-9 rounded-lg border border-edge bg-surface px-2.5 text-xs text-fg sm:h-8"
+            >
+              <option value="">{t('search.locationManualSelect')}</option>
+              {AZ_NEIGHBOURHOODS.map((area) => (
+                <option key={area.name} value={area.name}>
+                  {formatLocationLabel(area.name, area.city)}
+                </option>
+              ))}
+            </select>
+            {hasLocation && (
+              <button
+                type="button"
+                onClick={() => void clearLocation()}
+                disabled={clearingLocation}
+                className="btn-secondary h-9 w-full justify-center text-xs sm:h-8 sm:w-auto"
+              >
+                {clearingLocation && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                {t('settings.privacy.clearLocation')}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={shareLocation}
+              disabled={locating}
+              className="btn-secondary h-9 w-full justify-center text-xs sm:h-8 sm:w-auto"
+            >
+              {locating && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+              {t(hasLocation ? 'search.refreshLocation' : 'search.enableLocation')}
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-fg">{t('settings.privacy.discoverableByContacts')}</p>
+            <p className="mt-0.5 text-xs text-fg-muted">{t('settings.privacy.discoverableByContactsHint')}</p>
+          </div>
           <button
             type="button"
-            onClick={shareLocation}
-            disabled={locating}
-            className="btn-secondary h-9 w-full justify-center text-xs sm:h-8 sm:w-auto"
+            role="switch"
+            aria-checked={discoverableByContacts}
+            onClick={() => onToggleDiscoverable(!discoverableByContacts)}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+              discoverableByContacts ? 'bg-accent' : 'bg-surface-inset'
+            }`}
           >
-            {locating && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-            {t(hasLocation ? 'search.refreshLocation' : 'search.enableLocation')}
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                discoverableByContacts ? 'translate-x-5' : 'translate-x-0.5'
+              }`}
+            />
           </button>
         </div>
       </Card>

@@ -1,15 +1,31 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BadgeCheck, ExternalLink, Loader2, Pencil, ShieldAlert } from 'lucide-react';
-import { useT } from '@/lib/i18n/LocaleProvider';
+import {
+  BadgeCheck,
+  Camera,
+  ExternalLink,
+  Eye,
+  Loader2,
+  Pencil,
+  ShieldAlert,
+  Trash2,
+} from 'lucide-react';
+import { useLocale, useT } from '@/lib/i18n/LocaleProvider';
+import { formatAge } from '@/lib/i18n/dates';
 import { BackLink } from '@/components/ui/BackLink';
 import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
+import { UserAvatar } from '@/components/ui/UserAvatar';
+import { useToast } from '@/components/ui/Feedback';
 import { CreatorHandle, type CreatorStats } from '@/components/notes/CreatorHandle';
+import { cleanProfilePart, joinProfileParts } from '@/lib/profile/format';
+import { IMAGE_ACCEPT_ATTRIBUTE } from '@/lib/media/constants';
+import { uploadImage } from '@/lib/media/browser-upload';
 import { AvatarUploader } from './AvatarUploader';
 import { ConnectionsModal } from './ConnectionsModal';
+import { ImageCropModal } from './ImageCropModal';
 
 type Me = {
   id: string;
@@ -18,6 +34,8 @@ type Me = {
   email: string;
   phone: string | null;
   avatarUrl: string | null;
+  avatarLikesCount?: number;
+  coverUrl?: string | null;
   headline: string | null;
   bio: string | null;
   locale: string;
@@ -32,31 +50,45 @@ type Me = {
   showRealName: string;
   showEmail: string;
   showPhone: string;
+  showProfileViews?: boolean;
   exchangeCountry?: string | null;
-  university: { code: string; nameEn: string; city: string } | null;
+  university: { code: string; nameEn: string; city: string | null } | null;
   faculty: { nameEn: string } | null;
+  facultyLabel?: string | null;
   _count: { posts: number; notes: number; followers: number; following: number };
   creatorStats: CreatorStats | null;
 };
 
-/**
- * The viewer's own profile.
- *
- * This route was a StubPage, which is the whole of the "account menu does
- * nothing" report: the menu in the sidebar is correctly wired - it has a
- * trigger, state, outside-click handling and real <Link>s - but two of its
- * three destinations went to a "not built yet" placeholder, so clicking felt
- * like nothing happened.
- *
- * Everything here comes from GET /api/me. There is no placeholder identity in
- * this file, which is the point: the previous screens hardcoded one.
- */
+type ProfileViewerItem = {
+  id: string;
+  viewerId: string;
+  nickname: string;
+  avatarUrl: string | null;
+  isVerified: boolean;
+  exchangeCountry: string | null;
+  lastViewedAt: string;
+  count: number;
+};
+
+const COVER_UPLOAD_MAX_SIDE = 1500;
+
 export function ProfileView() {
   const t = useT();
+  const { locale } = useLocale();
+  const toast = useToast();
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [connectionsModal, setConnectionsModal] = useState<'followers' | 'following' | null>(null);
+
+  const coverInput = useRef<HTMLInputElement>(null);
+  const [coverCropFile, setCoverCropFile] = useState<File | null>(null);
+  const [coverBusy, setCoverBusy] = useState(false);
+
+  const [views, setViews] = useState<ProfileViewerItem[] | null>(null);
+  const [viewsCursor, setViewsCursor] = useState<string | null>(null);
+  const [viewsLoadingMore, setViewsLoadingMore] = useState(false);
+  const [privacyBusy, setPrivacyBusy] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -72,6 +104,94 @@ export function ProfileView() {
       });
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!me) return;
+    const controller = new AbortController();
+    fetch('/api/me/profile-views?limit=10', { signal: controller.signal, cache: 'no-store' })
+      .then(async (res) => (res.ok ? res.json() : { views: [], nextCursor: null }))
+      .then((data: { views?: ProfileViewerItem[]; nextCursor?: string | null }) => {
+        setViews(data.views ?? []);
+        setViewsCursor(data.nextCursor ?? null);
+      })
+      .catch((e: Error) => {
+        if (e.name !== 'AbortError') setViews([]);
+      });
+    return () => controller.abort();
+  }, [me?.id]);
+
+  async function uploadCroppedCover(file: File) {
+    setCoverCropFile(null);
+    setCoverBusy(true);
+    try {
+      const { coverUrl } = await uploadImage<{ coverUrl: string }>(
+        '/api/me/cover',
+        file,
+        COVER_UPLOAD_MAX_SIDE,
+      );
+      setMe((prev) => (prev ? { ...prev, coverUrl } : prev));
+      toast.success(t('profile.cover.updated'));
+    } catch (cause) {
+      toast.error(t(cause instanceof Error ? cause.message : 'feed.image.errors.uploadFailed'));
+    } finally {
+      setCoverBusy(false);
+    }
+  }
+
+  async function removeCover() {
+    setCoverBusy(true);
+    try {
+      const res = await fetch('/api/me/cover', { method: 'DELETE' });
+      if (!res.ok) {
+        toast.error(t('errors.generic'));
+        return;
+      }
+      setMe((prev) => (prev ? { ...prev, coverUrl: null } : prev));
+      toast.success(t('profile.cover.removed'));
+    } catch {
+      toast.error(t('errors.generic'));
+    } finally {
+      setCoverBusy(false);
+    }
+  }
+
+  async function loadMoreViews() {
+    if (!viewsCursor || viewsLoadingMore) return;
+    setViewsLoadingMore(true);
+    try {
+      const res = await fetch(
+        `/api/me/profile-views?limit=10&cursor=${encodeURIComponent(viewsCursor)}`,
+        { cache: 'no-store' },
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as { views?: ProfileViewerItem[]; nextCursor?: string | null };
+      setViews((prev) => [...(prev ?? []), ...(data.views ?? [])]);
+      setViewsCursor(data.nextCursor ?? null);
+    } finally {
+      setViewsLoadingMore(false);
+    }
+  }
+
+  async function toggleShowProfileViews(next: boolean) {
+    if (!me || privacyBusy) return;
+    const prev = me.showProfileViews !== false;
+    setPrivacyBusy(true);
+    setMe((curr) => (curr ? { ...curr, showProfileViews: next } : curr));
+    try {
+      const res = await fetch('/api/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ showProfileViews: next }),
+      });
+      if (!res.ok) throw new Error('errors.generic');
+      toast.success(t('profile.views.privacySaved'));
+    } catch {
+      setMe((curr) => (curr ? { ...curr, showProfileViews: prev } : curr));
+      toast.error(t('errors.generic'));
+    } finally {
+      setPrivacyBusy(false);
+    }
+  }
 
   if (error) {
     return (
@@ -96,43 +216,118 @@ export function ProfileView() {
     ? `${me.graduationYear}-${String(me.graduationMonth ?? 1).padStart(2, '0')}`
     : '—';
 
+  const subtitle = joinProfileParts(
+    [me.university?.code, me.university?.city, me.facultyLabel ?? me.faculty?.nameEn],
+    ' · ',
+    '—',
+  );
+  const resolvedFaculty = cleanProfilePart(me.facultyLabel) ?? cleanProfilePart(me.faculty?.nameEn) ?? '—';
+  const resolvedUniversity = cleanProfilePart(me.university?.nameEn) ?? cleanProfilePart(me.university?.code) ?? '—';
+
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
       <BackLink fallbackHref="/dashboard" className="mb-3" />
-      <header className="card flex flex-wrap items-start gap-4 p-5">
-        <AvatarUploader
-          nickname={me.nickname}
-          avatarUrl={me.avatarUrl}
-          verified={me.isVerified}
-          onChange={(avatarUrl) => setMe((prev) => (prev ? { ...prev, avatarUrl } : prev))}
-        />
 
-        <div className="min-w-0 flex-1">
-          <h1 className="flex flex-wrap items-center gap-1.5 text-lg font-bold tracking-tight text-fg">
-            <CreatorHandle nickname={me.nickname} stats={me.creatorStats} />
-            {me.isVerified && (
-              <BadgeCheck className="h-4 w-4 shrink-0 text-verified" aria-label={t('profile.verified')} />
+      <header className="card overflow-hidden">
+        {/* Cover banner with fallback gradient and owner controls */}
+        <div className="relative h-28 overflow-hidden bg-gradient-to-r from-accent/20 via-surface-inset to-accent/10 sm:h-36">
+          {me.coverUrl && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={me.coverUrl} alt="" className="h-full w-full object-cover" />
+          )}
+
+          <input
+            ref={coverInput}
+            type="file"
+            accept={IMAGE_ACCEPT_ATTRIBUTE}
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) setCoverCropFile(file);
+              e.currentTarget.value = '';
+            }}
+          />
+
+          <div className="absolute right-3 top-3 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => coverInput.current?.click()}
+              disabled={coverBusy}
+              className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-2xs font-medium text-white backdrop-blur-xs transition hover:bg-black/75"
+            >
+              {coverBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {t(me.coverUrl ? 'profile.cover.change' : 'profile.cover.upload')}
+            </button>
+            {me.coverUrl && (
+              <button
+                type="button"
+                onClick={removeCover}
+                disabled={coverBusy}
+                aria-label={t('profile.cover.remove')}
+                className="inline-flex items-center justify-center rounded-full bg-black/55 p-1.5 text-white backdrop-blur-xs transition hover:bg-black/75"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             )}
-            <ExchangeBadge countryCode={me.exchangeCountry} />
-          </h1>
-          {me.headline && <p className="mt-0.5 text-sm text-fg-muted">{me.headline}</p>}
-          <p className="mt-1 text-2xs text-fg-subtle">
-            {me.university ? `${me.university.code} · ${me.university.city}` : '—'}
-            {me.faculty ? ` · ${me.faculty.nameEn}` : ''}
-          </p>
+          </div>
         </div>
 
-        <div className="flex shrink-0 flex-col gap-2">
-          <Link href="/settings" className="btn-secondary">
-            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-            {t('profile.edit')}
-          </Link>
-          <Link href={`/u/${encodeURIComponent(me.nickname)}`} className="btn-ghost text-xs">
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            {t('profile.viewPublic')}
-          </Link>
+        <div className="flex flex-wrap items-start gap-4 p-5">
+          <div className="-mt-12 shrink-0 rounded-full bg-surface p-1">
+            <AvatarUploader
+              nickname={me.nickname}
+              avatarUrl={me.avatarUrl}
+              verified={me.isVerified}
+              likesCount={me.avatarLikesCount ?? 0}
+              onChange={(avatarUrl) =>
+                setMe((prev) => (prev ? { ...prev, avatarUrl, avatarLikesCount: 0 } : prev))
+              }
+            />
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <h1 className="flex flex-wrap items-center gap-1.5 text-lg font-bold tracking-tight text-fg">
+              <CreatorHandle nickname={me.nickname} stats={me.creatorStats} />
+              {me.isVerified && (
+                <BadgeCheck className="h-4 w-4 shrink-0 text-verified" aria-label={t('profile.verified')} />
+              )}
+              <ExchangeBadge countryCode={me.exchangeCountry} />
+            </h1>
+            {cleanProfilePart(me.headline) && (
+              <p className="mt-0.5 text-sm text-fg-muted">{cleanProfilePart(me.headline)}</p>
+            )}
+            <p className="mt-1 text-2xs text-fg-subtle">{subtitle}</p>
+          </div>
+
+          <div className="flex shrink-0 flex-col gap-2">
+            <Link href="/settings" className="btn-secondary">
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('profile.edit')}
+            </Link>
+            <Link href={`/u/${encodeURIComponent(me.nickname)}`} className="btn-ghost text-xs">
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('profile.viewPublic')}
+            </Link>
+          </div>
         </div>
       </header>
+
+      <ImageCropModal
+        file={coverCropFile}
+        shape="rect"
+        aspect={3}
+        outputWidth={1500}
+        outputHeight={500}
+        title={t('profile.crop.coverTitle')}
+        onCancel={() => setCoverCropFile(null)}
+        onConfirm={uploadCroppedCover}
+      />
 
       {!me.isVerified && (
         <div className="card mt-3 flex items-start gap-2 border-warn/40 bg-warn/5 p-3">
@@ -187,11 +382,11 @@ export function ProfileView() {
         <h2 className="text-sm font-semibold text-fg">{t('profile.details')}</h2>
         <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
           {([
-            ['profile.fields.fullName', me.fullName],
+            ['profile.fields.fullName', cleanProfilePart(me.fullName) ?? '—'],
             ['profile.fields.email', me.email],
-            ['profile.fields.phone', me.phone ?? '—'],
-            ['profile.fields.university', me.university?.nameEn ?? '—'],
-            ['profile.fields.faculty', me.faculty?.nameEn ?? '—'],
+            ['profile.fields.phone', cleanProfilePart(me.phone) ?? '—'],
+            ['profile.fields.university', resolvedUniversity],
+            ['profile.fields.faculty', resolvedFaculty],
             ['profile.fields.graduation', graduation],
             ['profile.fields.role', me.role],
             ['profile.fields.joined', new Date(me.createdAt).toISOString().slice(0, 10)],
@@ -203,19 +398,89 @@ export function ProfileView() {
           ))}
         </dl>
 
-        {me.bio && (
+        {cleanProfilePart(me.bio) && (
           <>
             <hr className="rule my-4" />
-            <p className="whitespace-pre-wrap text-sm leading-relaxed text-fg-muted">{me.bio}</p>
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-fg-muted">
+              {cleanProfilePart(me.bio)}
+            </p>
           </>
         )}
       </section>
 
-      {/*
-        The privacy columns already exist on `users` and are what other people
-        see. Showing them here makes it obvious that "my profile" and "my
-        profile as others see it" are different things.
-      */}
+      {/* Who viewed your profile + privacy toggle */}
+      <section className="card mt-3 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Eye className="h-4 w-4 text-accent" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-fg">{t('profile.views.title')}</h2>
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-fg-muted">
+            <input
+              type="checkbox"
+              checked={me.showProfileViews !== false}
+              disabled={privacyBusy}
+              onChange={(e) => void toggleShowProfileViews(e.target.checked)}
+              className="h-4 w-4 rounded border-edge accent-accent"
+            />
+            <span>{t('profile.views.showMyViews')}</span>
+          </label>
+        </div>
+
+        <p className="mt-1 text-2xs text-fg-subtle">{t('profile.views.hint')}</p>
+
+        {views === null ? (
+          <div className="flex justify-center py-6">
+            <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" aria-hidden="true" />
+          </div>
+        ) : views.length === 0 ? (
+          <p className="py-6 text-center text-sm text-fg-muted">{t('profile.views.empty')}</p>
+        ) : (
+          <>
+            <ul className="mt-3 divide-y divide-edge">
+              {views.map((v) => (
+                <li key={v.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <Link
+                    href={`/u/${encodeURIComponent(v.nickname)}`}
+                    className="flex min-w-0 items-center gap-2.5 hover:opacity-85"
+                  >
+                    <UserAvatar
+                      nickname={v.nickname}
+                      src={v.avatarUrl}
+                      verified={v.isVerified}
+                      size="sm"
+                      verifiedLabel={t('profile.verified')}
+                    />
+                    <span className="truncate text-sm font-medium text-fg">@{v.nickname}</span>
+                    {v.isVerified && (
+                      <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-verified" aria-label={t('profile.verified')} />
+                    )}
+                    <ExchangeBadge countryCode={v.exchangeCountry} />
+                  </Link>
+                  <span className="shrink-0 text-2xs text-fg-subtle">
+                    {formatAge(v.lastViewedAt, locale, t, { absoluteAfterDays: 7 })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {viewsCursor && (
+              <div className="mt-3 flex justify-center">
+                <button
+                  type="button"
+                  onClick={loadMoreViews}
+                  disabled={viewsLoadingMore}
+                  className="btn-secondary text-xs"
+                >
+                  {viewsLoadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                  {t('common.loadMore')}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
       <section className="card mt-3 p-5">
         <h2 className="text-sm font-semibold text-fg">{t('profile.visibility')}</h2>
         <p className="mt-1 text-2xs text-fg-muted">{t('profile.visibilityHint')}</p>

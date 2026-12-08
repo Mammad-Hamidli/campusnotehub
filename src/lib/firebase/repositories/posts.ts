@@ -63,6 +63,8 @@ export type CommentRecord = {
   postId: string;
   authorId: string;
   parentId: string | null;
+  rootId?: string | null;
+  replyCount?: number;
   body: string;
   likeCount?: number;
   isDeleted: boolean;
@@ -409,8 +411,11 @@ export async function listComments(
   postId: string,
   take = 50,
   after: Date | null = null,
+  parentId: string | null = null,
 ): Promise<CommentRecord[]> {
-  let query: FirebaseFirestore.Query = comments().where('postId', '==', postId);
+  let query: FirebaseFirestore.Query = comments()
+    .where('postId', '==', postId)
+    .where('parentId', '==', parentId);
   if (after) query = query.where('createdAt', '>', after);
 
   const snap = await query.orderBy('createdAt', 'asc').limit(take).get();
@@ -462,32 +467,109 @@ export async function setCommentLike(
 }
 
 /**
- * Adds a comment and bumps the post's counter in one batch, so the count and
- * the rows it describes cannot disagree.
+ * Adds a comment (or nested reply) and updates the post's `commentCount` and
+ * the parent comment's `replyCount` transactionally so counts never drift.
  */
 export async function createComment(params: {
   postId: string;
   authorId: string;
   parentId: string | null;
+  rootId?: string | null;
   body: string;
-}): Promise<CommentRecord> {
+}): Promise<{ comment: CommentRecord; commentCount: number } | null> {
   const ref = comments().doc();
-  const record = {
-    postId: params.postId,
-    authorId: params.authorId,
-    parentId: params.parentId,
-    body: params.body,
-    likeCount: 0,
-    isDeleted: false,
-    createdAt: new Date(),
-  };
+  const postRef = posts().doc(params.postId);
+  const parentRef = params.parentId ? comments().doc(params.parentId) : null;
 
-  const batch = adminDb().batch();
-  batch.set(ref, forFirestore(record));
-  batch.update(posts().doc(params.postId), { commentCount: FieldValue.increment(1) });
-  await batch.commit();
+  return adminDb().runTransaction(async (tx) => {
+    const postSnap = await tx.get(postRef);
+    if (!postSnap.exists || postSnap.data()?.isDeleted) return null;
 
-  return { id: ref.id, ...record };
+    let parentSnap: FirebaseFirestore.DocumentSnapshot | null = null;
+    if (parentRef) {
+      parentSnap = await tx.get(parentRef);
+      if (
+        !parentSnap.exists ||
+        parentSnap.data()?.postId !== params.postId ||
+        parentSnap.data()?.isDeleted
+      ) {
+        return null;
+      }
+    }
+
+    const currentPostCount = Math.max(0, Number(postSnap.data()?.commentCount ?? 0));
+    const nextPostCount = currentPostCount + 1;
+    const record: Omit<CommentRecord, 'id'> = {
+      postId: params.postId,
+      authorId: params.authorId,
+      parentId: params.parentId,
+      rootId: params.rootId ?? null,
+      replyCount: 0,
+      body: params.body,
+      likeCount: 0,
+      isDeleted: false,
+      createdAt: new Date(),
+    };
+
+    tx.set(ref, forFirestore(record));
+    tx.update(postRef, { commentCount: nextPostCount });
+
+    if (parentRef && parentSnap) {
+      const currentReplyCount = Math.max(0, Number(parentSnap.data()?.replyCount ?? 0));
+      tx.update(parentRef, { replyCount: currentReplyCount + 1 });
+    }
+
+    return { comment: { id: ref.id, ...record }, commentCount: nextPostCount };
+  });
+}
+
+/**
+ * Deletes a comment while preserving any reply subtree:
+ * - If the comment has replies (`replyCount > 0`), it is soft-deleted as a
+ *   placeholder so its subtree remains reachable and `parent.replyCount` stays
+ *   accurate.
+ * - If it is a leaf (`replyCount === 0`), the document is removed and both
+ *   `post.commentCount` and `parent.replyCount` are decremented transactionally.
+ */
+export async function deleteComment(
+  postId: string,
+  commentId: string,
+): Promise<{ softDeleted: boolean; commentCount: number; parentId: string | null } | null> {
+  const commentRef = comments().doc(commentId);
+  const postRef = posts().doc(postId);
+
+  return adminDb().runTransaction(async (tx) => {
+    const [commentSnap, postSnap] = await Promise.all([tx.get(commentRef), tx.get(postRef)]);
+    if (!commentSnap.exists || !postSnap.exists) return null;
+
+    const data = commentSnap.data()!;
+    if (data.postId !== postId || data.isDeleted) return null;
+
+    const parentId = (data.parentId as string | null) ?? null;
+    const replyCount = Math.max(0, Number(data.replyCount ?? 0));
+    const currentPostCount = Math.max(0, Number(postSnap.data()?.commentCount ?? 0));
+    const nextPostCount = Math.max(0, currentPostCount - 1);
+
+    let parentSnap: FirebaseFirestore.DocumentSnapshot | null = null;
+    const parentRef = parentId ? comments().doc(parentId) : null;
+    if (parentRef && replyCount === 0) {
+      parentSnap = await tx.get(parentRef);
+    }
+
+    tx.update(postRef, { commentCount: nextPostCount });
+
+    if (replyCount > 0) {
+      tx.update(commentRef, forFirestore({ isDeleted: true, body: '', updatedAt: new Date() }));
+      return { softDeleted: true, commentCount: nextPostCount, parentId };
+    }
+
+    tx.delete(commentRef);
+    if (parentRef && parentSnap?.exists) {
+      const currentReplies = Math.max(0, Number(parentSnap.data()?.replyCount ?? 0));
+      tx.update(parentRef, { replyCount: Math.max(0, currentReplies - 1) });
+    }
+    return { softDeleted: false, commentCount: nextPostCount, parentId };
+  });
 }
 
 /**

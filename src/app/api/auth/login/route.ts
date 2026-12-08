@@ -132,33 +132,10 @@ export async function POST(request: NextRequest) {
    * Firebase Auth cannot check argon2, and re-hashing everyone with something
    * it can would be a silent downgrade.
    */
-  const found =
+  const user =
     identifier.kind === 'email'
       ? await findUserByEmail(identifier.value)
       : await findUserByUsername(identifier.value);
-
-  /**
-   * STAFF SIGN IN BY EMAIL ONLY.
-   *
-   * A username is public: it is printed next to every post, note and review.
-   * An email is not. For an ordinary account that difference barely matters,
-   * but for ADMIN and MODERATOR it removes half of what an attacker has to
-   * know - and the bootstrap admin's handle is literally "admin". Two things
-   * follow from refusing the handle here:
-   *
-   *  - Guessing a staff password requires first learning a private address.
-   *  - Nobody can lock staff out of the panel by hammering a public name,
-   *    because this path never reaches the failedLoginCount increment below.
-   *
-   * The account is treated exactly as if it did not exist - same body, same
-   * Argon2 cost, same rate-limit charge - so this cannot be used to discover
-   * which handles belong to staff.
-   */
-  const staffViaUsername =
-    identifier.kind === 'username' &&
-    !!found &&
-    (found.role === UserRole.ADMIN || found.role === UserRole.MODERATOR);
-  const user = staffViaUsername ? null : found;
   const credential = user ? await getCredentials(user.id) : null;
 
   // No such user. Burn comparable time, then answer identically. An account

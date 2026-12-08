@@ -156,6 +156,7 @@ export async function GET(request: NextRequest) {
       contacts,
       viewerShowLocation,
       viewerHasLocation,
+      viewerLocationCity: viewerShowLocation ? (me.locationCity ?? null) : null,
       contactsSynced: Array.isArray(me.contactMatchIds),
     },
     { headers: { 'Cache-Control': 'no-store' } },

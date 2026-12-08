@@ -56,6 +56,14 @@ export type UserRecord = {
    * written before the field existed.
    */
   avatarRemovedAt?: Date | null;
+  /** Version token for the current avatar (resets likes when avatar changes). */
+  avatarVersion?: string | null;
+  /** Number of likes on the current avatar. */
+  avatarLikesCount?: number;
+  /** Profile cover/banner image URL. */
+  coverUrl?: string | null;
+  /** Whether profile views by this user are shown to profile owners (default true). */
+  showProfileViews?: boolean;
   headline: string | null;
   bio: string | null;
   locale: string;
@@ -120,6 +128,10 @@ export type UserRecord = {
   locationUpdatedAt?: Date | null;
   /** Matched registered user IDs from synced contacts. */
   contactMatchIds?: string[];
+  /** Opt-in contact discovery flag (default false/undefined). */
+  discoverableByContacts?: boolean;
+  /** Server-peppered HMACs of user's own phone/email hashes, stored only when discoverableByContacts is true. */
+  contactHashes?: string[];
   /** The composer's quick hashtag buttons, without '#'. Absent: none. */
   hashtagTemplates?: string[];
   emailVerifiedAt: Date | null;
@@ -241,14 +253,21 @@ export async function searchUsersByHandlePrefix(
   prefix: string,
   take: number,
   after?: string,
+  universityId?: string,
 ): Promise<UserRecord[]> {
-  const continuing = after !== undefined && after >= prefix;
-  const snap = await users()
-    .where('nicknameLower', continuing ? '>' : '>=', continuing ? after : prefix)
-    .where('nicknameLower', '<', `${prefix}`)
-    .orderBy('nicknameLower')
-    .limit(take)
-    .get();
+  let query: FirebaseFirestore.Query = users();
+  if (universityId) {
+    query = query.where('universityId', '==', universityId);
+  }
+  if (prefix) {
+    const continuing = after !== undefined && after >= prefix;
+    query = query
+      .where('nicknameLower', continuing ? '>' : '>=', continuing ? after : prefix)
+      .where('nicknameLower', '<', `${prefix}\uf8ff`);
+  } else if (after !== undefined) {
+    query = query.where('nicknameLower', '>', after);
+  }
+  const snap = await query.orderBy('nicknameLower').limit(take).get();
   return docsToObjects<UserRecord>(snap.docs) as UserRecord[];
 }
 
@@ -350,6 +369,27 @@ export async function findUserIdsByPhoneHashes(hashes: string[]): Promise<string
     for (const doc of snap.docs) found.add(doc.id);
   }
   return [...found];
+}
+
+/**
+ * Finds discoverable users whose `contactHashes` array contains any of the
+ * provided server-peppered contact lookup hashes. Uses Firestore `array-contains-any`
+ * in batches of 30.
+ */
+export async function findUsersByContactHashes(lookupHashes: string[]): Promise<UserRecord[]> {
+  const unique = [...new Set(lookupHashes)].filter(Boolean);
+  if (unique.length === 0) return [];
+  const byId = new Map<string, UserRecord>();
+  for (let i = 0; i < unique.length; i += 30) {
+    const snap = await users()
+      .where('contactHashes', 'array-contains-any', unique.slice(i, i + 30))
+      .get();
+    for (const doc of snap.docs) {
+      const user = docToObject<UserRecord>(doc) as UserRecord | null;
+      if (user) byId.set(user.id, user);
+    }
+  }
+  return [...byId.values()];
 }
 
 export async function listUsersWithLocation(take = 300): Promise<UserRecord[]> {

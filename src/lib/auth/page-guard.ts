@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { COOKIE_ACCESS, getViewer } from '@/lib/auth/session';
+import { COOKIE_ACCESS, requireSession, UnauthorizedError } from '@/lib/auth/session';
 import type { Viewer } from '@/lib/permissions';
 
 export const SET_PASSWORD_PATH = '/set-password';
@@ -35,12 +35,16 @@ export const SET_PASSWORD_PATH = '/set-password';
  * stops a revoked session from being shown a signed-in shell.
  */
 export async function requirePageSession(next: string): Promise<Viewer> {
-  const viewer = await getViewer();
-  if (viewer) {
+  try {
+    const { viewer } = await requireSession();
     // A Google-only account owes a local password before anything else - see
     // the OAuth callback. /set-password itself is the one page it may open.
     if (viewer.passwordSetupRequired && next !== SET_PASSWORD_PATH) redirect(SET_PASSWORD_PATH);
     return viewer;
+  } catch (error) {
+    // Transient database/network errors must NOT redirect through /logout and
+    // destroy a live session; let the Next.js error boundary handle retries.
+    if (!(error instanceof UnauthorizedError)) throw error;
   }
 
   /**

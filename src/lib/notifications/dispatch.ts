@@ -133,7 +133,15 @@ export function channelsFor(
   const out: ('WEB_PUSH' | 'EMAIL')[] = [];
   if (enabled('WEB_PUSH')) out.push('WEB_PUSH');
   // Email is opt-in for social noise; nobody wants mail for every like.
-  const SOCIAL: NotificationType[] = ['POST_LIKE', 'POST_REPLY', 'NEW_FOLLOWER', 'FOLLOW_ACCEPTED'];
+  const SOCIAL: NotificationType[] = [
+    'POST_LIKE',
+    'POST_REPLY',
+    'COMMENT_REPLY',
+    'AVATAR_LIKE',
+    'PROFILE_VIEW',
+    'NEW_FOLLOWER',
+    'FOLLOW_ACCEPTED',
+  ];
   if (enabled('EMAIL') && !SOCIAL.includes(type)) out.push('EMAIL');
   return out;
 }
@@ -156,7 +164,15 @@ const DEDICATED_EMAIL: ReadonlySet<string> = new Set([
   'BOOKING_EXPIRED',
   'CALENDAR_DISCONNECTED',
 ]);
-const SOCIAL: ReadonlySet<string> = new Set(['POST_LIKE', 'POST_REPLY', 'NEW_FOLLOWER', 'FOLLOW_ACCEPTED']);
+const SOCIAL: ReadonlySet<string> = new Set([
+  'POST_LIKE',
+  'POST_REPLY',
+  'COMMENT_REPLY',
+  'AVATAR_LIKE',
+  'PROFILE_VIEW',
+  'NEW_FOLLOWER',
+  'FOLLOW_ACCEPTED',
+]);
 
 /** Fire-and-forget: a mail problem never fails the notification. */
 function emailNotification(input: NotificationInput): void {

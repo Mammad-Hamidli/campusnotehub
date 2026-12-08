@@ -24,6 +24,14 @@ export function isIosNonStandalone(): boolean {
   return isIosDevice() && !isStandalonePwa();
 }
 
+export function getLocationDeniedMessageKey(): string {
+  if (isIosDevice()) return 'search.locationDeniedIos';
+  if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)) {
+    return 'search.locationDeniedAndroid';
+  }
+  return 'search.locationDeniedDesktop';
+}
+
 function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -33,17 +41,32 @@ function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
   return out.buffer as ArrayBuffer;
 }
 
-async function getReadyRegistration(timeoutMs = 2500): Promise<ServiceWorkerRegistration | null> {
+async function getReadyRegistration(
+  timeoutMs = 3500,
+  registerIfMissing = false,
+): Promise<ServiceWorkerRegistration | null> {
   if (!('serviceWorker' in navigator)) return null;
-  const existing = await navigator.serviceWorker.getRegistration('/');
-  if (!existing && process.env.NODE_ENV !== 'production') return null;
+  let existing = await navigator.serviceWorker.getRegistration('/');
+  if (!existing && registerIfMissing) {
+    try {
+      existing = await navigator.serviceWorker.register('/sw.js', {
+        scope: '/',
+        updateViaCache: 'none',
+      });
+    } catch {
+      return null;
+    }
+  }
+  if (!existing) return null;
   try {
     return await Promise.race([
       navigator.serviceWorker.ready,
-      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), timeoutMs)),
+      new Promise<ServiceWorkerRegistration | null>((resolve) =>
+        window.setTimeout(() => resolve(existing ?? null), timeoutMs),
+      ),
     ]);
   } catch {
-    return null;
+    return existing ?? null;
   }
 }
 
@@ -69,7 +92,7 @@ export async function subscribeToPush(): Promise<SubscribeResult> {
     Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
   if (permission !== 'granted') return { ok: false, reason: 'denied' };
 
-  const reg = await getReadyRegistration();
+  const reg = await getReadyRegistration(3500, true);
   if (!reg) return { ok: false, reason: 'no_sw' };
 
   try {

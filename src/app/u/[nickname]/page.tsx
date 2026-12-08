@@ -7,6 +7,8 @@ import { usernameKey } from '@/lib/auth/username';
 import { LOCALE_COOKIE } from '@/lib/i18n/dictionaries';
 import { loadPublicProfile } from '@/lib/profile/public';
 import { PublicProfileView } from '@/components/profile/PublicProfileView';
+import { afterResponse } from '@/lib/after-response';
+import { recordProfileView } from '@/lib/firebase/repositories/profileViews';
 
 /** Follow state and counts are live, so this is never prerendered. */
 export const dynamic = 'force-dynamic';
@@ -39,6 +41,12 @@ export default async function PublicProfilePage({ params }: Params) {
     locale: jar.get(LOCALE_COOKIE)?.value,
   });
   if (!profile) notFound();
+
+  if (viewer && !profile.viewer.isSelf) {
+    afterResponse('profile-view', () =>
+      recordProfileView({ viewerId: viewer.id, targetId: profile.id }),
+    );
+  }
 
   return (
     <main id="main" className="min-h-dvh bg-canvas">

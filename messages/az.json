@@ -31,7 +31,9 @@
     },
     "loadMore": "Daha çox yüklə",
     "previous": "Əvvəlki",
-    "next": "Növbəti"
+    "next": "Növbəti",
+    "yes": "Bəli",
+    "no": "Xeyr"
   },
   "nav": {
     "feed": "Lent",
@@ -549,7 +551,13 @@
     "findStudents": "Tap",
     "newPost": "Yeni paylaşım",
     "openImage": "Şəkli böyüt",
-    "lightboxLabel": "Şəkil önizləməsi"
+    "lightboxLabel": "Şəkil önizləməsi",
+    "viewReplies": "{count} cavaba bax",
+    "hideReplies": "Cavabları gizlət",
+    "loadMoreReplies": "Daha çox cavab yüklə",
+    "replyingTo": "@{nickname} istifadəçisinə cavab",
+    "replyPlaceholder": "Cavab yazın...",
+    "deleteComment": "Şərhi sil"
   },
   "notes": {
     "title": "UniNotes",
@@ -1060,7 +1068,10 @@
       "FOLLOW_ACCEPTED": "{name} izləmə sorğunuzu qəbul etdi",
       "BOOKING_REJECTED": "Görüş sorğusu rədd edildi",
       "BOOKING_EXPIRED": "Görüş sorğusunun vaxtı bitdi",
-      "CALENDAR_DISCONNECTED": "Google Calendar-ı yenidən qoşun"
+      "CALENDAR_DISCONNECTED": "Google Calendar-ı yenidən qoşun",
+      "COMMENT_REPLY": "{name} şərhinizə cavab yazdı",
+      "AVATAR_LIKE": "{name} profil şəklinizi bəyəndi",
+      "PROFILE_VIEW": "{name} profilinizə baxdı"
     },
     "subtitle": "Hesabınızda baş verən hər şey",
     "loading": "Bildirişlər yüklənir…",
@@ -1069,13 +1080,28 @@
     "unreadOnly": "Yalnız oxunmamış",
     "all": "Hamısı",
     "unreadCount": "{count} oxunmamış",
+    "someone": "Kimsə",
+    "postThumbAlt": "Paylaşıma bax",
+    "newBadge": "Yeni",
     "postReply": {
       "title": "Yeni şərh",
       "body": "@{nickname} paylaşımınıza şərh yazdı"
     },
     "postLike": {
       "title": "Yeni bəyənmə",
-      "body": "Paylaşımınız bəyənildi"
+      "body": "{actorNickname} paylaşımınızı bəyəndi"
+    },
+    "commentReply": {
+      "title": "Yeni cavab",
+      "body": "@{actorNickname} şərhinizə cavab verdi"
+    },
+    "avatarLike": {
+      "title": "Profil şəkli bəyənildi",
+      "body": "{actorNickname} profil şəklinizi bəyəndi"
+    },
+    "profileView": {
+      "title": "Profilə baxış",
+      "body": "{actorNickname} profilinizə baxdı"
     },
     "roleChanged": {
       "title": "Rolunuz dəyişdi",
@@ -1984,7 +2010,11 @@
       "showLocation": "Məkanımı göstər və yaxınlıqda kəşfə icazə ver",
       "showLocationHint": "Söndürdükdə brauzer icazəsi olsa belə məkanın hamıdan gizlənir.",
       "locationOnFile": "Təxmini məkan yadda saxlanılıb",
-      "locationNotSet": "Məkan hələ paylaşılmayıb"
+      "locationNotSet": "Məkan hələ paylaşılmayıb",
+      "clearLocation": "Məkanı sil",
+      "locationCleared": "Məkan silindi.",
+      "discoverableByContacts": "Dostların məni kontaktlardan tapmasına icazə ver",
+      "discoverableByContactsHint": "Aktiv olduqda yalnız telefon/e-poçt hash-i saxlanılır; xam kontaktlar heç vaxt saxlanılmır."
     },
     "theme": {
       "label": "Mövzu",
@@ -2199,7 +2229,32 @@
       "change": "Şəkli dəyiş",
       "remove": "Sil",
       "updated": "Profil şəkli yeniləndi",
-      "removed": "Profil şəkli silindi"
+      "removed": "Profil şəkli silindi",
+      "view": "Profil şəklinə bax",
+      "like": "Bəyən",
+      "unlike": "Bəyənməni geri al",
+      "liked": "Bəyənildi",
+      "likesCount": "{count} bəyənmə"
+    },
+    "cover": {
+      "upload": "Üzlük əlavə et",
+      "change": "Üzlüyü dəyiş",
+      "remove": "Üzlüyü sil",
+      "updated": "Üzlük şəkli yeniləndi",
+      "removed": "Üzlük şəkli silindi"
+    },
+    "crop": {
+      "avatarTitle": "Profil şəklini kəs",
+      "coverTitle": "Üzlük şəklini kəs",
+      "hint": "Mövqeyi dəyişmək üçün sürükləyin, yaxınlaşdırmaq üçün slayderdən istifadə edin.",
+      "zoom": "Yaxınlaşdırma"
+    },
+    "views": {
+      "title": "Profilinə kim baxıb",
+      "hint": "Profil baxışlarını paylaşmağı aktiv edən son ziyarətçilər.",
+      "empty": "Hələ profil baxışı yoxdur.",
+      "showMyViews": "Başqalarının profilinə baxdığımı göstər",
+      "privacySaved": "Profil baxışı məxfiliyi yeniləndi"
     },
     "message": "Mesaj yaz",
     "connectionsMutualOnly": "İzləyici və izlənilən siyahılarını yalnız qarşılıqlı izləşən istifadəçilər görə bilər.",
@@ -2240,7 +2295,11 @@
     "following": "İzləyirsən",
     "requested": "Sorğu göndərildi",
     "requestedHint": "Sorğunu geri götürmək üçün toxunun",
-    "requestSent": "@{nickname} istifadəçisinə izləmə sorğusu göndərildi"
+    "requestSent": "@{nickname} istifadəçisinə izləmə sorğusu göndərildi",
+    "confirmUnfollowTitle": "İzləmədən çıxmaq?",
+    "confirmUnfollowBody": "@{nickname} istifadəçisini izləməkdən çıxmağa əminsiniz?",
+    "confirmCancelRequestTitle": "İzləmə sorğusu ləğv edilsin?",
+    "confirmCancelRequestBody": "@{nickname} istifadəçisinə göndərilən izləmə sorğusu ləğv edilsin?"
   },
   "social": {
     "requests": {
@@ -2409,19 +2468,31 @@
     "shownSoFar": "Hələlik {count} göstərilir",
     "loadMore": "Daha çox yüklə",
     "nearbyTitle": "Yaxınlıqdakı tələbələr",
-    "contactsTitle": "Kontaktlardan tapılanlar",
+    "contactsTitle": "Kontaktlarından tanıya biləcəyin insanlar",
+    "allUniversities": "Bütün universitetlər",
+    "selectUniversity": "Universitet seç…",
+    "universityEmpty": "Bu universitetdə tələbə tapılmadı.",
     "enableLocation": "Məkanı aç",
     "refreshLocation": "Məkanı yenilə",
     "locationPrompt": "Yaxınlıqdakı tələbələri görmək üçün brauzer məkan icazəsini verin.",
     "locationHiddenHint": "Yaxınlıqdakı kəşfiyyat gizlilik ayarlarında söndürülüb.",
     "nearbyEmpty": "Yaxınlıqda hələ başqa tələbə tapılmadı.",
     "locationSaved": "Təxmini məkan yeniləndi.",
+    "locationSavedLabel": "Məkan yeniləndi: {label}",
     "locationDenied": "Məkan icazəsi verilmədi.",
+    "locationDeniedIos": "Məkan icazəsi rədd edildi. iPhone-da: Ayarlar > Məxfilik və Təhlükəsizlik > Məkan Xidmətləri > Safari saytları.",
+    "locationDeniedAndroid": "Məkan icazəsi rədd edildi. Brauzerin sayt ayarlarından məkan icazəsini aktiv edin və ya aşağıdan ərazi seçin.",
+    "locationDeniedDesktop": "Məkan icazəsi rədd edildi. Brauzerin ünvan sətrindən (və ya Windows Ayarlar > Məxfilik və təhlükəsizlik > Məkan) icazə verin, yaxud aşağıdan ərazi seçin.",
+    "locationManualSelect": "Və ya ərazini əl ilə seç…",
+    "locationTimeout": "Məkan sorğusu vaxtı bitdi. Yenidən cəhd edin.",
+    "locationUnavailable": "Hazırda məkanınızı müəyyən etmək mümkün olmadı.",
     "locationUnsupported": "Bu brauzer məkan paylaşımını dəstəkləmir.",
     "syncContacts": "Kontaktları yoxla",
     "contactsPrompt": "Telefon nömrəsi ilə qeydiyyatdan keçən tanışlarını tap.",
     "contactsEmpty": "Kontaktlarından uyğun hesab tapılmadı.",
-    "contactsManualHint": "Dostlarının telefon nömrələrini daxil et (hər sətirdə bir nömrə). Nömrələr saxlanmır, yalnız hash ilə yoxlanır.",
+    "contactsManualHint": "Telefon nömrələrini və ya e-poçtları daxil et (hər sətirdə bir dənə). Məlumatlar saxlanmır, yalnız cihazında hash edilir.",
+    "contactsIosHint": "iPhone Safari birbaşa kontakt girişinə icazə vermir. Kontaktlardan .vcf və ya .csv faylı yüklə və ya aşağıya yaz.",
+    "contactsUploadFile": ".vcf və ya .csv faylı yüklə",
     "findMatches": "Uyğunları tap",
     "contactsSynced": "{count} tanış tapıldı."
   },

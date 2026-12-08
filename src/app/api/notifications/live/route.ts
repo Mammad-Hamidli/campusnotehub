@@ -3,7 +3,7 @@ import { requireSession, UnauthorizedError } from '@/lib/auth/session';
 import { countUnread, listNotifications } from '@/lib/firebase/repositories/notifications';
 import { countIncomingRequests } from '@/lib/firebase/repositories/followRequests';
 import { inboxCounts } from '@/lib/firebase/repositories/messages';
-import { serializeNotification } from '@/lib/notifications/serialize';
+import { enrichNotifications } from '@/lib/notifications/serialize';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
       unreadCount,
       followRequests,
       messages,
-      latest: latest.map(serializeNotification),
+      latest: await enrichNotifications(latest),
       serverTime: now.toISOString(),
     },
     { headers: { 'Cache-Control': 'no-store' } },

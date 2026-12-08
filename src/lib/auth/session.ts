@@ -47,7 +47,7 @@ import { mentorActivationPending } from '@/lib/mentors/membership';
  * for staff is therefore a convenience decision with no security cost, and it
  * is the smaller of the two changes in this file.
  */
-const ACCESS_TTL = Number(process.env.ACCESS_TOKEN_TTL_SECONDS ?? 900);
+const ACCESS_TTL = Number(process.env.ACCESS_TOKEN_TTL_SECONDS ?? 6 * 60 * 60);
 const ADMIN_ACCESS_TTL = Math.max(
   Number(process.env.ADMIN_ACCESS_TOKEN_TTL_SECONDS ?? 3 * 60 * 60),
   // Never shorter than the ordinary TTL: a misconfigured env var must not
@@ -61,6 +61,13 @@ const ADMIN_ACCESS_TTL = Math.max(
  * 365 days is the practical ceiling of a persistent cookie.
  */
 const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS) || 365;
+/**
+ * Absolute ceiling on how long a single sign-in may slide without re-entering
+ * credentials. Large enough that active users are never interrupted, bounded
+ * so a forgotten device cannot stay live indefinitely.
+ */
+const ABSOLUTE_MAX_DAYS = Number(process.env.SESSION_ABSOLUTE_MAX_DAYS) || 365;
+const ABSOLUTE_MAX_MS = ABSOLUTE_MAX_DAYS * 86_400_000;
 /** See rotateSession(): concurrent refreshes inside this window are not treated as theft. */
 const REFRESH_REUSE_GRACE_MS = 60_000;
 
@@ -131,16 +138,21 @@ function isIdle(row: { lastSeenAt: Date; client?: SessionClient }, now: Date): b
   return ceiling > 0 && now.getTime() - row.lastSeenAt.getTime() > ceiling;
 }
 
+/** True when a session has exceeded its absolute lifetime since original sign-in. */
+function isAbsoluteExpired(row: { authAt?: Date }, now: Date): boolean {
+  return Boolean(row.authAt && now.getTime() - row.authAt.getTime() > ABSOLUTE_MAX_MS);
+}
+
 /**
  * Would requireSession() still accept this row? Not revoked, not expired, not
  * idle. The Devices list uses it so a row that is only waiting for its next
  * request to be revoked is not shown as a signed-in device.
  */
 export function sessionIsLive(
-  row: { revokedAt: Date | null; expiresAt: Date; lastSeenAt: Date; client?: SessionClient },
+  row: { revokedAt: Date | null; expiresAt: Date; lastSeenAt: Date; authAt?: Date; client?: SessionClient },
   now = new Date(),
 ): boolean {
-  return !row.revokedAt && row.expiresAt > now && !isIdle(row, now);
+  return !row.revokedAt && row.expiresAt > now && !isIdle(row, now) && !isAbsoluteExpired(row, now);
 }
 
 const STAFF_ROLES: ReadonlySet<UserRole> = new Set([UserRole.ADMIN, UserRole.MODERATOR]);
@@ -501,6 +513,14 @@ async function loadSession(request?: NextRequest, passive = false): Promise<Sess
    */
   if (!sid) throw new UnauthorizedError();
 
+  const cacheEnabled = !process.env.VITEST;
+  if (cacheEnabled) {
+    const hit = sessionCache.get(sid);
+    if (hit && hit.expiresAt > Date.now() && hit.result.userId === sub) {
+      return hit.result;
+    }
+  }
+
   /**
    * Two reads, not a join.
    *
@@ -524,7 +544,7 @@ async function loadSession(request?: NextRequest, passive = false): Promise<Sess
    * which is the restored-cookie case this is here to stop. Writing revokedAt
    * kills both halves of the pair at once.
    */
-  if (isIdle(session, now)) {
+  if (isIdle(session, now) || isAbsoluteExpired(session, now)) {
     await revokeSessionRecord(session.id);
     throw new UnauthorizedError();
   }
@@ -586,7 +606,7 @@ async function loadSession(request?: NextRequest, passive = false): Promise<Sess
    */
   const mfaRequired = STAFF_REQUIRING_MFA.has(user.role) && !sessionHasMfa(session.amr);
 
-  return {
+  const result: SessionResult = {
     userId: user.id,
     sessionId: session.id,
     amr: session.amr,
@@ -606,6 +626,28 @@ async function loadSession(request?: NextRequest, passive = false): Promise<Sess
       mentorActivationPending: mentorActivationPending(user),
     },
   };
+
+  if (cacheEnabled) {
+    if (sessionCache.size >= SESSION_CACHE_MAX) {
+      const oldest = sessionCache.keys().next().value;
+      if (oldest !== undefined) sessionCache.delete(oldest);
+    }
+    sessionCache.set(sid, { result, expiresAt: Date.now() + SESSION_CACHE_TTL_MS });
+  }
+
+  return result;
+}
+
+const SESSION_CACHE_TTL_MS = 15_000;
+const SESSION_CACHE_MAX = 500;
+const sessionCache = new Map<string, { result: SessionResult; expiresAt: number }>();
+
+export function invalidateSessionCache(sessionId?: string): void {
+  if (sessionId) {
+    sessionCache.delete(sessionId);
+  } else {
+    sessionCache.clear();
+  }
 }
 
 /** Non-throwing variant for pages that render differently when signed out. */
@@ -671,7 +713,8 @@ export async function rotateSession(refreshToken: string, userAgent: string) {
    * after a restart actually meets: the access token is long expired, so the
    * only thing it can present is CH_RT, and it arrives here.
    */
-  if (isIdle(existing, new Date())) {
+  const now = new Date();
+  if (isIdle(existing, now) || isAbsoluteExpired(existing, now)) {
     await revokeSessionRecord(existing.id);
     throw new UnauthorizedError();
   }
@@ -689,24 +732,35 @@ export async function rotateSession(refreshToken: string, userAgent: string) {
   }
 
   await revokeSessionRecord(existing.id);
-  return issueSession({
-    user: {
-      id: user.id,
-      role: user.role,
-      accountStatus: user.accountStatus,
-      verificationStatus: user.verificationStatus,
-    },
-    userAgent,
-    deviceId: existing.deviceId ?? undefined,
-    // Rotation continues the SAME sign-in: it proves possession of the refresh
-    // token and nothing else, so it inherits the factors and their timestamp
-    // exactly - it can never add one, and must never drop one.
-    amr: existing.amr,
-    mfaAt: existing.mfaAt,
-    authAt: existing.authAt,
-    // Same sign-in, same client: its lifetime rules come from where it began.
-    client: existing.client,
-  });
+  try {
+    return await issueSession({
+      user: {
+        id: user.id,
+        role: user.role,
+        accountStatus: user.accountStatus,
+        verificationStatus: user.verificationStatus,
+      },
+      userAgent,
+      deviceId: existing.deviceId ?? undefined,
+      // Rotation continues the SAME sign-in: it proves possession of the refresh
+      // token and nothing else, so it inherits the factors and their timestamp
+      // exactly - it can never add one, and must never drop one.
+      amr: existing.amr,
+      mfaAt: existing.mfaAt,
+      authAt: existing.authAt,
+      // Same sign-in, same client: its lifetime rules come from where it began.
+      client: existing.client,
+    });
+  } catch (error) {
+    // A transient failure minting the successor must not destroy the session:
+    // un-revoke the old row so the client can simply retry the refresh.
+    await adminDb()
+      .collection(COLLECTIONS.sessions)
+      .doc(existing.id)
+      .update(forFirestore({ revokedAt: null }))
+      .catch(() => {});
+    throw error;
+  }
 }
 
 export async function revokeSession(refreshToken: string) {

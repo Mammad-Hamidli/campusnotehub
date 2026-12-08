@@ -22,6 +22,8 @@ import { can, type Viewer } from '@/lib/permissions';
 import { sendEmailAsync } from '@/lib/email/send';
 import { freezeState } from '@/lib/auth/freeze';
 import { FACULTY_OTHER, facultyLabel, isFacultySlug } from '@/lib/faculties';
+import { computeUserContactHashes } from '@/lib/contacts/hash.server';
+import { cleanProfilePart } from '@/lib/profile/format';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -72,6 +74,8 @@ function selfProjection(user: UserRecord) {
     email: user.email,
     phone: user.phone,
     avatarUrl: user.avatarUrl,
+    avatarLikesCount: typeof user.avatarLikesCount === 'number' ? user.avatarLikesCount : 0,
+    coverUrl: user.coverUrl ?? null,
     headline: user.headline,
     bio: user.bio,
     locale: user.locale,
@@ -103,6 +107,8 @@ function selfProjection(user: UserRecord) {
     showGraduationYear: user.showGraduationYear,
     showAvatar: user.showAvatar ?? 'PUBLIC',
     showLocation: user.showLocation !== false,
+    discoverableByContacts: user.discoverableByContacts === true,
+    showProfileViews: user.showProfileViews !== false,
     hasLocation: typeof user.locationLat === 'number' && typeof user.locationLng === 'number',
     locationCity: user.locationCity ?? null,
     exchangeCountry: user.exchangeCountry ?? null,
@@ -166,7 +172,7 @@ export async function GET(request: NextRequest) {
               nameAz: university.nameAz,
               nameEn: university.nameEn,
               nameRu: university.nameRu,
-              city: university.city,
+              city: cleanProfilePart(university.city),
             }
           : null,
         faculty: faculty
@@ -194,7 +200,7 @@ export async function GET(request: NextRequest) {
          * "catalogue slug, or the typed value when it is `other`" rule. Null
          * when nothing has been chosen - the caller decides how that reads.
          */
-        facultyLabel: facultyLabel(user.facultySlug, user.facultyOther),
+        facultyLabel: cleanProfilePart(facultyLabel(user.facultySlug, user.facultyOther)),
         // Same serialiser the admin panel uses, so the account holder and the
         // operator looking at them cannot see different freeze states.
         freeze: freezeState(user),
@@ -277,6 +283,8 @@ const patchSchema = z
     showGraduationYear: z.nativeEnum(FieldVisibility).optional(),
     showAvatar: z.nativeEnum(FieldVisibility).optional(),
     showLocation: z.boolean().optional(),
+    discoverableByContacts: z.boolean().optional(),
+    showProfileViews: z.boolean().optional(),
     exchangeCountry: z.string().trim().length(2).toUpperCase().nullable().optional(),
   })
   .refine(
@@ -347,6 +355,16 @@ export async function PATCH(request: NextRequest) {
   }
 
   if (input.showLocation !== undefined) data.showLocation = input.showLocation;
+  if (input.discoverableByContacts !== undefined) {
+    data.discoverableByContacts = input.discoverableByContacts;
+    if (input.discoverableByContacts) {
+      const current = await findUserById(userId);
+      if (current) data.contactHashes = await computeUserContactHashes(current);
+    } else {
+      data.contactHashes = [];
+    }
+  }
+  if (input.showProfileViews !== undefined) data.showProfileViews = input.showProfileViews;
   if (input.exchangeCountry !== undefined) data.exchangeCountry = input.exchangeCountry;
 
   if (input.graduationYear !== undefined) data.graduationYear = input.graduationYear;
@@ -448,7 +466,9 @@ export async function PATCH(request: NextRequest) {
         showFaculty: user.showFaculty,
         showGraduationYear: user.showGraduationYear,
         showAvatar: user.showAvatar ?? 'PUBLIC',
-        facultyLabel: facultyLabel(user.facultySlug, user.facultyOther),
+        showProfileViews: user.showProfileViews !== false,
+        coverUrl: user.coverUrl ?? null,
+        facultyLabel: cleanProfilePart(facultyLabel(user.facultySlug, user.facultyOther)),
       },
     },
     { headers: { 'Cache-Control': 'no-store' } },

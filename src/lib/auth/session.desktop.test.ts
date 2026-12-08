@@ -82,8 +82,15 @@ vi.mock('@/lib/firebase/repositories/users', () => ({
   updateUser: async () => {},
 }));
 
-const { issueSession, requireSession, rotateSession, sessionClientOf, sessionIsLive, UnauthorizedError } =
-  await import('./session');
+const {
+  accessTtlFor,
+  issueSession,
+  requireSession,
+  rotateSession,
+  sessionClientOf,
+  sessionIsLive,
+  UnauthorizedError,
+} = await import('./session');
 const { GET: launch } = await import('@/app/api/auth/desktop/route');
 const { NextRequest, NextResponse } = await import('next/server');
 
@@ -123,7 +130,7 @@ describe('web sessions (Instagram-style: persistent, no idle logout)', () => {
     const { issued, row } = await signIn('web');
     const response = issued.applyCookies(NextResponse.next());
 
-    expect(cookieLine(response, 'CH_AT')).toContain('Max-Age=900');
+    expect(cookieLine(response, 'CH_AT')).toContain(`Max-Age=${accessTtlFor(UserRole.STUDENT)}`);
     expect(cookieLine(response, 'CH_RT')).toContain('Max-Age=');
     expect(row.expiresAt.getTime() - Date.now()).toBeGreaterThan(364 * DAY);
   });
@@ -135,6 +142,20 @@ describe('web sessions (Instagram-style: persistent, no idle logout)', () => {
     await expect(requireSession(request)).resolves.toMatchObject({ userId: 'u1' });
     expect(row.revokedAt).toBeNull();
   });
+
+  it('enforces the absolute max lifetime from original sign-in (authAt)', async () => {
+    const { issued, row, request } = await signIn('web');
+    row.authAt = new Date(Date.now() - 366 * DAY);
+
+    expect(sessionIsLive(row)).toBe(false);
+    await expect(requireSession(request)).rejects.toBeInstanceOf(UnauthorizedError);
+    expect(row.revokedAt).not.toBeNull();
+
+    // Also blocks refresh rotation once absolute ceiling is reached.
+    row.revokedAt = null;
+    await expect(rotateSession(issued.refreshToken, 'test')).rejects.toBeInstanceOf(UnauthorizedError);
+    expect(row.revokedAt).not.toBeNull();
+  });
 });
 
 describe('desktop sessions', () => {
@@ -142,7 +163,7 @@ describe('desktop sessions', () => {
     const { issued, row } = await signIn('desktop');
     const response = issued.applyCookies(NextResponse.next());
 
-    expect(cookieLine(response, 'CH_AT')).toContain('Max-Age=900');
+    expect(cookieLine(response, 'CH_AT')).toContain(`Max-Age=${accessTtlFor(UserRole.STUDENT)}`);
     expect(cookieLine(response, 'CH_RT')).toContain(`Max-Age=${7 * 86_400}`);
     expect(cookieLine(response, 'CH_RT')).toContain('Path=/api/auth');
     const lifetime = row.expiresAt.getTime() - Date.now();

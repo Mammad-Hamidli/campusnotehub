@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
 
     const asset = await storeAvatar(userId, verdict.image);
     const avatarUrl = avatarUrlFor(asset.id);
-    await updateUser(userId, { avatarUrl });
+    await updateUser(userId, { avatarUrl, avatarVersion: asset.id, avatarLikesCount: 0 });
     // The previous picture, once the profile no longer points at it.
     await releaseAvatar(userId, user.avatarUrl);
 
@@ -94,7 +94,12 @@ export async function DELETE(request: NextRequest) {
   const user = await findUserById(auth.userId);
   if (!user) return NextResponse.json({ error: 'errors.sessionExpired' }, { status: 401 });
 
-  await updateUser(auth.userId, { avatarUrl: null, avatarRemovedAt: new Date() });
+  await updateUser(auth.userId, {
+    avatarUrl: null,
+    avatarVersion: null,
+    avatarLikesCount: 0,
+    avatarRemovedAt: new Date(),
+  });
   await releaseAvatar(auth.userId, user.avatarUrl);
   return NextResponse.json({ avatarUrl: null });
 }

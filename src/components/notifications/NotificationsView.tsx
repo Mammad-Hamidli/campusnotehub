@@ -1,38 +1,29 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  BadgeCheck,
   Bell,
-  BookOpen,
-  CalendarClock,
-  CalendarX,
   Check,
   CheckCheck,
   Clock,
-  Heart,
   Loader2,
-  Megaphone,
-  MessageCircle,
-  ShieldAlert,
   UserCheck,
   UserPlus,
   X,
-  type LucideIcon,
 } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
-import { formatAge, formatDate } from '@/lib/i18n/dates';
 import { useToast } from '@/components/ui/Feedback';
 import { BackLink } from '@/components/ui/BackLink';
 import { UserAvatar } from '@/components/ui/UserAvatar';
-import { SessionRequestActions } from '@/components/mentors/SessionRequestActions';
-import { displayParams, formatInstant } from '@/lib/notifications/params';
+import type { SerializedNotification } from '@/lib/notifications/serialize';
 import {
   NOTIFICATIONS_EVENT,
+  NOTIFICATIONS_READ_EVENT,
   useLiveNotifications,
   type NotificationsEventDetail,
 } from './LiveNotifications';
+import { NotificationRow, type PendingBookingRequest } from './NotificationRow';
 import { clearAppBadge } from '@/lib/push/client';
 
 /**
@@ -59,72 +50,18 @@ import { clearAppBadge } from '@/lib/push/client';
  * mixed-language list. The translation happens at THIS point, on read.
  */
 
-type ApiNotification = {
-  id: string;
-  type: string;
-  titleKey: string;
-  bodyKey: string;
-  params: Record<string, string | number>;
-  linkUrl: string | null;
-  read: boolean;
-  createdAt: string;
-};
-
-/**
- * Icon per notification type.
- *
- * A lookup rather than a chain of conditionals so an unmapped type is a
- * missing entry with an obvious default, not a crash. NotificationType is a
- * database enum and can grow ahead of this file.
- */
-const ICONS: Record<string, { icon: LucideIcon; tone: string }> = {
-  VERIFICATION_APPROVED: { icon: BadgeCheck, tone: 'text-verified bg-verified-soft' },
-  VERIFICATION_REJECTED: { icon: ShieldAlert, tone: 'text-danger bg-danger-soft' },
-  VERIFICATION_NEEDS_REVIEW: { icon: ShieldAlert, tone: 'text-warn bg-warn-soft' },
-  VERIFICATION_RESUBMIT_REQUIRED: { icon: ShieldAlert, tone: 'text-warn bg-warn-soft' },
-  GRADUATION_TRANSITION_PROMPT: { icon: CalendarClock, tone: 'text-accent bg-accent-soft' },
-  NOTE_REVIEWED: { icon: BookOpen, tone: 'text-accent bg-accent-soft' },
-  NOTE_MODERATION: { icon: ShieldAlert, tone: 'text-warn bg-warn-soft' },
-  BOOKING_REQUESTED: { icon: CalendarClock, tone: 'text-accent bg-accent-soft' },
-  BOOKING_CONFIRMED: { icon: CalendarClock, tone: 'text-verified bg-verified-soft' },
-  BOOKING_REMINDER_24H: { icon: CalendarClock, tone: 'text-accent bg-accent-soft' },
-  BOOKING_REMINDER_1H: { icon: CalendarClock, tone: 'text-warn bg-warn-soft' },
-  BOOKING_CANCELLED: { icon: CalendarClock, tone: 'text-danger bg-danger-soft' },
-  BOOKING_REJECTED: { icon: CalendarX, tone: 'text-danger bg-danger-soft' },
-  BOOKING_EXPIRED: { icon: CalendarX, tone: 'text-fg-muted bg-surface-inset' },
-  CALENDAR_DISCONNECTED: { icon: CalendarX, tone: 'text-warn bg-warn-soft' },
-  MENTOR_FEATURED: { icon: Megaphone, tone: 'text-accent bg-accent-soft' },
-  MENTOR_UNFEATURED: { icon: Megaphone, tone: 'text-fg-muted bg-surface-inset' },
-  POST_REPLY: { icon: MessageCircle, tone: 'text-accent bg-accent-soft' },
-  POST_LIKE: { icon: Heart, tone: 'text-danger bg-danger-soft' },
-  NEW_FOLLOWER: { icon: UserPlus, tone: 'text-accent bg-accent-soft' },
-  FOLLOW_REQUEST: { icon: UserPlus, tone: 'text-accent bg-accent-soft' },
-  FOLLOW_ACCEPTED: { icon: UserCheck, tone: 'text-verified bg-verified-soft' },
-  SYSTEM: { icon: Bell, tone: 'text-fg-muted bg-surface-inset' },
-};
-
-/** A request still waiting for the viewer's answer - GET /api/mentors/me/requests. */
-type PendingRequest = {
-  id: string;
-  startsAt: string;
-  requestExpiresAt: string | null;
-  topic: string;
-  menteeNote: string | null;
-};
-
-function iconFor(type: string) {
-  return ICONS[type] ?? { icon: Bell, tone: 'text-fg-muted bg-surface-inset' };
-}
-
 export function NotificationsView() {
   const t = useT();
   const toast = useToast();
-  const [items, setItems] = useState<ApiNotification[]>([]);
+  const [items, setItems] = useState<SerializedNotification[]>([]);
   const [unread, setUnread] = useState(0);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Per-item "new" styling persists for this session until the user leaves. */
+  const [sessionNewIds, setSessionNewIds] = useState<Set<string>>(() => new Set());
+  const autoMarkedRef = useRef(false);
   const live = useLiveNotifications();
   /**
    * Session requests the viewer can still answer, by booking id. A
@@ -132,7 +69,7 @@ export function NotificationsView() {
    * one that is not (answered, expired) reads as an ordinary notification.
    * Fetched only when such a row is on screen, so nobody else pays for it.
    */
-  const [pending, setPending] = useState<Map<string, PendingRequest>>(new Map());
+  const [pending, setPending] = useState<Map<string, PendingBookingRequest>>(new Map());
   const [calendarConnected, setCalendarConnected] = useState(false);
   const hasRequestRows = items.some((row) => row.type === 'BOOKING_REQUESTED');
 
@@ -140,7 +77,7 @@ export function NotificationsView() {
     try {
       const response = await fetch('/api/mentors/me/requests', { cache: 'no-store' });
       if (!response.ok) return;
-      const data = (await response.json()) as { requests?: PendingRequest[]; calendarConnected?: boolean };
+      const data = (await response.json()) as { requests?: PendingBookingRequest[]; calendarConnected?: boolean };
       setPending(new Map((data.requests ?? []).map((request) => [request.id, request])));
       setCalendarConnected(data.calendarConnected === true);
     } catch {
@@ -162,9 +99,40 @@ export function NotificationsView() {
           setError('errors.generic');
           return;
         }
-        const data = await response.json();
-        setItems(data.notifications ?? []);
-        setUnread(data.unreadCount ?? 0);
+        const data = (await response.json()) as {
+          notifications?: SerializedNotification[];
+          unreadCount?: number;
+        };
+        const loaded = data.notifications ?? [];
+        const loadedUnread = data.unreadCount ?? 0;
+
+        const unreadIds = loaded.filter((row) => !row.read).map((row) => row.id);
+        if (unreadIds.length > 0) {
+          setSessionNewIds((prev) => {
+            const next = new Set(prev);
+            for (const id of unreadIds) next.add(id);
+            return next;
+          });
+        }
+
+        // Auto-mark everything read once on opening the notifications page.
+        if (!autoMarkedRef.current && filter === 'all' && (loadedUnread > 0 || unreadIds.length > 0)) {
+          autoMarkedRef.current = true;
+          setItems(loaded.map((row) => ({ ...row, read: true })));
+          setUnread(0);
+          clearAppBadge();
+          window.dispatchEvent(new CustomEvent(NOTIFICATIONS_READ_EVENT));
+          void fetch('/api/notifications', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ op: 'readAll' }),
+          }).catch(() => {
+            // Best-effort; next poll reconciles if offline.
+          });
+        } else {
+          setItems(loaded);
+          setUnread(loadedUnread);
+        }
       } catch (cause) {
         if ((cause as Error)?.name === 'AbortError') return;
         setError('errors.generic');
@@ -190,12 +158,20 @@ export function NotificationsView() {
   useEffect(() => {
     const onLive = (event: Event) => {
       const { latest } = (event as CustomEvent<NotificationsEventDetail>).detail;
+      const newUnreadIds = latest.filter((row) => !row.read).map((row) => row.id);
+      if (newUnreadIds.length > 0) {
+        setSessionNewIds((prev) => {
+          const next = new Set(prev);
+          for (const id of newUnreadIds) next.add(id);
+          return next;
+        });
+      }
       setItems((rows) => {
         const known = new Set(rows.map((row) => row.id));
         const added = latest.filter((row) => !known.has(row.id));
         return added.length ? [...added, ...rows] : rows;
       });
-      setUnread((count) => count + latest.filter((row) => !row.read).length);
+      setUnread((count) => count + newUnreadIds.length);
       if (latest.some((row) => row.type === 'BOOKING_REQUESTED')) void loadPending();
     };
     window.addEventListener(NOTIFICATIONS_EVENT, onLive);
@@ -236,9 +212,11 @@ export function NotificationsView() {
         }
         const data = await response.json();
         setUnread(data.unreadCount ?? 0);
-        // Only the bulk action is announced. Opening a single notification
-        // marks it read as a side effect, and a toast for that would be noise.
-        if (ids === 'all') toast.success(t('notifications.allRead'));
+        if (ids === 'all') {
+          clearAppBadge();
+          window.dispatchEvent(new CustomEvent(NOTIFICATIONS_READ_EVENT));
+          toast.success(t('notifications.allRead'));
+        }
         // The unread FILTER shows rows that just stopped matching it, so the
         // list is re-read rather than left showing stale membership.
         if (filter === 'unread') void load();
@@ -250,6 +228,26 @@ export function NotificationsView() {
       }
     },
     [busy, items, filter, load, t, toast],
+  );
+
+  const handleMarkOneRead = useCallback(
+    (id: string) => {
+      void markRead([id]);
+    },
+    [markRead],
+  );
+
+  const handleRequestAnswered = useCallback(
+    (bookingId: string, notifId: string) => {
+      setPending((rows) => {
+        const next = new Map(rows);
+        next.delete(bookingId);
+        return next;
+      });
+      void markRead([notifId]);
+      live.refresh();
+    },
+    [markRead, live],
   );
 
   const locale = typeof document !== 'undefined' ? document.documentElement.lang || 'az' : 'az';
@@ -324,122 +322,21 @@ export function NotificationsView() {
       ) : (
         <ul className="space-y-2">
           {items.map((item) => {
-            const { icon: Icon, tone } = iconFor(item.type);
-
-            const inner = (
-              <>
-                <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone}`}
-                  aria-hidden="true"
-                >
-                  <Icon className="h-4 w-4" />
-                </span>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className={`text-sm ${item.read ? 'text-fg-muted' : 'font-semibold text-fg'}`}>
-                      {t(item.titleKey, displayParams(item.params, locale))}
-                    </p>
-                    {/* Relative while it is still news, the date after a week. */}
-                    <time
-                      dateTime={item.createdAt}
-                      title={formatDate(item.createdAt, locale, 'dateTime')}
-                      className="shrink-0 text-2xs text-fg-subtle"
-                    >
-                      {formatAge(item.createdAt, locale, t, { absoluteAfterDays: 7 })}
-                    </time>
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-fg-muted">
-                    {t(item.bodyKey, displayParams(item.params, locale))}
-                  </p>
-                </div>
-
-                {/* The unread dot is the only difference a colour-blind reader
-                    could otherwise miss, since weight alone is subtle. */}
-                {!item.read && (
-                  <span
-                    className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent"
-                    aria-label={t('notifications.unreadOnly')}
-                  />
-                )}
-              </>
-            );
-
-            const className = `card flex w-full items-start gap-3 p-3 text-left transition-colors hover:bg-surface-muted ${
-              item.read ? '' : 'border-accent/30'
-            }`;
-
-            /**
-             * A session request still waiting for an answer is answered right
-             * here. Not a link: buttons may not nest inside an anchor.
-             */
             const request =
               item.type === 'BOOKING_REQUESTED' ? pending.get(String(item.params.bookingId ?? '')) : undefined;
-            if (request) {
-              return (
-                <li key={item.id}>
-                  <div className={`card p-3 ${item.read ? '' : 'border-accent/30'}`}>
-                    <div className="flex items-start gap-3">{inner}</div>
-                    <div className="pl-12">
-                      <p className="mt-2 text-sm font-medium text-fg">{request.topic}</p>
-                      {request.menteeNote && (
-                        <p className="mt-1 line-clamp-3 whitespace-pre-line text-xs text-fg-muted">
-                          {request.menteeNote}
-                        </p>
-                      )}
-                      {request.requestExpiresAt && (
-                        <p className="mt-1.5 text-2xs text-fg-subtle">
-                          {t('mentors.requests.answerBy', {
-                            when: formatInstant(new Date(request.requestExpiresAt), locale),
-                          })}
-                        </p>
-                      )}
-                      <SessionRequestActions
-                        bookingId={request.id}
-                        calendarConnected={calendarConnected}
-                        onAnswered={() => {
-                          setPending((rows) => {
-                            const next = new Map(rows);
-                            next.delete(request.id);
-                            return next;
-                          });
-                          if (!item.read) void markRead([item.id]);
-                          live.refresh();
-                        }}
-                      />
-                    </div>
-                  </div>
-                </li>
-              );
-            }
-
-            // A row with a destination is a link; one without is a button that
-            // only marks read. Rendering the right element matters for
-            // middle-click and for how a screen reader announces it.
+            const isNew = !item.read || sessionNewIds.has(item.id);
             return (
-              <li key={item.id}>
-                {item.linkUrl ? (
-                  <Link
-                    href={item.linkUrl}
-                    className={className}
-                    onClick={() => {
-                      if (!item.read) void markRead([item.id]);
-                    }}
-                  >
-                    {inner}
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    className={className}
-                    onClick={() => {
-                      if (!item.read) void markRead([item.id]);
-                    }}
-                  >
-                    {inner}
-                  </button>
-                )}
-              </li>
+              <NotificationRow
+                key={item.id}
+                item={item}
+                isNew={isNew}
+                locale={locale}
+                t={t}
+                pendingRequest={request}
+                calendarConnected={calendarConnected}
+                onMarkRead={handleMarkOneRead}
+                onRequestAnswered={handleRequestAnswered}
+              />
             );
           })}
         </ul>

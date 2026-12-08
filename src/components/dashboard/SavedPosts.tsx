@@ -40,8 +40,8 @@ export function SavedPosts({ viewerId, readOnly }: { viewerId: string; readOnly:
   }, [reloadKey]);
 
   return (
-    <section className="space-y-3" aria-labelledby="saved-posts-title">
-      <h2 id="saved-posts-title" className="text-lg font-semibold text-fg">{t('feed.saved.title')}</h2>
+    <section className="space-y-0 sm:space-y-3" aria-labelledby="saved-posts-title">
+      <h2 id="saved-posts-title" className="px-4 py-3 text-lg font-semibold text-fg sm:px-0 sm:py-0">{t('feed.saved.title')}</h2>
       {posts === null ? (
         <div className="card h-24 animate-pulse" aria-busy="true" />
       ) : loadFailed ? (

@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useT } from '@/lib/i18n/LocaleProvider';
-import { ArrowUp, Plus, X } from 'lucide-react';
+import { ArrowUp, Bell, Plus, X } from 'lucide-react';
+import { useLiveNotifications } from '@/components/notifications/LiveNotifications';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useToast } from '@/components/ui/Feedback';
 import { Sidebar, type DashboardTab } from './Sidebar';
 import { Composer } from './Composer';
@@ -94,6 +96,8 @@ export function DashboardShell({
   const t = useT();
   const toast = useToast();
   const router = useRouter();
+  const live = useLiveNotifications();
+  const pendingNotifications = live.unread + live.followRequests;
   const [tab, setTab] = useState<DashboardTab>(initialTab);
   const [filter, setFilter] = useState<UniversityFilter>('all');
   const [posts, setPosts] = useState<Post[]>([]);
@@ -492,57 +496,104 @@ export function DashboardShell({
         user={viewer}
       />
 
-      {/* Bottom padding below lg clears the Sidebar's fixed tab bar (h-14 + safe area). */}
-      <main id="main" className="w-full min-w-0 max-w-full flex-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-        <div className="mx-auto flex w-full max-w-6xl gap-10 px-4 py-5 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
+      {/* Bottom padding below lg clears the Sidebar's fixed tab bar (h-16 + safe area). */}
+      <main id="main" className="w-full min-w-0 max-w-full flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+        {/* Slim desktop top header with visible notification bell + unread badge and profile shortcut */}
+        <header className="sticky top-0 z-30 hidden h-14 items-center justify-end gap-2 border-b border-edge bg-canvas/85 px-6 backdrop-blur-xl lg:flex lg:px-10">
+          <Link
+            href="/notifications"
+            aria-label={
+              pendingNotifications > 0
+                ? t('notifications.unreadCount', { count: pendingNotifications })
+                : t('nav.notifications')
+            }
+            title={t('nav.notifications')}
+            className="btn-ghost relative h-9 w-9 p-0"
+          >
+            <Bell className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
+            {pendingNotifications > 0 && (
+              <span
+                className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg ring-2 ring-canvas"
+                aria-hidden="true"
+              >
+                {pendingNotifications > 99 ? '99+' : pendingNotifications}
+              </span>
+            )}
+          </Link>
+          <Link
+            href="/profile"
+            aria-label={t('nav.profile')}
+            title={`@${viewer.nickname}`}
+            className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2.5 transition-colors hover:bg-surface-muted"
+          >
+            <UserAvatar
+              nickname={viewer.nickname}
+              src={viewer.avatarUrl}
+              verified={viewer.verified}
+              size="sm"
+              verifiedLabel={t('profile.verified')}
+            />
+            <span className="text-xs font-medium text-fg">@{viewer.nickname}</span>
+          </Link>
+        </header>
+
+        <div className="mx-auto flex w-full max-w-6xl gap-10 px-0 py-4 md:px-6 md:py-8 lg:px-10 lg:py-8">
           <div className="min-w-0 flex-1">
             {mentorTodo && (
-              <div className="card mb-6 bg-accent-soft p-5">
-                <h2 className="text-md font-semibold text-fg">
-                  {t('dashboard.mentorPrompt.title')}
-                </h2>
-                <p className="mt-1 max-w-prose text-sm leading-relaxed text-fg-muted">
-                  {t('dashboard.mentorPrompt.body')}
-                </p>
-                <Link href="/mentors/apply" className="btn-primary mt-4">
-                  {t('dashboard.mentorPrompt.cta')}
-                </Link>
+              <div className="mb-6 px-4 md:px-0">
+                <div className="card bg-accent-soft p-5">
+                  <h2 className="text-md font-semibold text-fg">
+                    {t('dashboard.mentorPrompt.title')}
+                  </h2>
+                  <p className="mt-1 max-w-prose text-sm leading-relaxed text-fg-muted">
+                    {t('dashboard.mentorPrompt.body')}
+                  </p>
+                  <Link href="/mentors/apply" className="btn-primary mt-4">
+                    {t('dashboard.mentorPrompt.cta')}
+                  </Link>
+                </div>
               </div>
             )}
 
             {viewer.profileIncomplete && (
-              <div className="card mb-6 bg-warn-soft p-5">
-                <h2 className="text-md font-semibold text-fg">{t('onboarding.banner.title')}</h2>
-                <p className="mt-1 max-w-prose text-sm leading-relaxed text-fg-muted">
-                  {t('onboarding.banner.body', { handle: viewer.nickname })}
-                </p>
-                <Link href="/onboarding" className="btn-primary mt-4">
-                  {t('onboarding.banner.cta')}
-                </Link>
+              <div className="mb-6 px-4 md:px-0">
+                <div className="card bg-warn-soft p-5">
+                  <h2 className="text-md font-semibold text-fg">{t('onboarding.banner.title')}</h2>
+                  <p className="mt-1 max-w-prose text-sm leading-relaxed text-fg-muted">
+                    {t('onboarding.banner.body', { handle: viewer.nickname })}
+                  </p>
+                  <Link href="/onboarding" className="btn-primary mt-4">
+                    {t('onboarding.banner.cta')}
+                  </Link>
+                </div>
               </div>
             )}
 
-            <div className="relative">
+            <div className="relative px-4 md:px-0">
               <DashboardAnnouncement />
               <PushPromptBanner />
             </div>
 
             {tab === 'feed' && focusPostId ? (
-              <FocusedPost
-                key={focusPostId}
-                postId={focusPostId}
-                viewerId={viewer.id}
-                readOnly={viewer.profileIncomplete}
-                onClose={closeFocus}
-                onOpenProfile={openProfile}
-                onDeleted={(id) => {
-                  setPosts((prev) => prev.filter((p) => p.id !== id));
-                  closeFocus();
-                }}
-              />
+              <div className="px-4 md:px-0">
+                <FocusedPost
+                  key={focusPostId}
+                  postId={focusPostId}
+                  viewerId={viewer.id}
+                  readOnly={viewer.profileIncomplete}
+                  onClose={closeFocus}
+                  onOpenProfile={openProfile}
+                  onDeleted={(id) => {
+                    setPosts((prev) => prev.filter((p) => p.id !== id));
+                    closeFocus();
+                  }}
+                />
+              </div>
             ) : tab === 'feed' ? (
-              <div className="space-y-5">
-                <FollowingStoriesBar onSelectUser={openProfile} onFindPeople={() => setTab('search')} />
+              <div className="space-y-4 md:space-y-5">
+                <div className="px-4 md:px-0">
+                  <FollowingStoriesBar onSelectUser={openProfile} onFindPeople={() => setTab('search')} />
+                </div>
 
                 {/* View-only until the profile is finished - desktop inline composer;
                     on mobile (< 768px) replaced by the bottom-right yellow '+' FAB. */}
@@ -554,7 +605,7 @@ export function DashboardShell({
 
                 {/* Filter pills. Horizontally scrollable rather than wrapping. */}
                 <div
-                  className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1"
+                  className="flex gap-1.5 overflow-x-auto px-4 pb-1 md:-mx-1 md:px-1"
                   role="group"
                   aria-label={t('notes.filters.university')}
                 >
@@ -587,27 +638,31 @@ export function DashboardShell({
                 </div>
 
                 {feedSwitching ? (
-                  <div className="space-y-4" aria-busy="true">
+                  <div className="space-y-4 px-4 md:px-0" aria-busy="true">
                     <div className="card h-36 animate-pulse" />
                     <div className="card h-36 animate-pulse" />
                   </div>
                 ) : posts.length === 0 ? (
-                  <p className="card px-6 py-14 text-center text-md text-fg-muted">{t('feed.empty')}</p>
+                  <div className="px-4 md:px-0">
+                    <p className="card px-6 py-14 text-center text-md text-fg-muted">{t('feed.empty')}</p>
+                  </div>
                 ) : (
                   <>
-                    {posts.map((post) => (
-                      <PostCard
-                        key={post.id}
-                        post={post}
-                        viewerId={viewer.id}
-                        readOnly={viewer.profileIncomplete}
-                        onOpenProfile={openProfile}
-                        onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
-                      />
-                    ))}
+                    <div className="divide-y divide-edge md:divide-y-0 md:space-y-5">
+                      {posts.map((post) => (
+                        <PostCard
+                          key={post.id}
+                          post={post}
+                          viewerId={viewer.id}
+                          readOnly={viewer.profileIncomplete}
+                          onOpenProfile={openProfile}
+                          onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
+                        />
+                      ))}
+                    </div>
 
                     {hasMore && (
-                      <div ref={sentinelRef} className="py-2">
+                      <div ref={sentinelRef} className="px-4 py-2 md:px-0">
                         {loadingMore && (
                           <div className="space-y-4" aria-busy="true">
                             <div className="card h-32 animate-pulse" />
@@ -620,26 +675,33 @@ export function DashboardShell({
                 )}
               </div>
             ) : tab === 'search' ? (
-              <UserSearch
-                onMessage={(peer) => { setChatPeer(peer); setTab('messages'); }}
-                onOpenProfile={openProfile}
-              />
+              <div className="px-4 md:px-0">
+                <UserSearch
+                  onMessage={(peer) => { setChatPeer(peer); setTab('messages'); }}
+                  onOpenProfile={openProfile}
+                  viewerUniversityCode={viewer.university}
+                />
+              </div>
             ) : tab === 'notes' ? (
               // These tabs rendered ModulePlaceholder - a static title card - so
               // the note list, its create button and the mentor directory never
               // appeared on the dashboard. The real modules are used instead.
-              <NotesList embedded canUpload={canUploadNotes} />
+              <div className="px-4 md:px-0">
+                <NotesList embedded canUpload={canUploadNotes} />
+              </div>
             ) : tab === 'saved' ? (
-              <div className="space-y-4">
+              <div className="space-y-4 px-4 md:px-0">
                 <SavedPosts viewerId={viewer.id} readOnly={viewer.profileIncomplete} />
                 <NotesList embedded source="saved" />
               </div>
             ) : tab === 'messages' ? (
-              <div className="space-y-4">
+              <div className="space-y-4 px-4 md:px-0">
                 <MessagesPanel openPeer={chatPeer} onOpenPeer={setChatPeer} tall />
               </div>
             ) : (
-              <MentorsList embedded />
+              <div className="px-4 md:px-0">
+                <MentorsList embedded />
+              </div>
             )}
           </div>
 

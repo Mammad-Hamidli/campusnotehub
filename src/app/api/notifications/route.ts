@@ -7,7 +7,7 @@ import {
   markRead,
 } from '@/lib/firebase/repositories/notifications';
 import { requireSession, UnauthorizedError } from '@/lib/auth/session';
-import { serializeNotification } from '@/lib/notifications/serialize';
+import { enrichNotifications } from '@/lib/notifications/serialize';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -86,10 +86,11 @@ export async function GET(request: NextRequest) {
   const hasMore = rows.length > limit;
   const page = hasMore ? rows.slice(0, limit) : rows;
   const last = page.at(-1);
+  const notifications = await enrichNotifications(page);
 
   return NextResponse.json(
     {
-      notifications: page.map(serializeNotification),
+      notifications,
       unreadCount,
       nextCursor: hasMore && last ? `${last.createdAt.toISOString()}_${last.id}` : null,
     },

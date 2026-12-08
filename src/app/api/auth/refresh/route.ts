@@ -42,7 +42,22 @@ async function refresh(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await refresh(request);
+  if (request.headers.get('sec-fetch-site') === 'cross-site') {
+    return NextResponse.json(
+      { error: 'errors.forbidden' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+  let session;
+  try {
+    session = await refresh(request);
+  } catch {
+    // Transient server failure: NOT a sign-out. 503 tells the client to retry.
+    return NextResponse.json(
+      { error: 'errors.unavailable' },
+      { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '2' } },
+    );
+  }
   if (!session) {
     return NextResponse.json(
       { error: 'errors.sessionExpired' },
@@ -55,7 +70,15 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   const next = safeNext(request.nextUrl.searchParams.get('next'));
-  const session = await refresh(request);
+  let session;
+  try {
+    session = await refresh(request);
+  } catch {
+    // Transient failure: send the user back where they were instead of to /login.
+    return markRefreshed(
+      NextResponse.redirect(new URL(next, request.url), { headers: { 'Cache-Control': 'no-store' } }),
+    );
+  }
 
   if (!session) {
     const login = new URL('/login', request.url);

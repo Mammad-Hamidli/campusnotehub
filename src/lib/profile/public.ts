@@ -5,6 +5,9 @@ import { findUniversityById } from '@/lib/firebase/repositories/reference';
 import { hasPendingRequest } from '@/lib/firebase/repositories/followRequests';
 import { visibleAvatar, visibleTo } from '@/lib/profile/visibility';
 import { visibilityRelationshipsFor } from '@/lib/profile/visibility.server';
+import { cleanProfilePart } from '@/lib/profile/format';
+import { facultyLabel } from '@/lib/faculties';
+import { avatarVersionFor, hasViewerLikedAvatar } from '@/lib/firebase/repositories/avatarLikes';
 import type { Viewer } from '@/lib/permissions';
 
 /**
@@ -22,13 +25,16 @@ export type PublicProfile = {
   nickname: string;
   fullName: string | null;
   avatarUrl: string | null;
+  coverUrl: string | null;
+  avatarLikesCount: number | null;
   headline: string | null;
   bio: string | null;
   role: string;
   isVerified: boolean;
   exchangeCountry: string | null;
   locationCity: string | null;
-  university: { code: string; name: string; city: string } | null;
+  university: { code: string; name: string; city: string | null } | null;
+  facultyLabel: string | null;
   joinedAt: string;
   counts: { posts: number; notes: number; followers: number; following: number };
   /** `requested`: the viewer has a follow request pending with this account. */
@@ -39,6 +45,7 @@ export type PublicProfile = {
     canViewConnections: boolean;
     requested: boolean;
     canFollow: boolean;
+    hasLikedAvatar: boolean;
   };
 };
 
@@ -68,26 +75,36 @@ export async function loadPublicProfile(
   const relationship = relationshipMap.get(user.id) ?? 'NONE';
   const following = relationship !== 'NONE';
   const isMutual = relationship === 'MUTUAL';
-  const [university, counts] = await Promise.all([
+  const avatarUrl = visibleAvatar(user, viewer, relationship);
+  const avatarVer = avatarUrl ? avatarVersionFor(user) : null;
+  const [university, counts, hasLikedAvatar] = await Promise.all([
     user.universityId && visibleTo(user.showUniversity, viewer, isSelf, relationship) ? findUniversityById(user.universityId) : null,
     profileCounts(user.id),
+    viewer && !isSelf && avatarVer ? hasViewerLikedAvatar(user.id, viewer.id, avatarVer) : false,
   ]);
 
   const name = (u: NonNullable<typeof university>) =>
     options.locale === 'en' ? u.nameEn : options.locale === 'ru' ? u.nameRu : u.nameAz;
 
+  const resolvedFaculty = visibleTo(user.showFaculty, viewer, isSelf, relationship)
+    ? cleanProfilePart(facultyLabel(user.facultySlug, user.facultyOther))
+    : null;
+
   return {
     id: user.id,
     nickname: user.nickname,
-    fullName: visibleTo(user.showRealName, viewer, isSelf, relationship) && user.fullName ? user.fullName : null,
-    avatarUrl: visibleAvatar(user, viewer, relationship),
-    headline: user.headline,
-    bio: user.bio,
+    fullName: visibleTo(user.showRealName, viewer, isSelf, relationship) ? cleanProfilePart(user.fullName) : null,
+    avatarUrl,
+    coverUrl: user.coverUrl ?? null,
+    avatarLikesCount: isSelf ? (typeof user.avatarLikesCount === 'number' ? user.avatarLikesCount : 0) : null,
+    headline: cleanProfilePart(user.headline),
+    bio: cleanProfilePart(user.bio),
     role: user.role,
     isVerified: user.isVerified,
-    exchangeCountry: user.exchangeCountry ?? null,
-    locationCity: user.showLocation !== false && user.locationCity ? user.locationCity : null,
-    university: university ? { code: university.code, name: name(university), city: university.city } : null,
+    exchangeCountry: cleanProfilePart(user.exchangeCountry),
+    locationCity: user.showLocation !== false ? cleanProfilePart(user.locationCity) : null,
+    university: university ? { code: university.code, name: name(university), city: cleanProfilePart(university.city) } : null,
+    facultyLabel: resolvedFaculty,
     joinedAt: user.createdAt.toISOString(),
     counts,
     viewer: {
@@ -97,6 +114,7 @@ export async function loadPublicProfile(
       canViewConnections: isSelf || isMutual,
       requested: !following && requested,
       canFollow: !isSelf && options.canFollow,
+      hasLikedAvatar,
     },
   };
 }

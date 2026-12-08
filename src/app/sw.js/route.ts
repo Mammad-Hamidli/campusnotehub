@@ -41,7 +41,7 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('push', (event) => {
-  let payload = { title: 'CampusNoteHub', body: '', url: '/notifications', tag: 'campusnotehub', badge: null };
+  let payload = { title: 'CampusNoteHub', body: '', url: '/notifications', tag: 'campusnotehub', icon: '/icons/icon-192.png', badge: null };
   if (event.data) {
     try {
       const parsed = event.data.json();
@@ -51,6 +51,7 @@ self.addEventListener('push', (event) => {
           body: typeof parsed.body === 'string' ? parsed.body : '',
           url: typeof parsed.url === 'string' && parsed.url ? parsed.url : '/notifications',
           tag: typeof parsed.tag === 'string' && parsed.tag ? parsed.tag : 'campusnotehub',
+          icon: typeof parsed.icon === 'string' && parsed.icon ? parsed.icon : '/icons/icon-192.png',
           badge: typeof parsed.badge === 'number' ? parsed.badge : null,
         };
       }
@@ -62,7 +63,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     await self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/icons/icon-192.png',
+      icon: payload.icon,
       badge: '/icons/icon-192.png',
       vibrate: [100, 50, 100],
       tag: payload.tag,

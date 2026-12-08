@@ -9,6 +9,7 @@ import { UserAvatar } from '@/components/ui/UserAvatar';
 import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
 import { VerifiedBadge } from '@/components/dashboard/VerificationBanner';
 import { useFollowing } from '@/components/social/Following';
+import { useConfirmUnfollow } from '@/components/social/UnfollowConfirm';
 
 export type ConnectionRow = {
   id: string;
@@ -96,21 +97,33 @@ export function ConnectionsList({
     );
   }
 
+  const { requestConfirm, confirmDialog } = useConfirmUnfollow();
+
   return (
-    <ul className="space-y-1">
-      {users.map((u) => (
-        <ConnectionItem key={u.id} user={u} onSelectUser={onSelectUser} />
-      ))}
-    </ul>
+    <>
+      <ul className="space-y-1">
+        {users.map((u) => (
+          <ConnectionItem
+            key={u.id}
+            user={u}
+            onSelectUser={onSelectUser}
+            requestConfirm={requestConfirm}
+          />
+        ))}
+      </ul>
+      {confirmDialog}
+    </>
   );
 }
 
 function ConnectionItem({
   user,
   onSelectUser,
+  requestConfirm,
 }: {
   user: ConnectionRow;
   onSelectUser?: (nickname: string) => void;
+  requestConfirm: ReturnType<typeof useConfirmUnfollow>['requestConfirm'];
 }) {
   const t = useT();
   const toast = useToast();
@@ -121,12 +134,11 @@ function ConnectionItem({
 
   const removable = following || requested;
 
-  async function toggleFollow() {
-    if (busy || (!removable && !user.canFollow)) return;
+  async function performToggle(wasRemovable: boolean) {
     setBusy(true);
     try {
       const res = await fetch(`/api/users/${encodeURIComponent(user.nickname)}/follow`, {
-        method: removable ? 'DELETE' : 'POST',
+        method: wasRemovable ? 'DELETE' : 'POST',
         cache: 'no-store',
       });
       const body = await res.json().catch(() => ({}));
@@ -134,7 +146,7 @@ function ConnectionItem({
       setFollowing(Boolean(body.following));
       setRequested(Boolean(body.requested));
       shared?.setFollowing(user.nickname, Boolean(body.following));
-      if (!removable && body.requested) {
+      if (!wasRemovable && body.requested) {
         toast.success(t('publicProfile.requestSent', { nickname: user.nickname }));
       }
     } catch (err) {
@@ -142,6 +154,18 @@ function ConnectionItem({
     } finally {
       setBusy(false);
     }
+  }
+
+  function toggleFollow() {
+    if (busy || (!removable && !user.canFollow)) return;
+    if (removable) {
+      requestConfirm(
+        { nickname: user.nickname, mode: following ? 'unfollow' : 'cancelRequest' },
+        () => performToggle(true),
+      );
+      return;
+    }
+    void performToggle(false);
   }
 
   return (

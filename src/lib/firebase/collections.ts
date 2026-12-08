@@ -146,6 +146,11 @@ export const COLLECTIONS = {
   /** Staff-set switches, one document each - `feedAd` lists the promoted mentors. Server-only. */
   siteConfig: 'siteConfig',
   announcements: 'announcements',
+  /**
+   * `profileViews/{viewerId}_{targetId}`: deduped profile view records for
+   * "Who viewed your profile". Server-only.
+   */
+  profileViews: 'profileViews',
 } as const;
 
 /**
@@ -160,6 +165,8 @@ export const SUBCOLLECTIONS = {
   commentLikes: (commentId: string) => `${COLLECTIONS.comments}/${commentId}/likes`,
   userFollowers: (userId: string) => `${COLLECTIONS.users}/${userId}/followers`,
   userFollowing: (userId: string) => `${COLLECTIONS.users}/${userId}/following`,
+  /** Likes on the user's current profile picture; doc id = viewerId. */
+  avatarLikes: (userId: string) => `${COLLECTIONS.users}/${userId}/avatarLikes`,
   /** Per-user notification preferences, one document per type+channel. */
   notifPrefs: (userId: string) => `${COLLECTIONS.users}/${userId}/notificationPreferences`,
   /** A direct-message thread's messages, oldest to newest by `createdAt`. */

@@ -175,6 +175,12 @@ export const NotificationType = {
   MENTOR_UNFEATURED: 'MENTOR_UNFEATURED',
   POST_REPLY: 'POST_REPLY',
   POST_LIKE: 'POST_LIKE',
+  /** Someone replied to the recipient's comment (nested reply), or to a thread under the recipient's post. */
+  COMMENT_REPLY: 'COMMENT_REPLY',
+  /** Someone liked the recipient's profile picture. */
+  AVATAR_LIKE: 'AVATAR_LIKE',
+  /** Someone opened the recipient's profile page. */
+  PROFILE_VIEW: 'PROFILE_VIEW',
   NEW_FOLLOWER: 'NEW_FOLLOWER',
   FOLLOW_REQUEST: 'FOLLOW_REQUEST',
   FOLLOW_ACCEPTED: 'FOLLOW_ACCEPTED',

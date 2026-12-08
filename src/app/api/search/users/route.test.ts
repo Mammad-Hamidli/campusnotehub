@@ -78,6 +78,7 @@ describe('GET /api/search/users', () => {
         nickname: 'Aysel_01',
         avatarUrl: null,
         isVerified: false,
+        universityCode: null,
         exchangeCountry: null,
         headline: null,
         following: false,
@@ -85,6 +86,20 @@ describe('GET /api/search/users', () => {
         canFollow: true,
       },
     ]);
+  });
+
+  it('filters by universityId (including browsing with empty q) and respects privacy/blocks/frozen', async () => {
+    fake.store.set('universities/ada', { __name__: 'ada', code: 'ADA', nameAz: 'ADA', nameEn: 'ADA', nameRu: 'ADA' });
+    user('ada1', 'ada_student', { universityId: 'ada', showUniversity: 'PUBLIC' });
+    user('ada_hidden', 'ada_secret', { universityId: 'ada', showUniversity: 'PRIVATE' });
+    user('ada_frozen', 'ada_ice', { universityId: 'ada', showUniversity: 'PUBLIC', frozenUntil: new Date(Date.now() + 60_000) });
+    user('ada_blocked', 'ada_blk', { universityId: 'ada', showUniversity: 'PUBLIC' });
+    fake.store.set('users/me/blocks/ada_blocked', { blockedId: 'ada_blocked', createdAt: new Date() });
+
+    const response = await GET(new NextRequest('http://localhost/api/search/users?universityId=ada'));
+    const body = (await response.json()) as { users: { nickname: string; universityCode: string | null }[] };
+    expect(body.users.map((u) => u.nickname)).toEqual(['ada_student']);
+    expect(body.users[0].universityCode).toBe('ADA');
   });
 });
 

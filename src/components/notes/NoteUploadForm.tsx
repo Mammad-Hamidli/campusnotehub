@@ -43,7 +43,6 @@ export function NoteUploadForm({ universities }: { universities: { id: string; c
     title: '',
     description: '',
     subject: '',
-    courseCode: '',
     academicYear: '',
     language: 'az',
   });
@@ -274,16 +273,10 @@ export function NoteUploadForm({ universities }: { universities: { id: string; c
             value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
         </label>
 
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1 sm:col-span-2">
           <span className="text-2xs font-medium text-fg-muted">{t('notes.upload.fields.subject')}</span>
           <input required minLength={2} maxLength={80} className={field}
             value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} />
-        </label>
-
-        <label className="flex flex-col gap-1">
-          <span className="text-2xs font-medium text-fg-muted">{t('notes.upload.fields.courseCode')}</span>
-          <input maxLength={32} className={field}
-            value={form.courseCode} onChange={(e) => setForm({ ...form, courseCode: e.target.value })} />
         </label>
 
         <fieldset className="flex flex-col gap-1 sm:col-span-2">

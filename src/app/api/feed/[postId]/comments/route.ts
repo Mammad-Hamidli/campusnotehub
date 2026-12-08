@@ -15,6 +15,7 @@ import {
 } from '@/lib/firebase/repositories/posts';
 import { findUserById, findUsersByIds } from '@/lib/firebase/repositories/users';
 import { createNotification } from '@/lib/firebase/repositories/notifications';
+import { enqueueNotification } from '@/lib/notifications/dispatch';
 import { isPubliclyVisible, visibleAvatar } from '@/lib/profile/visibility';
 import { visibilityRelationshipsFor } from '@/lib/profile/visibility.server';
 
@@ -46,8 +47,9 @@ source of unbounded recursive queries.`;
 void MAX_DEPTH_NOTE;
 
 const listSchema = z.object({
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
   cursor: z.string().optional(),
+  parentId: z.string().min(1).max(64).optional(),
 });
 
 const createSchema = z.object({
@@ -91,7 +93,9 @@ function serialize(
     body: row.isDeleted ? '' : row.body,
     isDeleted: row.isDeleted,
     createdAt: row.createdAt.toISOString(),
-    parentId: row.parentId,
+    parentId: row.parentId ?? null,
+    rootId: row.rootId ?? null,
+    replyCount: row.replyCount ?? 0,
     likeCount: row.likeCount ?? 0,
     likedByViewer,
     author: author ?? {
@@ -125,7 +129,7 @@ export async function GET(
   if (!parsed.success) {
     return NextResponse.json({ error: 'errors.validationFailed' }, { status: 400 });
   }
-  const { limit, cursor } = parsed.data;
+  const { limit, cursor, parentId } = parsed.data;
 
   const post = await findVisiblePost(postId, viewer);
   if (!post) return NextResponse.json({ error: 'errors.notFound' }, { status: 404 });
@@ -133,8 +137,13 @@ export async function GET(
   const [cursorTime] = cursor ? cursor.split('_') : [];
 
   // Ascending: a conversation reads oldest first, which is also the order the
-  // (postId, createdAt) composite index provides.
-  const rows = await listComments(postId, limit + 1, cursorTime ? new Date(cursorTime) : null);
+  // (postId, parentId, createdAt) composite index provides.
+  const rows = await listComments(
+    postId,
+    limit + 1,
+    cursorTime ? new Date(cursorTime) : null,
+    parentId ?? null,
+  );
 
   /**
    * The authors, in one batched read.
@@ -245,56 +254,75 @@ export async function POST(
    * under a post whose author never saw the thread it came from.
    */
   let parentId: string | null = null;
+  let rootId: string | null = null;
+  let parentComment: CommentRecord | null = null;
   if (parsed.data.parentId) {
-    const parent = await findCommentById(parsed.data.parentId);
+    parentComment = await findCommentById(parsed.data.parentId);
     // The postId check is the important half and is done explicitly here:
     // Firestore fetches by id alone, so without it a caller could graft a
     // reply from one conversation onto another.
-    if (!parent || parent.postId !== postId || parent.isDeleted) {
+    if (!parentComment || parentComment.postId !== postId || parentComment.isDeleted) {
       return NextResponse.json({ error: 'errors.notFound' }, { status: 404 });
     }
-    // Flatten: a reply to a reply attaches to the same top-level parent.
-    parentId = parent.parentId ?? parent.id;
+    parentId = parentComment.id;
+    rootId = parentComment.rootId ?? parentComment.id;
   }
 
   /**
-   * The comment and the post's counter are written in ONE BATCH.
-   *
-   * The denormalised `commentCount` is what the feed card renders, so it must
-   * not be able to drift from the rows it describes - incrementing it in a
-   * second request leaves the count permanently low whenever that request
-   * fails. A Firestore batch commits atomically, which preserves exactly the
-   * guarantee the SQL transaction gave. See createComment().
+   * The comment, the post's counter, and the parent's replyCount are written
+   * in ONE TRANSACTION so counts never drift from the rows they describe.
    */
-  const comment = await createComment({ postId, authorId: userId, parentId, body: parsed.data.body });
+  const created = await createComment({
+    postId,
+    authorId: userId,
+    parentId,
+    rootId,
+    body: parsed.data.body,
+  });
+  if (!created) {
+    return NextResponse.json({ error: 'errors.notFound' }, { status: 404 });
+  }
 
   const author = await findUserById(userId);
+  const linkUrl = `/dashboard?post=${encodeURIComponent(postId)}&comment=${encodeURIComponent(created.comment.id)}`;
 
-  /**
-   * Notify the post's author, unless they are commenting on themselves.
-   *
-   * Written directly rather than through enqueueNotification(): that helper
-   * also pushes onto a BullMQ queue, and a Redis outage would then fail a
-   * comment the user had already written. The in-app row is the part that must
-   * be durable; fan-out is best-effort. It is written after the comment for the
-   * same reason - a notification for a comment that does not exist would be a
-   * lie, while a comment without its bell is merely a missed ping.
-   */
-  if (post.authorId !== userId) {
+  if (parentComment) {
+    // Reply to a comment (or reply to a reply): notify post author and parent
+    // comment author, deduped and excluding the actor themselves.
+    const recipients = new Set<string>([post.authorId, parentComment.authorId]);
+    recipients.delete(userId);
+    await Promise.all(
+      [...recipients].map((recipientId) =>
+        enqueueNotification({
+          userId: recipientId,
+          type: NotificationType.COMMENT_REPLY,
+          titleKey: 'notifications.commentReply.title',
+          bodyKey: 'notifications.commentReply.body',
+          params: {
+            actorId: userId,
+            actorNickname: author?.nickname ?? '',
+            postId,
+            commentId: created.comment.id,
+          },
+          linkUrl,
+        }).catch((err) => console.error('[comments] reply notification failed', err)),
+      ),
+    );
+  } else if (post.authorId !== userId) {
     await createNotification({
       userId: post.authorId,
       type: NotificationType.POST_REPLY,
       titleKey: 'notifications.postReply.title',
       bodyKey: 'notifications.postReply.body',
       params: { nickname: author?.nickname ?? '' },
-      linkUrl: `/dashboard?post=${postId}`,
-    });
+      linkUrl,
+    }).catch((err) => console.error('[comments] post notification failed', err));
   }
 
   return NextResponse.json(
     {
       comment: serialize(
-        comment,
+        created.comment,
         author
           ? {
               id: author.id,
@@ -307,7 +335,7 @@ export async function POST(
           : null,
         false,
       ),
-      commentCount: post.commentCount + 1,
+      commentCount: created.commentCount,
     },
     { status: 201, headers: { 'Cache-Control': 'no-store' } },
   );

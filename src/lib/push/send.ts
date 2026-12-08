@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import {
   deletePushSubscriptionById,
   listUserPushSubscriptions,
@@ -37,6 +37,7 @@ export type PushPayload = {
   url: string;
   tag?: string;
   badge?: number;
+  icon?: string | null;
 };
 
 /**
@@ -54,6 +55,7 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
     body: payload.body,
     url: payload.url || '/notifications',
     tag: payload.tag ?? 'campusnotehub',
+    icon: payload.icon || undefined,
     badge: typeof payload.badge === 'number' ? payload.badge : undefined,
   });
 
@@ -96,10 +98,16 @@ export async function sendNotificationPush(input: {
 }): Promise<void> {
   if (!ensureVapid()) return;
 
-  const [user, prefs, unread] = await Promise.all([
+  const actorId =
+    typeof input.params?.actorId === 'string' && input.params.actorId.trim()
+      ? input.params.actorId.trim()
+      : null;
+
+  const [user, prefs, unread, actor] = await Promise.all([
     findUserById(input.userId),
     notificationPreferences(input.userId, String(input.type)),
     countUnread(input.userId).catch(() => 1),
+    actorId ? findUserById(actorId).catch(() => null) : Promise.resolve(null),
   ]);
 
   if (!user || user.deletedAt) return;
@@ -107,14 +115,35 @@ export async function sendNotificationPush(input: {
   if (!channels.includes('WEB_PUSH')) return;
 
   const dictionary = DICTIONARIES[isLocale(user.locale) ? user.locale : DEFAULT_LOCALE];
-  const title = translate(dictionary, input.titleKey, input.params ?? undefined);
-  const body = translate(dictionary, input.bodyKey, input.params ?? undefined);
+  const rawParams = { ...(input.params ?? {}) };
+  const activeActor = actor && !actor.deletedAt && actor.accountStatus !== 'DELETED' ? actor : null;
+  const resolvedNickname =
+    (typeof rawParams.actorNickname === 'string' && rawParams.actorNickname.trim()) ||
+    (typeof rawParams.nickname === 'string' && rawParams.nickname.trim()) ||
+    activeActor?.nickname ||
+    translate(dictionary, 'notifications.someone');
+
+  if (!rawParams.actorNickname) rawParams.actorNickname = resolvedNickname;
+  if (!rawParams.nickname) rawParams.nickname = resolvedNickname;
+
+  const title = translate(dictionary, input.titleKey, rawParams);
+  const body = translate(dictionary, input.bodyKey, rawParams);
+
+  const actorWithPrivacy = activeActor as (typeof activeActor & { showAvatar?: string }) | null;
+  const icon =
+    actorWithPrivacy && actorWithPrivacy.showAvatar !== 'PRIVATE'
+      ? actorWithPrivacy.avatarUrl
+      : null;
+
+  const targetKey =
+    input.params?.postId ?? input.params?.commentId ?? actorId ?? input.id ?? 'general';
 
   await sendPushToUser(input.userId, {
     title,
     body,
     url: input.linkUrl ?? '/notifications',
-    tag: `notif-${input.type}`,
+    tag: `notif-${input.type}-${String(targetKey)}`,
     badge: unread,
+    icon,
   });
 }

@@ -88,12 +88,43 @@ describe('POST /api/translate', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it('says unavailable, and charges nothing, when no instance is configured', async () => {
+  it('falls back to the keyless provider when no instance is configured', async () => {
     delete process.env.LIBRETRANSLATE_URL;
+    vi.stubGlobal('fetch', async () => Response.json([[['thank you', 'спасибо']], null, 'ru']));
     const response = await post({ text: 'спасибо', target: 'en' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ translation: 'thank you' });
+  });
+
+  it('says unavailable when the fallback is unreachable too', async () => {
+    delete process.env.LIBRETRANSLATE_URL;
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('offline');
+    });
+    const response = await post({ text: 'спасибо большое всем', target: 'en' });
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: 'feed.translate.errors.unavailable' });
-    expect(rateLimit).not.toHaveBeenCalled();
+  });
+
+  it('falls back when configured LibreTranslate is unavailable', async () => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (String(url).startsWith('https://lt.test')) {
+        return new Response('down', { status: 503 });
+      }
+      return Response.json([[['hello world', 'salam dünya']], null, 'az']);
+    });
+    const response = await post({ text: 'salam dünya', target: 'en' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ translation: 'hello world' });
+  });
+
+  it('does not fall back when LibreTranslate reports quota', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ error: 'Too many requests' }, { status: 429 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const response = await post({ text: 'imtahan nəticələri', target: 'en' });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: 'feed.translate.errors.quota' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it.each([

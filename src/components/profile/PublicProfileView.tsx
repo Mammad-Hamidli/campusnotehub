@@ -14,8 +14,11 @@ import { VerifiedBadge } from '@/components/dashboard/VerificationBanner';
 import { PostCard, type Post } from '@/components/dashboard/PostCard';
 import { toPost, type ApiPost } from '@/components/dashboard/postMapping';
 import type { PublicProfile } from '@/lib/profile/public';
+import { cleanProfilePart } from '@/lib/profile/format';
 import { FollowingBadge, useFollowing } from '@/components/social/Following';
+import { useConfirmUnfollow } from '@/components/social/UnfollowConfirm';
 import { ConnectionsModal } from './ConnectionsModal';
+import { AvatarLightbox } from './AvatarLightbox';
 import type { ChatPeer } from '@/components/messages/MessagesPanel';
 
 /**
@@ -51,6 +54,8 @@ export function PublicProfileView({
   const [followers, setFollowers] = useState(profile.counts.followers);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [connectionsModal, setConnectionsModal] = useState<'followers' | 'following' | null>(null);
+  const [avatarLightboxOpen, setAvatarLightboxOpen] = useState(false);
+  const [hasLikedAvatar, setHasLikedAvatar] = useState(profile.viewer.hasLikedAvatar);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -62,6 +67,10 @@ export function PublicProfileView({
       });
     return () => controller.abort();
   }, [profile.id]);
+
+  useEffect(() => {
+    setHasLikedAvatar(profile.viewer.hasLikedAvatar);
+  }, [profile.id, profile.viewer.hasLikedAvatar]);
 
   // Server-rendered, so a fixed zone: the server's clock is not the reader's.
   const joined = formatDate(profile.joinedAt, locale, 'monthYear', { timeZone: 'UTC' });
@@ -80,20 +89,46 @@ export function PublicProfileView({
       {!embedded && <BackLink fallbackHref={signedIn ? '/dashboard' : '/'} />}
 
       <header className={`${embedded ? '' : 'card mt-3'} overflow-hidden`}>
-        {/* A plain cover band, one step darker than the tile. */}
-        <div className="h-24 bg-surface-inset sm:h-28" aria-hidden="true" />
+        {/* Cover banner with fallback gradient */}
+        <div className="relative h-28 overflow-hidden bg-gradient-to-r from-accent/20 via-surface-inset to-accent/10 sm:h-36">
+          {profile.coverUrl && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={profile.coverUrl}
+              alt=""
+              className="h-full w-full object-cover"
+            />
+          )}
+        </div>
 
         <div className="px-5 pb-5">
           <div className="-mt-12 flex flex-wrap items-end justify-between gap-3">
-            <span className="rounded-full bg-surface p-1">
-              <UserAvatar
-                nickname={profile.nickname}
-                src={profile.avatarUrl}
-                verified={profile.isVerified}
-                size="xl"
-                verifiedLabel={t('profile.verified')}
-              />
-            </span>
+            {profile.avatarUrl ? (
+              <button
+                type="button"
+                onClick={() => setAvatarLightboxOpen(true)}
+                aria-label={t('profile.avatar.view')}
+                className="relative z-10 rounded-full bg-surface p-1 transition hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <UserAvatar
+                  nickname={profile.nickname}
+                  src={profile.avatarUrl}
+                  verified={profile.isVerified}
+                  size="xl"
+                  verifiedLabel={t('profile.verified')}
+                />
+              </button>
+            ) : (
+              <span className="relative z-10 rounded-full bg-surface p-1">
+                <UserAvatar
+                  nickname={profile.nickname}
+                  src={profile.avatarUrl}
+                  verified={profile.isVerified}
+                  size="xl"
+                  verifiedLabel={t('profile.verified')}
+                />
+              </span>
+            )}
 
             {profile.viewer.isSelf ? (
               <Link href="/profile" className="btn-secondary">
@@ -149,20 +184,31 @@ export function PublicProfileView({
             <ExchangeBadge countryCode={profile.exchangeCountry} />
             {!profile.viewer.isSelf && <FollowingBadge nickname={profile.nickname} />}
           </h1>
-          {profile.fullName && <p className="text-sm font-medium text-fg-muted">{profile.fullName}</p>}
-          {profile.headline && <p className="mt-1 text-sm text-fg">{profile.headline}</p>}
+          {cleanProfilePart(profile.fullName) && (
+            <p className="text-sm font-medium text-fg-muted">{cleanProfilePart(profile.fullName)}</p>
+          )}
+          {cleanProfilePart(profile.headline) && (
+            <p className="mt-1 text-sm text-fg">{cleanProfilePart(profile.headline)}</p>
+          )}
 
           <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-subtle">
-            {profile.university && (
+            {cleanProfilePart(profile.university?.name) && (
               <span className="inline-flex items-center gap-1">
                 <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
-                {profile.university.name}
+                {cleanProfilePart(profile.university?.name)}
+                {cleanProfilePart(profile.facultyLabel) ? ` · ${cleanProfilePart(profile.facultyLabel)}` : ''}
               </span>
             )}
-            {profile.locationCity && (
+            {!cleanProfilePart(profile.university?.name) && cleanProfilePart(profile.facultyLabel) && (
+              <span className="inline-flex items-center gap-1">
+                <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
+                {cleanProfilePart(profile.facultyLabel)}
+              </span>
+            )}
+            {cleanProfilePart(profile.locationCity) && (
               <span className="inline-flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                {profile.locationCity}
+                {cleanProfilePart(profile.locationCity)}
               </span>
             )}
             <span className="inline-flex items-center gap-1">
@@ -259,6 +305,19 @@ export function PublicProfileView({
         onClose={() => setConnectionsModal(null)}
         onSelectUser={onOpenProfile}
       />
+
+      <AvatarLightbox
+        open={avatarLightboxOpen}
+        onClose={() => setAvatarLightboxOpen(false)}
+        nickname={profile.nickname}
+        avatarUrl={profile.avatarUrl}
+        isSelf={profile.viewer.isSelf}
+        signedIn={signedIn}
+        viewOnly={viewOnly}
+        initialLiked={hasLikedAvatar}
+        likesCount={profile.avatarLikesCount}
+        onLikedChange={setHasLikedAvatar}
+      />
     </div>
   );
 }
@@ -291,6 +350,7 @@ function FollowButton({
   const [requested, setRequested] = useState(initiallyRequested);
   const [busy, setBusy] = useState(false);
   const shared = useFollowing();
+  const { requestConfirm, confirmDialog } = useConfirmUnfollow();
 
   // Every "Following" badge on screen reads the shared set, so the button
   // writes through to it; the server-rendered value seeds it on first paint.
@@ -324,10 +384,7 @@ function FollowButton({
     );
   }
 
-  async function toggle() {
-    // Following or Requested: this tap undoes it. Otherwise it asks.
-    const asking = !following && !requested;
-    const wasFollowing = following;
+  async function performToggle(asking: boolean, wasFollowing: boolean) {
     setBusy(true);
     if (asking) setRequested(true);
     else {
@@ -353,26 +410,42 @@ function FollowButton({
     }
   }
 
+  function toggle() {
+    const asking = !following && !requested;
+    const wasFollowing = following;
+    if (!asking) {
+      requestConfirm(
+        { nickname, mode: wasFollowing ? 'unfollow' : 'cancelRequest' },
+        () => performToggle(false, wasFollowing),
+      );
+      return;
+    }
+    void performToggle(true, wasFollowing);
+  }
+
   const label = following ? 'publicProfile.following' : requested ? 'publicProfile.requested' : 'publicProfile.follow';
 
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      // A frozen account may still UNfollow or withdraw; it just cannot ask anyone new.
-      disabled={busy || (!canFollow && !following && !requested)}
-      aria-pressed={following || requested}
-      title={requested ? t('publicProfile.requestedHint') : undefined}
-      className={following || requested ? 'btn-secondary' : 'btn-primary'}
-    >
-      {following ? (
-        <UserCheck className="h-4 w-4" aria-hidden="true" />
-      ) : requested ? (
-        <Clock className="h-4 w-4" aria-hidden="true" />
-      ) : (
-        <UserPlus className="h-4 w-4" aria-hidden="true" />
-      )}
-      {t(label)}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={toggle}
+        // A frozen account may still UNfollow or withdraw; it just cannot ask anyone new.
+        disabled={busy || (!canFollow && !following && !requested)}
+        aria-pressed={following || requested}
+        title={requested ? t('publicProfile.requestedHint') : undefined}
+        className={following || requested ? 'btn-secondary' : 'btn-primary'}
+      >
+        {following ? (
+          <UserCheck className="h-4 w-4" aria-hidden="true" />
+        ) : requested ? (
+          <Clock className="h-4 w-4" aria-hidden="true" />
+        ) : (
+          <UserPlus className="h-4 w-4" aria-hidden="true" />
+        )}
+        {t(label)}
+      </button>
+      {confirmDialog}
+    </>
   );
 }

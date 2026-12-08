@@ -26,4 +26,30 @@ describe('serializeNotification', () => {
       expect(serializeNotification(row(link)).linkUrl).toBe(link);
     }
   });
+
+  it('attaches actor and post from enrichment context and handles deleted/missing entries gracefully', () => {
+    const likeRow: NotificationRecord = {
+      ...row('/dashboard?post=p1'),
+      type: 'POST_LIKE',
+      titleKey: 'notifications.postLike.title',
+      bodyKey: 'notifications.postLike.body',
+      params: { actorId: 'u2', actorNickname: 'flankes', postId: 'p1' },
+    };
+
+    const enriched = serializeNotification(likeRow, {
+      actors: new Map([['u2', { nickname: 'flankes', avatarUrl: '/api/media/a1' }]]),
+      posts: new Map([['p1', { id: 'p1', thumbUrl: '/api/media/m1', snippet: 'Hello world' }]]),
+    });
+
+    expect(enriched.actor).toEqual({ nickname: 'flankes', avatarUrl: '/api/media/a1' });
+    expect(enriched.post).toEqual({ id: 'p1', thumbUrl: '/api/media/m1', snippet: 'Hello world' });
+
+    // Deleted user & deleted post (missing from maps):
+    const deleted = serializeNotification(likeRow, {
+      actors: new Map(),
+      posts: new Map(),
+    });
+    expect(deleted.actor).toEqual({ nickname: 'flankes', avatarUrl: null });
+    expect(deleted.post).toBeNull();
+  });
 });

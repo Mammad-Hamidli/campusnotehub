@@ -1,4 +1,10 @@
+import { adminDb } from '@/lib/firebase/admin.core';
+import { COLLECTIONS } from '@/lib/firebase/collections';
+import { docToObject } from '@/lib/firebase/convert';
 import type { NotificationRecord } from '@/lib/firebase/repositories/notifications';
+import type { PostRecord } from '@/lib/firebase/repositories/posts';
+import type { UserRecord } from '@/lib/firebase/repositories/users';
+import { mediaUrlFromKey } from '@/lib/media/constants';
 import { MENTOR_DASHBOARD_PATH } from '@/lib/site';
 
 /**
@@ -14,8 +20,71 @@ function linkFor(linkUrl: string | null): string | null {
   return linkUrl && LEGACY_BOOKINGS_LINK.test(linkUrl) ? `${MENTOR_DASHBOARD_PATH}#requests` : linkUrl;
 }
 
+export type SerializedNotificationActor = {
+  nickname: string;
+  avatarUrl: string | null;
+};
+
+export type SerializedNotificationPost = {
+  id: string;
+  thumbUrl: string | null;
+  snippet: string | null;
+};
+
+export type NotificationEnrichmentContext = {
+  actors?: ReadonlyMap<string, SerializedNotificationActor>;
+  posts?: ReadonlyMap<string, SerializedNotificationPost>;
+};
+
+function extractActorId(row: NotificationRecord): string | null {
+  const id = row.params?.actorId;
+  return typeof id === 'string' && id.trim().length > 0 ? id.trim() : null;
+}
+
+function extractPostId(row: NotificationRecord): string | null {
+  const fromParams = row.params?.postId;
+  if (typeof fromParams === 'string' && fromParams.trim().length > 0) {
+    return fromParams.trim();
+  }
+  if (row.linkUrl && row.linkUrl.startsWith('/dashboard')) {
+    try {
+      const url = new URL(row.linkUrl, 'http://localhost');
+      const post = url.searchParams.get('post');
+      if (post && post.trim().length > 0) return post.trim();
+    } catch {
+      // Ignore malformed linkUrl
+    }
+  }
+  return null;
+}
+
 /** The wire shape of a notification, shared by the list and the live poll. */
-export function serializeNotification(row: NotificationRecord) {
+export function serializeNotification(
+  row: NotificationRecord,
+  context?: NotificationEnrichmentContext,
+) {
+  const params = (row.params ?? {}) as Record<string, string | number>;
+  const actorId = extractActorId(row);
+  const postId = extractPostId(row);
+
+  let actor: SerializedNotificationActor | null = null;
+  if (actorId && context?.actors?.has(actorId)) {
+    actor = context.actors.get(actorId)!;
+  } else {
+    const fallbackNick =
+      typeof params.actorNickname === 'string' && params.actorNickname.trim()
+        ? params.actorNickname.trim()
+        : typeof params.nickname === 'string' && params.nickname.trim()
+          ? params.nickname.trim()
+          : null;
+    if (fallbackNick) {
+      actor = { nickname: fallbackNick, avatarUrl: null };
+    }
+  }
+
+  const post: SerializedNotificationPost | null =
+    postId && context?.posts?.has(postId) ? context.posts.get(postId)! : null;
+
   return {
     id: row.id,
     type: row.type,
@@ -23,12 +92,75 @@ export function serializeNotification(row: NotificationRecord) {
     bodyKey: row.bodyKey,
     // Always an object, never null: the client interpolates into it, and a
     // null here would mean every consumer needs its own guard.
-    params: (row.params ?? {}) as Record<string, string | number>,
+    params,
     linkUrl: linkFor(row.linkUrl),
     read: row.readAt !== null,
     readAt: row.readAt ? row.readAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
+    actor,
+    post,
   };
 }
 
 export type SerializedNotification = ReturnType<typeof serializeNotification>;
+
+const BATCH_SIZE = 100;
+
+async function batchGetDocs<T>(collectionName: string, ids: string[]): Promise<T[]> {
+  if (ids.length === 0) return [];
+  const db = adminDb();
+  const col = db.collection(collectionName);
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += BATCH_SIZE) {
+    const chunk = ids.slice(i, i + BATCH_SIZE);
+    const snaps = await db.getAll(...chunk.map((id) => col.doc(id)));
+    for (const snap of snaps) {
+      const obj = docToObject<T>(snap);
+      if (obj) out.push(obj);
+    }
+  }
+  return out;
+}
+
+/**
+ * Enriches a page of notifications with actor and post previews in ONE batched
+ * pass (Firestore getAll for unique actorIds and postIds; no N+1).
+ */
+export async function enrichNotifications(rows: NotificationRecord[]): Promise<SerializedNotification[]> {
+  if (rows.length === 0) return [];
+
+  const actorIds = [...new Set(rows.map(extractActorId).filter((id): id is string => id !== null))];
+  const postIds = [...new Set(rows.map(extractPostId).filter((id): id is string => id !== null))];
+
+  const [userDocs, postDocs] = await Promise.all([
+    batchGetDocs<UserRecord & { showAvatar?: string }>(COLLECTIONS.users, actorIds),
+    batchGetDocs<PostRecord>(COLLECTIONS.posts, postIds),
+  ]);
+
+  const actors = new Map<string, SerializedNotificationActor>();
+  for (const user of userDocs) {
+    if (user.deletedAt || user.accountStatus === 'DELETED') continue;
+    actors.set(user.id, {
+      nickname: user.nickname,
+      avatarUrl: user.showAvatar === 'PRIVATE' ? null : (user.avatarUrl ?? null),
+    });
+  }
+
+  const posts = new Map<string, SerializedNotificationPost>();
+  for (const post of postDocs) {
+    if (post.isDeleted) continue;
+    const firstMedia = Array.isArray(post.media) && post.media.length > 0
+      ? post.media.slice().sort((a, b) => (a.position ?? 0) - (b.position ?? 0))[0]
+      : null;
+    const thumbUrl = firstMedia?.storageKey ? mediaUrlFromKey(firstMedia.storageKey) : null;
+    const trimmed = typeof post.body === 'string' ? post.body.trim() : '';
+    const snippet = trimmed ? trimmed.slice(0, 80) : null;
+    posts.set(post.id, {
+      id: post.id,
+      thumbUrl,
+      snippet,
+    });
+  }
+
+  return rows.map((row) => serializeNotification(row, { actors, posts }));
+}

@@ -2,11 +2,15 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Contact, Loader2, MapPin, Navigation, ShieldOff, X } from 'lucide-react';
+import { Contact, Loader2, MapPin, Navigation, ShieldOff, Upload, X } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
+import { SearchFollowButton } from '@/components/dashboard/UserSearch';
+import { hashContactsClientSide, parseContactsText } from '@/lib/contacts/normalize';
+import { getLocationDeniedMessageKey } from '@/lib/push/client';
+import { AZ_NEIGHBOURHOODS, formatLocationLabel } from '@/lib/location/reverse-geocode';
 
 export type RecommendedUser = {
   id: string;
@@ -27,11 +31,15 @@ type RecommendationsResponse = {
   contacts: RecommendedUser[];
   viewerShowLocation: boolean;
   viewerHasLocation: boolean;
+  viewerLocationCity?: string | null;
   contactsSynced: boolean;
 };
 
 type ContactsManager = {
-  select?: (props: string[], options?: { multiple?: boolean }) => Promise<{ tel?: string[] }[]>;
+  select?: (
+    props: string[],
+    options?: { multiple?: boolean },
+  ) => Promise<{ tel?: string[]; email?: string[] }[]>;
 };
 
 export function SearchRecommendations({
@@ -85,7 +93,11 @@ export function SearchRecommendations({
             }),
           });
           if (!res.ok) throw new Error('failed');
-          toast.success(t('search.locationSaved'));
+          const body = (await res.json()) as { label?: string | null; city?: string | null };
+          const label = body.label ?? body.city;
+          toast.success(
+            label ? t('search.locationSavedLabel', { label }) : t('search.locationSaved'),
+          );
           await load();
         } catch {
           toast.error(t('errors.generic'));
@@ -93,22 +105,55 @@ export function SearchRecommendations({
           setLocating(false);
         }
       },
-      () => {
+      (err) => {
         setLocating(false);
-        toast.error(t('search.locationDenied'));
+        if (err.code === 1) {
+          toast.error(t(getLocationDeniedMessageKey()));
+        } else if (err.code === 3) {
+          toast.error(t('search.locationTimeout'));
+        } else {
+          toast.error(t('search.locationUnavailable'));
+        }
       },
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 },
     );
   }
 
-  async function syncPhones(phones: string[]) {
-    if (phones.length === 0) return;
-    setSyncing(true);
+  async function saveManualArea(areaName: string) {
+    if (!areaName) return;
+    setLocating(true);
     try {
-      const res = await fetch('/api/search/recommendations', {
+      const res = await fetch('/api/me/location', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ phones: phones.slice(0, 200) }),
+        body: JSON.stringify({ areaName }),
+      });
+      if (!res.ok) throw new Error('failed');
+      const body = (await res.json()) as { label?: string | null; city?: string | null };
+      const label = body.label ?? body.city;
+      toast.success(
+        label ? t('search.locationSavedLabel', { label }) : t('search.locationSaved'),
+      );
+      await load();
+    } catch {
+      toast.error(t('errors.generic'));
+    } finally {
+      setLocating(false);
+    }
+  }
+
+  async function syncHashes(phones: string[], emails: string[]) {
+    setSyncing(true);
+    try {
+      const hashes = await hashContactsClientSide(phones, emails, 500);
+      if (hashes.length === 0) {
+        toast.error(t('search.contactsEmpty'));
+        return;
+      }
+      const res = await fetch('/api/me/contacts/match', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ hashes }),
       });
       if (!res.ok) throw new Error('failed');
       const body = (await res.json()) as { contacts: RecommendedUser[] };
@@ -131,17 +176,29 @@ export function SearchRecommendations({
     const contactsApi = (navigator as Navigator & { contacts?: ContactsManager }).contacts;
     if (contactsApi && typeof contactsApi.select === 'function') {
       try {
-        const picked = await contactsApi.select(['tel'], { multiple: true });
+        const picked = await contactsApi.select(['tel', 'email'], { multiple: true });
         const numbers = picked.flatMap((c) => c.tel ?? []).filter(Boolean);
-        if (numbers.length > 0) {
-          await syncPhones(numbers);
+        const emails = picked.flatMap((c) => c.email ?? []).filter(Boolean);
+        if (numbers.length > 0 || emails.length > 0) {
+          await syncHashes(numbers, emails);
           return;
         }
       } catch {
-        // User cancelled or Contact Picker failed -> fall back to manual modal.
+        // User cancelled or Contact Picker failed -> fall back to file/manual modal.
       }
     }
     setManualModal(true);
+  }
+
+  async function handleFileImport(file: File | undefined) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseContactsText(text);
+      await syncHashes(parsed.phones, parsed.emails);
+    } catch {
+      toast.error(t('errors.generic'));
+    }
   }
 
   if (loading) {
@@ -160,10 +217,17 @@ export function SearchRecommendations({
       {/* Row 1: Nearby */}
       <section className="card p-4" aria-labelledby="nearby-row-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="nearby-row-title" className="flex items-center gap-1.5 text-sm font-semibold text-fg">
-            <MapPin className="h-4 w-4 text-accent" aria-hidden="true" />
-            {t('search.nearbyTitle')}
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="nearby-row-title" className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+              <MapPin className="h-4 w-4 text-accent" aria-hidden="true" />
+              {t('search.nearbyTitle')}
+            </h2>
+            {data.viewerShowLocation && data.viewerLocationCity && (
+              <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-2xs font-medium text-fg-muted">
+                📍 {data.viewerLocationCity}
+              </span>
+            )}
+          </div>
           {data.viewerShowLocation && (
             <button
               type="button"
@@ -192,7 +256,26 @@ export function SearchRecommendations({
             </span>
           </p>
         ) : !data.viewerHasLocation ? (
-          <p className="mt-2 text-xs text-fg-muted">{t('search.locationPrompt')}</p>
+          <div className="mt-2 space-y-2">
+            <p className="text-xs text-fg-muted">{t('search.locationPrompt')}</p>
+            <select
+              aria-label={t('search.locationManualSelect')}
+              defaultValue=""
+              disabled={locating}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v) void saveManualArea(v);
+              }}
+              className="h-8 max-w-full rounded-lg border border-edge bg-surface px-2.5 text-xs text-fg"
+            >
+              <option value="">{t('search.locationManualSelect')}</option>
+              {AZ_NEIGHBOURHOODS.map((area) => (
+                <option key={area.name} value={area.name}>
+                  {formatLocationLabel(area.name, area.city)}
+                </option>
+              ))}
+            </select>
+          </div>
         ) : data.nearby.length === 0 ? (
           <p className="mt-2 text-xs text-fg-muted">{t('search.nearbyEmpty')}</p>
         ) : (
@@ -238,12 +321,31 @@ export function SearchRecommendations({
         ) : (
           <div className="-mx-1 mt-3 flex gap-3 overflow-x-auto px-1 pb-1">
             {data.contacts.map((person) => (
-              <AvatarTile
+              <div
                 key={person.id}
-                person={person}
-                sublabel={person.universityCode ?? undefined}
-                onSelectUser={onSelectUser}
-              />
+                className="flex w-28 shrink-0 flex-col items-center rounded-xl border border-edge bg-surface p-2 text-center"
+              >
+                <AvatarTile
+                  person={person}
+                  sublabel={person.universityCode ?? undefined}
+                  onSelectUser={onSelectUser}
+                />
+                <div className="mt-1.5">
+                  <SearchFollowButton
+                    user={{
+                      id: person.id,
+                      nickname: person.nickname,
+                      avatarUrl: person.avatarUrl,
+                      isVerified: person.isVerified,
+                      exchangeCountry: person.exchangeCountry,
+                      headline: null,
+                      following: person.following,
+                      requested: person.requested,
+                      canFollow: person.canFollow,
+                    }}
+                  />
+                </div>
+              </div>
             ))}
           </div>
         )}
@@ -273,11 +375,28 @@ export function SearchRecommendations({
               </button>
             </div>
             <p className="mt-1.5 text-xs text-fg-muted">{t('search.contactsManualHint')}</p>
+            <p className="mt-1 text-2xs text-fg-subtle">{t('search.contactsIosHint')}</p>
+
+            <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-edge-strong bg-surface-muted/60 px-3 py-2.5 text-xs font-medium text-fg transition hover:bg-surface-muted">
+              <Upload className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              <span>{t('search.contactsUploadFile')}</span>
+              <input
+                type="file"
+                accept=".vcf,.csv,text/vcard,text/csv"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  void handleFileImport(file);
+                }}
+              />
+            </label>
+
             <textarea
               rows={4}
               value={phonesText}
               onChange={(e) => setPhonesText(e.target.value)}
-              placeholder="+994501234567&#10;0551234567"
+              placeholder="+994501234567&#10;friend@example.com"
               className="input mt-3 resize-none text-sm"
             />
             <div className="mt-4 flex justify-end gap-2">
@@ -288,11 +407,8 @@ export function SearchRecommendations({
                 type="button"
                 disabled={syncing || !phonesText.trim()}
                 onClick={() => {
-                  const list = phonesText
-                    .split(/[\n,;]+/)
-                    .map((s) => s.trim())
-                    .filter(Boolean);
-                  void syncPhones(list);
+                  const parsed = parseContactsText(phonesText);
+                  void syncHashes(parsed.phones, parsed.emails);
                 }}
                 className="btn-primary text-xs"
               >

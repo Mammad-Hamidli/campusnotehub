@@ -15,8 +15,8 @@ const securityHeaders = [
   { key: 'Cross-Origin-Resource-Policy', value: 'same-site' },
   {
     key: 'Permissions-Policy',
-    // camera=(self) because the document capture flow uses getUserMedia.
-    value: 'camera=(self), microphone=(), geolocation=(), payment=(), browsing-topics=()',
+    // camera=(self) for document capture; geolocation=(self) for nearby discovery.
+    value: 'camera=(self), microphone=(), geolocation=(self), payment=(), browsing-topics=()',
   },
 ];
 

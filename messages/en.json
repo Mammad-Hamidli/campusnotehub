@@ -31,7 +31,9 @@
     },
     "loadMore": "Load more",
     "previous": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "yes": "Yes",
+    "no": "No"
   },
   "nav": {
     "feed": "Feed",
@@ -549,7 +551,13 @@
     "findStudents": "Find",
     "newPost": "New post",
     "openImage": "View image",
-    "lightboxLabel": "Image preview"
+    "lightboxLabel": "Image preview",
+    "viewReplies": "View {count} replies",
+    "hideReplies": "Hide replies",
+    "loadMoreReplies": "Load more replies",
+    "replyingTo": "Replying to @{nickname}",
+    "replyPlaceholder": "Write a reply...",
+    "deleteComment": "Delete comment"
   },
   "notes": {
     "title": "UniNotes",
@@ -1060,7 +1068,10 @@
       "FOLLOW_ACCEPTED": "{name} accepted your follow request",
       "BOOKING_REJECTED": "Session request declined",
       "BOOKING_EXPIRED": "Session request expired",
-      "CALENDAR_DISCONNECTED": "Reconnect Google Calendar"
+      "CALENDAR_DISCONNECTED": "Reconnect Google Calendar",
+      "COMMENT_REPLY": "{name} replied to your comment",
+      "AVATAR_LIKE": "{name} liked your profile picture",
+      "PROFILE_VIEW": "{name} viewed your profile"
     },
     "subtitle": "Everything that happened on your account",
     "loading": "Loading notifications…",
@@ -1069,13 +1080,28 @@
     "unreadOnly": "Unread only",
     "all": "All",
     "unreadCount": "{count} unread",
+    "someone": "Someone",
+    "postThumbAlt": "View post",
+    "newBadge": "New",
     "postReply": {
       "title": "New comment",
       "body": "@{nickname} commented on your post"
     },
     "postLike": {
       "title": "New like",
-      "body": "Someone liked your post"
+      "body": "{actorNickname} liked your post"
+    },
+    "commentReply": {
+      "title": "New reply",
+      "body": "@{actorNickname} replied to your comment"
+    },
+    "avatarLike": {
+      "title": "Profile picture liked",
+      "body": "{actorNickname} liked your profile picture"
+    },
+    "profileView": {
+      "title": "Profile view",
+      "body": "{actorNickname} viewed your profile"
     },
     "roleChanged": {
       "title": "Your role changed",
@@ -1984,7 +2010,11 @@
       "showLocation": "Show my location & allow nearby discovery",
       "showLocationHint": "When turned off, your location is hidden from everyone even if browser permission is granted.",
       "locationOnFile": "Approximate location saved",
-      "locationNotSet": "Location not shared yet"
+      "locationNotSet": "Location not shared yet",
+      "clearLocation": "Clear location",
+      "locationCleared": "Location cleared.",
+      "discoverableByContacts": "Allow friends to find me via contacts",
+      "discoverableByContactsHint": "Only hashed phone/email lookup is stored when enabled; raw contacts are never saved."
     },
     "theme": {
       "label": "Theme",
@@ -2199,7 +2229,32 @@
       "change": "Change photo",
       "remove": "Remove",
       "updated": "Profile picture updated",
-      "removed": "Profile picture removed"
+      "removed": "Profile picture removed",
+      "view": "View profile picture",
+      "like": "Like",
+      "unlike": "Unlike",
+      "liked": "Liked",
+      "likesCount": "{count} likes"
+    },
+    "cover": {
+      "upload": "Add cover",
+      "change": "Change cover",
+      "remove": "Remove cover",
+      "updated": "Cover image updated",
+      "removed": "Cover image removed"
+    },
+    "crop": {
+      "avatarTitle": "Crop profile picture",
+      "coverTitle": "Crop cover image",
+      "hint": "Drag to reposition and use the slider to zoom.",
+      "zoom": "Zoom"
+    },
+    "views": {
+      "title": "Who viewed your profile",
+      "hint": "Recent signed-in visitors who have profile view sharing turned on.",
+      "empty": "No profile views yet.",
+      "showMyViews": "Show that I viewed profiles",
+      "privacySaved": "Profile view privacy updated"
     },
     "message": "Message",
     "connectionsMutualOnly": "Followers and following lists are only visible when you follow each other.",
@@ -2240,7 +2295,11 @@
     "following": "Following",
     "requested": "Requested",
     "requestedHint": "Tap to withdraw your request",
-    "requestSent": "Follow request sent to @{nickname}"
+    "requestSent": "Follow request sent to @{nickname}",
+    "confirmUnfollowTitle": "Unfollow?",
+    "confirmUnfollowBody": "Sure to unfollow @{nickname}?",
+    "confirmCancelRequestTitle": "Cancel follow request?",
+    "confirmCancelRequestBody": "Cancel your follow request to @{nickname}?"
   },
   "social": {
     "requests": {
@@ -2409,19 +2468,31 @@
     "shownSoFar": "Showing {count} so far",
     "loadMore": "Load more",
     "nearbyTitle": "Nearby",
-    "contactsTitle": "From Contacts",
+    "contactsTitle": "People you may know from your contacts",
+    "allUniversities": "All universities",
+    "selectUniversity": "Choose university…",
+    "universityEmpty": "No students found at this university.",
     "enableLocation": "Share location",
     "refreshLocation": "Update location",
     "locationPrompt": "Allow location access to discover verified students near you.",
     "locationHiddenHint": "Nearby discovery is turned off in your privacy settings.",
     "nearbyEmpty": "No nearby students found yet.",
     "locationSaved": "Approximate location updated.",
+    "locationSavedLabel": "Location updated: {label}",
     "locationDenied": "Location permission was denied.",
+    "locationDeniedIos": "Location permission denied. On iPhone: Settings > Privacy & Security > Location Services > Safari Websites.",
+    "locationDeniedAndroid": "Location permission denied. Enable location in browser site settings, or choose your area below.",
+    "locationDeniedDesktop": "Location permission denied. Allow location in your browser address bar (or Windows Settings > Privacy & security > Location), or choose your area below.",
+    "locationManualSelect": "Or choose area manually…",
+    "locationTimeout": "Location request timed out. Please try again.",
+    "locationUnavailable": "Unable to determine your location right now.",
     "locationUnsupported": "Geolocation is not supported in this browser.",
     "syncContacts": "Sync contacts",
     "contactsPrompt": "Find people from your contacts who are already on CampusNoteHub.",
     "contactsEmpty": "No registered matches found from your contacts yet.",
-    "contactsManualHint": "Enter phone numbers (one per line or comma-separated). Raw numbers are never stored — only hashed for matching.",
+    "contactsManualHint": "Enter phone numbers or emails (one per line or comma-separated). Raw contacts are never stored — only hashed on your device.",
+    "contactsIosHint": "iPhone Safari doesn't allow direct contact access. Export a .vcf or .csv file from Contacts or paste entries below.",
+    "contactsUploadFile": "Import .vcf or .csv file",
     "findMatches": "Find matches",
     "contactsSynced": "Found {count} matches."
   },
