@@ -28,7 +28,10 @@
       "minutes": "{count} min",
       "hours": "{count} h",
       "days": "{count} d"
-    }
+    },
+    "loadMore": "Load more",
+    "previous": "Previous",
+    "next": "Next"
   },
   "nav": {
     "feed": "Feed",
@@ -178,7 +181,11 @@
       "personalEmailHint": "No university email needed — any personal address works.",
       "quickHint": "After a quick sign-up your account stays view-only until you complete your profile.",
       "mentorHint": "Not a student but a mentor?",
-      "mentorCta": "Apply to become a mentor"
+      "mentorCta": "Apply to become a mentor",
+      "country": "Country",
+      "countryPlaceholder": "Search or select country...",
+      "noCountryMatch": "No matching country found",
+      "phoneHintExchange": "International mobile number for exchange students (e.g. +90 555 123 45 67)."
     },
     "login": {
       "title": "Welcome back",
@@ -533,7 +540,16 @@
     "focus": {
       "back": "Back to feed",
       "missing": "This post is no longer available, or you don't have access to it."
-    }
+    },
+    "likesWord": "likes",
+    "likesModalTitle": "Likes",
+    "noLikesYet": "No likes yet.",
+    "viewMoreComments": "View more comments ({count})",
+    "storiesTitle": "Following",
+    "findStudents": "Find",
+    "newPost": "New post",
+    "openImage": "View image",
+    "lightboxLabel": "Image preview"
   },
   "notes": {
     "title": "UniNotes",
@@ -608,7 +624,9 @@
       "selected": "{name} ({size})",
       "universitiesHint": "Select every university this note is relevant to (up to 10).",
       "titleFromFile": "Filled in from the file name — edit freely.",
-      "blockedTitle": "You cannot share notes yet"
+      "blockedTitle": "You cannot share notes yet",
+      "anonymousLabel": "Post Anonymously",
+      "anonymousHint": "Your name and avatar are hidden from other students. Admins can still see who submitted it."
     },
     "errors": {
       "duplicate": "This exact file is already on the platform",
@@ -642,7 +660,17 @@
       "removed": "Removed from saved items.",
       "failed": "Your saved items could not be updated. Try again."
     },
-    "signInToDownload": "Sign in to download"
+    "signInToDownload": "Sign in to download",
+    "anonymousStudent": "Anonymous Student",
+    "searchPlaceholder": "Search notes by title, subject, course, or description...",
+    "searchEmpty": "No notes match your search.",
+    "pendingSectionTitle": "My pending submissions",
+    "pendingBadge": "Pending",
+    "withdrawButton": "Withdraw / Cancel Submission",
+    "withdrawTitle": "Withdraw submission",
+    "withdrawConfirm": "Are you sure you want to withdraw and delete this pending note?",
+    "withdrawn": "Submission withdrawn.",
+    "withdrawNotPending": "Only pending notes can be withdrawn."
   },
   "mentors": {
     "payment": {
@@ -1950,7 +1978,13 @@
         "PRIVATE_hint": "Nobody else can see it"
       },
       "avatar": "Profile picture",
-      "avatarHint": "Everyone else sees your initials instead"
+      "avatarHint": "Everyone else sees your initials instead",
+      "locationTitle": "Location & Nearby Discovery",
+      "locationDescription": "Control whether nearby students can discover you in Search.",
+      "showLocation": "Show my location & allow nearby discovery",
+      "showLocationHint": "When turned off, your location is hidden from everyone even if browser permission is granted.",
+      "locationOnFile": "Approximate location saved",
+      "locationNotSet": "Location not shared yet"
     },
     "theme": {
       "label": "Theme",
@@ -2166,7 +2200,11 @@
       "remove": "Remove",
       "updated": "Profile picture updated",
       "removed": "Profile picture removed"
-    }
+    },
+    "message": "Message",
+    "connectionsMutualOnly": "Followers and following lists are only visible when you follow each other.",
+    "noFollowers": "No followers yet.",
+    "noFollowing": "Not following anyone yet."
   },
   "legal": {
     "onThisPage": "On this page",
@@ -2369,7 +2407,23 @@
   "search": {
     "title": "Search results",
     "shownSoFar": "Showing {count} so far",
-    "loadMore": "Load more"
+    "loadMore": "Load more",
+    "nearbyTitle": "Nearby",
+    "contactsTitle": "From Contacts",
+    "enableLocation": "Share location",
+    "refreshLocation": "Update location",
+    "locationPrompt": "Allow location access to discover verified students near you.",
+    "locationHiddenHint": "Nearby discovery is turned off in your privacy settings.",
+    "nearbyEmpty": "No nearby students found yet.",
+    "locationSaved": "Approximate location updated.",
+    "locationDenied": "Location permission was denied.",
+    "locationUnsupported": "Geolocation is not supported in this browser.",
+    "syncContacts": "Sync contacts",
+    "contactsPrompt": "Find people from your contacts who are already on CampusNoteHub.",
+    "contactsEmpty": "No registered matches found from your contacts yet.",
+    "contactsManualHint": "Enter phone numbers (one per line or comma-separated). Raw numbers are never stored — only hashed for matching.",
+    "findMatches": "Find matches",
+    "contactsSynced": "Found {count} matches."
   },
   "pwa": {
     "install": "Install the app",
@@ -2380,5 +2434,25 @@
     "iosStep2": "Choose “Add to Home Screen”.",
     "iosNote": "On iPhone this only works in Safari.",
     "otherSteps": "Open your browser menu and choose “Install app” or “Add to Home screen”."
+  },
+  "guest": {
+    "signInToInteract": "Sign in to like or comment",
+    "previewBanner": "You are viewing in read-only preview mode. Sign in to like, comment, or connect."
+  },
+  "push": {
+    "bannerTitle": "Turn on notifications",
+    "bannerBody": "Get instant alerts for new messages, likes, and comments — even when the app is closed.",
+    "iosTitle": "iPhone notifications",
+    "iosGuide": "Tap Share -> Add to Home Screen to enable notifications on iPhone.",
+    "settingsTitle": "Push notifications",
+    "settingsDescription": "Receive WhatsApp-style alerts on Android and iPhone (Home Screen app) even when closed.",
+    "enable": "Enable",
+    "disable": "Turn off",
+    "enabled": "Push notifications enabled.",
+    "disabled": "Push notifications turned off.",
+    "denied": "Notifications are blocked by your browser. Allow them in site settings.",
+    "prodOnly": "Service worker is only active in production builds.",
+    "unsupported": "This browser does not support push notifications.",
+    "failed": "Could not enable push notifications."
   }
 }

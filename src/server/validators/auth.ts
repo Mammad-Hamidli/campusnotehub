@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { USERNAME_PATTERN, isReservedUsername, parseLoginIdentifier } from '@/lib/auth/username';
-import { normalizeAzPhone } from '@/lib/auth/phone';
+import { normalizeAzPhone, normalizePhone } from '@/lib/auth/phone';
+import { isValidCountryCode } from '@/lib/countries';
 import { UNIVERSITIES } from '@/lib/universities';
 
 /**
@@ -109,55 +110,63 @@ export const phoneSchema = z
   .transform((v) => normalizeAzPhone(v))
   .refine((v): v is string => v !== null, 'auth.errors.phoneInvalid');
 
-/**
- * Registration: ONE step, six fields.
- *
- *   name, nickname, university, personal email, phone, password (+ terms).
- *
- * The phone is back, and only the phone: date of birth, faculty, graduation
- * date and academic status stay gone from signup. It earns its place because
- * it is the account-recovery and payout-confirmation channel, and because it
- * is the second identifier the blocklist checks - collecting it at signup is
- * what lets a banned number be refused at signup rather than at first payout.
- * Identity is still proven the same way, later, at /verify; the capability
- * table in src/lib/permissions.ts is unchanged, so an unverified account still
- * cannot buy, sell, book or withdraw.
- *
- * The email is a PERSONAL address. A university address is not required (it
- * may be lost at graduation) - it only speeds up verification when given.
- *
- * Only students register here. Mentors register at /mentors/join
- * (mentorRegisterSchema below), and quick-login accounts are created by the
- * OAuth callback and finished at /onboarding, so neither `accountType` nor
- * `social` exists in this body any more - an unknown key is stripped, never
- * trusted.
- */
-export const registerSchema = z
-  .object({
-    fullName: fullNameSchema,
-    nickname: nicknameSchema,
-    universityId: universityCodeSchema,
-    email: z.string().trim().toLowerCase().email('auth.errors.emailInvalid').max(254),
-    phone: phoneSchema,
-    password,
-    locale: z.enum(['az', 'en', 'ru']).default('az'),
-    acceptTerms: z.literal(true, { error: 'auth.errors.termsRequired' }),
-    /** Client-side signal only; never trusted on its own. */
-    deviceFingerprint: z.string().max(128).optional(),
-  });
+export const exchangeCountrySchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .refine(isValidCountryCode, 'errors.fieldRequired');
 
-/**
- * Mentor registration (POST /api/auth/register/mentor, from /mentors/join).
- *
- * The same fields as a student's, with the university OPTIONAL: a mentor is
- * often a working professional with no current university, and forcing a pick
- * would only fill the field with noise. The role is never read from the body -
- * the endpoint decides it - so this schema, like registerSchema, strips any
- * `role` or `accountType` a client sends.
- */
-export const mentorRegisterSchema = registerSchema.extend({
-  // Course names may contain digits and common business punctuation; human
-  // names keep the stricter shared profile rule below.
+const rawPhoneInputSchema = z.string().trim().min(1, 'errors.fieldRequired').max(20);
+
+function validateExchangeAndPhone(
+  value: { universityId?: string; exchangeCountry?: string; phone: string },
+  ctx: z.RefinementCtx,
+): string | null {
+  const isExchange = value.universityId === 'EXCHANGE';
+  if (isExchange && !value.exchangeCountry) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['exchangeCountry'],
+      message: 'errors.fieldRequired',
+    });
+  }
+  const normalized = normalizePhone(value.phone, isExchange);
+  if (!normalized) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['phone'],
+      message: 'auth.errors.phoneInvalid',
+    });
+    return null;
+  }
+  return normalized;
+}
+
+const registerBaseSchema = z.object({
+  fullName: fullNameSchema,
+  nickname: nicknameSchema,
+  universityId: universityCodeSchema,
+  exchangeCountry: exchangeCountrySchema.optional(),
+  email: z.string().trim().toLowerCase().email('auth.errors.emailInvalid').max(254),
+  phone: rawPhoneInputSchema,
+  password,
+  locale: z.enum(['az', 'en', 'ru']).default('az'),
+  acceptTerms: z.literal(true, { error: 'auth.errors.termsRequired' }),
+  /** Client-side signal only; never trusted on its own. */
+  deviceFingerprint: z.string().max(128).optional(),
+});
+
+export const registerSchema = registerBaseSchema.transform((value, ctx) => {
+  const normalizedPhone = validateExchangeAndPhone(value, ctx);
+  if (!normalizedPhone) return z.NEVER;
+  return {
+    ...value,
+    exchangeCountry: value.universityId === 'EXCHANGE' ? value.exchangeCountry : undefined,
+    phone: normalizedPhone,
+  };
+});
+
+export const mentorRegisterSchema = registerBaseSchema.extend({
   fullName: z.string().trim().transform((v) => v.replace(/\s+/g, ' ')).pipe(
     z.string().min(2, 'auth.errors.nameTooShort').max(120).regex(/^[^<>\u0000-\u001f]+$/u, 'auth.errors.nameInvalid'),
   ),
@@ -165,12 +174,10 @@ export const mentorRegisterSchema = registerSchema.extend({
   mentorType: z.enum(['INDIVIDUAL', 'COURSE']),
   courseEmail: z.string().trim().toLowerCase().email().max(254).optional(),
   teacherCount: z.number().int().min(2).max(30).optional(),
-}).superRefine((value, ctx) => {
+}).transform((value, ctx) => {
+  const normalizedPhone = validateExchangeAndPhone(value, ctx);
   if (value.mentorType === 'COURSE') {
     if (!value.courseEmail) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['courseEmail'], message: 'errors.fieldRequired' });
-    // The course email IS the login address. Only the account email gets a
-    // confirmation link, and booking mail goes to courseEmail - a second,
-    // unconfirmed address would let anyone aim that mail at a stranger.
     else if (value.courseEmail !== value.email) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['courseEmail'], message: 'errors.validationFailed' });
     if (value.teacherCount === undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['teacherCount'], message: 'errors.fieldRequired' });
     if (value.universityId !== undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['universityId'], message: 'errors.validationFailed' });
@@ -179,23 +186,34 @@ export const mentorRegisterSchema = registerSchema.extend({
     if (value.courseEmail) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['mentorType'], message: 'errors.validationFailed' });
     if (value.teacherCount !== undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['mentorType'], message: 'errors.validationFailed' });
   }
+  if (!normalizedPhone) return z.NEVER;
+  return {
+    ...value,
+    exchangeCountry: value.universityId === 'EXCHANGE' ? value.exchangeCountry : undefined,
+    phone: normalizedPhone,
+  };
 });
 
-/**
- * Finishing a quick-login account at /onboarding. The same identity fields as
- * registration, INCLUDING a password: an account that can only be entered
- * through Google is lost the day that Google account is, so a local password
- * is required before the profile is usable. `email` is only accepted - and
- * then required - when the provider supplied none; the route decides which.
- */
-export const completeProfileSchema = z.object({
-  fullName: fullNameSchema,
-  nickname: nicknameSchema,
-  universityId: universityCodeSchema,
-  password,
-  email: z.string().trim().toLowerCase().email('auth.errors.emailInvalid').max(254).optional(),
-  acceptTerms: z.literal(true, { error: 'auth.errors.termsRequired' }),
-});
+export const completeProfileSchema = z
+  .object({
+    fullName: fullNameSchema,
+    nickname: nicknameSchema,
+    universityId: universityCodeSchema,
+    exchangeCountry: exchangeCountrySchema.optional(),
+    phone: rawPhoneInputSchema,
+    password,
+    email: z.string().trim().toLowerCase().email('auth.errors.emailInvalid').max(254).optional(),
+    acceptTerms: z.literal(true, { error: 'auth.errors.termsRequired' }),
+  })
+  .transform((value, ctx) => {
+    const normalizedPhone = validateExchangeAndPhone(value, ctx);
+    if (!normalizedPhone) return z.NEVER;
+    return {
+      ...value,
+      exchangeCountry: value.universityId === 'EXCHANGE' ? value.exchangeCountry : undefined,
+      phone: normalizedPhone,
+    };
+  });
 
 /** Setting the FIRST password on an account that signed up through Google. */
 export const setInitialPasswordSchema = z.object({ password: passwordSchema }).strict();

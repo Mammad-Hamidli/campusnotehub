@@ -48,6 +48,7 @@ export function NoteUploadForm({ universities }: { universities: { id: string; c
     language: 'az',
   });
   const [universityIds, setUniversityIds] = useState<string[]>([]);
+  const [isAnonymous, setIsAnonymous] = useState(false);
   /** Last title we generated; lets a new file replace it but never a user edit. */
   const autoTitle = useRef('');
 
@@ -115,6 +116,7 @@ export function NoteUploadForm({ universities }: { universities: { id: string; c
       if (value) body.append(key, value);
     }
     for (const id of universityIds) body.append('universityIds', id);
+    body.append('isAnonymous', isAnonymous ? 'true' : 'false');
 
     const xhr = new XMLHttpRequest();
     xhrRef.current = xhr;
@@ -310,6 +312,19 @@ export function NoteUploadForm({ universities }: { universities: { id: string; c
           </div>
           <span className="text-2xs text-fg-subtle">{t('notes.upload.universitiesHint')}</span>
         </fieldset>
+
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-edge bg-surface-muted p-3 sm:col-span-2">
+          <input
+            type="checkbox"
+            checked={isAnonymous}
+            onChange={(e) => setIsAnonymous(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium text-fg">{t('notes.upload.anonymousLabel')}</span>
+            <span className="mt-0.5 block text-2xs text-fg-muted">{t('notes.upload.anonymousHint')}</span>
+          </span>
+        </label>
       </div>
 
       {error && (

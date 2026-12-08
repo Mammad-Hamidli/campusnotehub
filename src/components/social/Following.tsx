@@ -4,35 +4,53 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { UserCheck } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 
+export type FollowedStoryUser = {
+  id: string;
+  nickname: string;
+  avatarUrl: string | null;
+  isVerified: boolean;
+  exchangeCountry?: string | null;
+};
+
 type FollowingState = {
   isFollowing: (nickname: string | null | undefined) => boolean;
   /** Called by the follow button, so every badge on screen updates at once. */
   setFollowing: (nickname: string, following: boolean) => void;
+  followedUsers: FollowedStoryUser[];
+  loaded: boolean;
 };
 
 const FollowingContext = createContext<FollowingState | null>(null);
 
 /**
  * Who the viewer follows, loaded ONCE per signed-in viewer (GET
- * /api/me/following) and shared by every <FollowingBadge>. Mounted in the
- * root layout; `viewerId` is null for a signed-out visitor, who costs no
- * request. Keyed by lowercased handle - see the endpoint for why.
+ * /api/me/following) and shared by every <FollowingBadge> and the feed stories bar.
  */
 export function FollowingProvider({ viewerId, children }: { viewerId: string | null; children: ReactNode }) {
   const [followed, setFollowed] = useState<ReadonlySet<string>>(() => new Set());
+  const [followedUsers, setFollowedUsers] = useState<FollowedStoryUser[]>([]);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     // Not cleared on mount: a child (the profile's follow button) may already
     // have seeded it, and child effects run first. The fetch replaces it whole.
     if (!viewerId) {
       setFollowed(new Set());
+      setFollowedUsers([]);
+      setLoaded(true);
       return;
     }
     const controller = new AbortController();
     fetch('/api/me/following', { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : { nicknames: [] }))
-      .then((body: { nicknames?: string[] }) => setFollowed(new Set(body.nicknames ?? [])))
-      .catch(() => {});
+      .then((res) => (res.ok ? res.json() : { nicknames: [], users: [] }))
+      .then((body: { nicknames?: string[]; users?: FollowedStoryUser[] }) => {
+        setFollowed(new Set(body.nicknames ?? []));
+        setFollowedUsers(Array.isArray(body.users) ? body.users : []);
+        setLoaded(true);
+      })
+      .catch(() => {
+        setLoaded(true);
+      });
     return () => controller.abort();
   }, [viewerId]);
 
@@ -49,9 +67,15 @@ export function FollowingProvider({ viewerId, children }: { viewerId: string | n
       else next.delete(key);
       return next;
     });
+    if (!following) {
+      setFollowedUsers((prev) => prev.filter((u) => u.nickname.toLowerCase() !== key));
+    }
   }, []);
 
-  const value = useMemo(() => ({ isFollowing, setFollowing }), [isFollowing, setFollowing]);
+  const value = useMemo(
+    () => ({ isFollowing, setFollowing, followedUsers, loaded }),
+    [isFollowing, setFollowing, followedUsers, loaded],
+  );
   return <FollowingContext.Provider value={value}>{children}</FollowingContext.Provider>;
 }
 

@@ -39,6 +39,66 @@ self.addEventListener('fetch', (event) => {
   if (event.request.mode !== 'navigate') return;
   event.respondWith(fetch(event.request).catch(async () => (await caches.match('/__offline')) || Response.error()));
 });
+
+self.addEventListener('push', (event) => {
+  let payload = { title: 'CampusNoteHub', body: '', url: '/notifications', tag: 'campusnotehub', badge: null };
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === 'object') {
+        payload = {
+          title: typeof parsed.title === 'string' && parsed.title ? parsed.title : 'CampusNoteHub',
+          body: typeof parsed.body === 'string' ? parsed.body : '',
+          url: typeof parsed.url === 'string' && parsed.url ? parsed.url : '/notifications',
+          tag: typeof parsed.tag === 'string' && parsed.tag ? parsed.tag : 'campusnotehub',
+          badge: typeof parsed.badge === 'number' ? parsed.badge : null,
+        };
+      }
+    } catch {
+      payload.body = event.data.text() || '';
+    }
+  }
+
+  event.waitUntil((async () => {
+    await self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      vibrate: [100, 50, 100],
+      tag: payload.tag,
+      renotify: Boolean(payload.tag),
+      data: { url: payload.url },
+    });
+    if (typeof payload.badge === 'number' && self.navigator && 'setAppBadge' in self.navigator) {
+      try {
+        if (payload.badge > 0) await self.navigator.setAppBadge(payload.badge);
+        else if ('clearAppBadge' in self.navigator) await self.navigator.clearAppBadge();
+      } catch {}
+    }
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const rawUrl = (event.notification.data && event.notification.data.url) || '/notifications';
+  const targetUrl = new URL(rawUrl, self.location.origin).href;
+
+  event.waitUntil((async () => {
+    const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windowClients) {
+      if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+        await client.focus();
+        if ('navigate' in client && client.url !== targetUrl) {
+          try { await client.navigate(targetUrl); } catch {}
+        }
+        return;
+      }
+    }
+    if (self.clients.openWindow) {
+      await self.clients.openWindow(targetUrl);
+    }
+  })());
+});
 `;
 
 export function GET() {

@@ -54,14 +54,22 @@ export async function GET(request: NextRequest) {
   }
   const { sort, limit, universityId, subject } = parsed.data;
 
-  const [rows, viewer] = await Promise.all([
+  const viewer = await getViewer();
+  const [rows, pendingRows] = await Promise.all([
     listNotes({ status: NoteStatus.PUBLISHED, universityId, subject }, sort, limit),
-    getViewer(),
+    viewer && sort === 'recent'
+      ? listNotes({ status: NoteStatus.PENDING_REVIEW, sellerId: viewer.id }, 'recent', 20)
+      : Promise.resolve([]),
+  ]);
+
+  const [notes, pendingNotes] = await Promise.all([
+    serializeNotes(rows, viewer?.id ?? null),
+    pendingRows.length > 0 ? serializeNotes(pendingRows, viewer?.id ?? null) : Promise.resolve([]),
   ]);
 
   // Batched decorations + per-viewer flags; see src/lib/notes/serialize.ts.
   return NextResponse.json(
-    { notes: await serializeNotes(rows, viewer?.id ?? null) },
+    { notes, pendingNotes },
     { headers: { 'Cache-Control': 'private, no-store' } },
   );
 }
@@ -73,6 +81,7 @@ const createSchema = z.object({
   courseCode: z.string().trim().max(32).optional(),
   academicYear: z.string().trim().max(16).optional(),
   language: z.enum(['az', 'en', 'ru']).default('az'),
+  isAnonymous: z.boolean().default(false),
   /** Multi-select; de-duplicated and existence-checked below. */
   universityIds: z.array(z.string().min(1).max(64)).max(10).default([]),
 });
@@ -143,6 +152,7 @@ export async function POST(request: NextRequest) {
     courseCode: form.get('courseCode') || undefined,
     academicYear: form.get('academicYear') || undefined,
     language: form.get('language') || 'az',
+    isAnonymous: form.get('isAnonymous') === 'true',
     // `universityId` still accepted so older clients keep working.
     universityIds: [
       ...new Set(
@@ -229,6 +239,7 @@ export async function POST(request: NextRequest) {
       universityIds: fields.data.universityIds,
       // Listed once a moderator approves it in the admin panel (Reviews).
       status: NoteStatus.PENDING_REVIEW,
+      isAnonymous: fields.data.isAnonymous,
       fileName: safeName,
       mime: verdict.mime,
       sha256,

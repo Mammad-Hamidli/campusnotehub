@@ -39,21 +39,16 @@ export function Composer({
   author,
   initialTemplates = [],
   onPost,
+  autoFocus = false,
+  className = 'card p-4',
 }: {
   /** The viewer, drawn with the same avatar their published posts carry. */
   author: { nickname: string; avatarUrl: string | null; verified: boolean };
   /** The viewer's saved hashtag templates, from GET /api/me. */
   initialTemplates?: string[];
-  /**
-   * Performs the actual write and RESOLVES when it is done.
-   *
-   * This used to be a fire-and-forget `void` callback, which is what let the
-   * composer clear itself and stop spinning before anything had been saved -
-   * a failed post looked exactly like a successful one. Returning a promise
-   * means the button's busy state tracks the real request, and a rejection is
-   * something this component can actually show.
-   */
   onPost: (post: { body: string; tags: string[]; image?: File }) => Promise<void>;
+  autoFocus?: boolean;
+  className?: string;
 }) {
   const t = useT();
   const toast = useToast();
@@ -210,7 +205,7 @@ export function Composer({
   }
 
   return (
-    <div className="card p-4">
+    <div className={className}>
       <div className="flex gap-3">
         <UserAvatar
           nickname={author.nickname}
@@ -228,6 +223,7 @@ export function Composer({
             ref={textareaRef}
             value={body}
             rows={2}
+            autoFocus={autoFocus}
             onChange={(e) => {
               setBody(e.target.value);
               autoGrow(e.target);
@@ -445,13 +441,8 @@ export function Composer({
                 type="button"
                 onClick={submit}
                 disabled={!canPost}
-                /* Was `bg-accent text-accent hover:bg-accent`: label and icon
-                   painted in the fill colour, so the Share button rendered as a
-                   blank pill. `accent-fg` is the on-accent token (white / near-
-                   black by theme); disabled uses the inset surface + subtle
-                   text pair, which also keeps contrast in both themes. */
-                className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2
- text-sm font-semibold text-accent-fg transition hover:bg-accent-hover
+                className="inline-flex items-center gap-1.5 rounded-full bg-mark px-5 py-2
+ text-sm font-semibold text-mark-fg transition hover:brightness-95
                            active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-surface-inset disabled:text-fg-subtle"
               >
                 {posting ? (

@@ -16,7 +16,7 @@ import {
   type ProfileErrors,
   type ProfileForm,
 } from '@/components/register/types';
-import { normalizeAzPhone } from '@/lib/auth/phone';
+import { normalizePhone } from '@/lib/auth/phone';
 import { MENTOR_DASHBOARD_PATH } from '@/lib/site';
 import { isSafeInternalPath } from '@/lib/security/safe-redirect';
 
@@ -112,9 +112,12 @@ export function MentorSignupForm() {
           nickname: form.nickname.trim(),
           // Left out rather than sent empty: '' is not a university code.
           ...(mentorType !== 'COURSE' && form.universityId ? { universityId: form.universityId } : {}),
+          ...(mentorType !== 'COURSE' && form.universityId === 'EXCHANGE' && form.exchangeCountry
+            ? { exchangeCountry: form.exchangeCountry }
+            : {}),
           email: (mentorType === 'COURSE' ? courseEmail : form.email).trim().toLowerCase(),
           // E.164; validateProfile() has already refused anything unparseable.
-          phone: normalizeAzPhone(form.phone) ?? '',
+          phone: normalizePhone(form.phone, form.universityId === 'EXCHANGE') ?? '',
           password: form.password,
           locale: document.documentElement.lang || 'az',
           acceptTerms: form.acceptTerms,

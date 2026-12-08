@@ -51,6 +51,12 @@ export async function createNotification(input: {
     createdAt: new Date(),
   };
   await ref.set(forFirestore(record));
+
+  // Fire-and-forget Web Push delivery; never blocks or fails the caller.
+  void import('@/lib/push/send')
+    .then(({ sendNotificationPush }) => sendNotificationPush({ id: ref.id, ...input }))
+    .catch((error) => console.error('[notifications] web push failed', error));
+
   return { id: ref.id, ...record };
 }
 

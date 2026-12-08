@@ -46,6 +46,21 @@ export async function isFollowing(followerId: string, followeeId: string): Promi
   return (await following(followerId).doc(followeeId).get()).exists;
 }
 
+export async function isMutualFollow(a: string, b: string): Promise<boolean> {
+  const [ab, ba] = await adminDb().getAll(following(a).doc(b), following(b).doc(a));
+  return ab.exists && ba.exists;
+}
+
+export async function listFollowerIds(userId: string, take = 50): Promise<string[]> {
+  const snap = await followers(userId).orderBy('createdAt', 'desc').limit(take).get();
+  return snap.docs.map((doc) => doc.id);
+}
+
+export async function listFollowingIdsOrdered(userId: string, take = 50): Promise<string[]> {
+  const snap = await following(userId).orderBy('createdAt', 'desc').limit(take).get();
+  return snap.docs.map((doc) => doc.id);
+}
+
 /**
  * Writes both edges inside a caller's atomic unit (a batch or a transaction).
  * Following happens only through an accepted request - see followRequests.ts.

@@ -1,15 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useT } from '@/lib/i18n/LocaleProvider';
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, Plus, X } from 'lucide-react';
 import { useToast } from '@/components/ui/Feedback';
 import { Sidebar, type DashboardTab } from './Sidebar';
 import { Composer } from './Composer';
 import { PostCard, type Post } from './PostCard';
 import { FocusedPost } from './FocusedPost';
+import { FollowingStoriesBar } from './FollowingStoriesBar';
 import { toPost, type ApiPost } from './postMapping';
 import { FeedAdCard, GraduationCountdown, TrendingNotes, type TrendingNote } from './RightPanel';
 import { UserSearch } from './UserSearch';
@@ -19,9 +20,10 @@ import { NotesList } from '@/components/notes/NotesList';
 import { MentorsList } from '@/components/mentors/MentorsList';
 import { SavedPosts } from './SavedPosts';
 import { can, type Viewer as PermissionViewer } from '@/lib/permissions';
-import { GradCap } from '@/components/ui/GradCap';
 import { FEED_UPLOAD_MAX_SIDE, uploadImage } from '@/lib/media/browser-upload';
 import { DashboardAnnouncement } from './DashboardAnnouncement';
+import { PushPromptBanner } from '@/components/pwa/PushPromptBanner';
+import { ProfileModal } from '@/components/profile/ProfileModal';
 
 /** 'all' or a university code. The codes are loaded from /api/universities. */
 type UniversityFilter = string;
@@ -76,13 +78,18 @@ type ApiNote = {
   university: { code: string } | null;
 };
 
+const FEED_PAGE_SIZE = 10;
+
 export function DashboardShell({
   initialTab = 'feed',
   focusPostId = null,
+  initialPeer = null,
 }: {
   initialTab?: DashboardTab;
   /** From `?post=`: show this one post instead of the feed. See FocusedPost. */
   focusPostId?: string | null;
+  /** From `?peer=`: open direct chat with this user immediately. */
+  initialPeer?: ChatPeer | null;
 }) {
   const t = useT();
   const toast = useToast();
@@ -90,14 +97,34 @@ export function DashboardShell({
   const [tab, setTab] = useState<DashboardTab>(initialTab);
   const [filter, setFilter] = useState<UniversityFilter>('all');
   const [posts, setPosts] = useState<Post[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [feedSwitching, setFeedSwitching] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [trending, setTrending] = useState<TrendingNote[]>([]);
   const [feedAd, setFeedAd] = useState<FeedAd | null>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [loading, setLoading] = useState(true);
-  const [universityCodes, setUniversityCodes] = useState<string[]>([]);
+  const [universities, setUniversities] = useState<{ id: string; code: string }[]>([]);
+  const [universityCounts, setUniversityCounts] = useState<Record<string, number>>({});
+  const [mobileComposerOpen, setMobileComposerOpen] = useState(false);
+  const [profileModalNickname, setProfileModalNickname] = useState<string | null>(null);
   /** The conversation open in the messages panel; the search's "Message" button sets it. */
-  const [chatPeer, setChatPeer] = useState<ChatPeer | null>(null);
+  const [chatPeer, setChatPeer] = useState<ChatPeer | null>(initialPeer);
   const [showScrollTop, setShowScrollTop] = useState(false);
+
+  const openProfile = useCallback(
+    (nickname: string) => {
+      if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+        setProfileModalNickname(nickname);
+      } else {
+        router.push(`/u/${encodeURIComponent(nickname)}`);
+      }
+    },
+    [router],
+  );
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const didMountFilter = useRef(false);
 
   useEffect(() => {
     const update = () => setShowScrollTop(window.scrollY > 300);
@@ -107,35 +134,38 @@ export function DashboardShell({
   }, []);
 
   /**
-   * Filter chips come from the database on every load - no hardcoded list -
-   * so a university added or removed in the admin panel shows up here on the
-   * next visit without a deploy.
+   * Filter chips + university counts come from the database on every load.
    */
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/universities', { signal: controller.signal })
       .then((response) => (response.ok ? response.json() : { universities: [] }))
-      .then((data: { universities: { code: string }[] }) =>
-        setUniversityCodes(data.universities.map((u) => u.code)),
+      .then((data: { universities: { id: string; code: string }[] }) =>
+        setUniversities(data.universities.map((u) => ({ id: u.id, code: u.code }))),
       )
+      .catch(() => {});
+    fetch('/api/dashboard/rankings', { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { allUniversityCounts?: Record<string, number> } | null) => {
+        if (data?.allUniversityCounts) setUniversityCounts(data.allUniversityCounts);
+      })
       .catch(() => {});
     return () => controller.abort();
   }, []);
 
-  /**
-   * Everything on this screen is loaded from the database.
-   *
-   * This component used to open with SEED_POSTS - four invented students with
-   * invented like and comment counts - a SEED_TRENDING list of four notes that
-   * did not exist, and a literal viewer called `mammad_h`. None of it was ever
-   * in the database; it was hardcoded here, which is why it appeared identically
-   * for every account and survived every cleanup of the data.
-   *
-   * There is deliberately NO fallback to placeholder content when a fetch
-   * returns nothing. An empty feed renders the empty state, because "no posts
-   * yet" is the truth about a new deployment and quietly substituting fiction
-   * is how the original problem was created.
-   */
+  const buildFeedUrl = useCallback(
+    (selectedFilter: UniversityFilter, cursor?: string | null) => {
+      const params = new URLSearchParams({ limit: String(FEED_PAGE_SIZE) });
+      if (selectedFilter !== 'all') {
+        const match = universities.find((u) => u.code === selectedFilter);
+        if (match) params.set('universityId', match.id);
+      }
+      if (cursor) params.set('cursor', cursor);
+      return `/api/feed?${params.toString()}`;
+    },
+    [universities],
+  );
+
   useEffect(() => {
     const controller = new AbortController();
 
@@ -154,14 +184,10 @@ export function DashboardShell({
       try {
         const [meRes, feedRes, notesRes] = await Promise.all([
           fetch('/api/me', { signal: controller.signal }),
-          fetch('/api/feed?limit=20', { signal: controller.signal }),
+          fetch(`/api/feed?limit=${FEED_PAGE_SIZE}`, { signal: controller.signal }),
           fetch('/api/notes?sort=trending&limit=4', { signal: controller.signal }),
         ]);
 
-        // The JWT passed the edge middleware but the server-side session is
-        // gone (revoked, expired, wiped). Rendering an empty dashboard would
-        // trap the user: /login bounces straight back here while the cookie
-        // lives. /logout clears it and forwards to the sign-in page.
         if (meRes.status === 401) {
           window.location.replace(
             `/logout?next=${encodeURIComponent('/login?next=/dashboard')}`,
@@ -192,8 +218,10 @@ export function DashboardShell({
         }
 
         if (feedRes.ok) {
-          const { posts: rows } = await feedRes.json();
+          const { posts: rows, nextCursor: cursor } = await feedRes.json();
           setPosts((rows as ApiPost[]).map(toPost));
+          setNextCursor(cursor ?? null);
+          setHasMore(Boolean(cursor));
         }
 
         if (notesRes.ok) {
@@ -221,22 +249,73 @@ export function DashboardShell({
     return () => controller.abort();
   }, []);
 
-  const visiblePosts = useMemo(
-    () => (filter === 'all' ? posts : posts.filter((p) => p.author.university === filter)),
-    [posts, filter],
+  /** Re-reads the first batch of 10 posts for the current filter. */
+  const refreshFeed = useCallback(
+    async (selectedFilter = filter, signal?: AbortSignal) => {
+      try {
+        const response = await fetch(buildFeedUrl(selectedFilter), { signal });
+        if (!response.ok) return;
+        const { posts: rows, nextCursor: cursor } = await response.json();
+        setPosts((rows as ApiPost[]).map(toPost));
+        setNextCursor(cursor ?? null);
+        setHasMore(Boolean(cursor));
+      } catch {
+        // Offline or aborted.
+      }
+    },
+    [buildFeedUrl, filter],
   );
 
-  /** Re-reads the first feed page; failures keep what is on screen. */
-  const refreshFeed = useCallback(async () => {
-    try {
-      const response = await fetch('/api/feed?limit=20');
-      if (!response.ok) return;
-      const { posts: rows } = await response.json();
-      setPosts((rows as ApiPost[]).map(toPost));
-    } catch {
-      // Offline: the feed already on screen is still a correct rendering.
+  // Re-fetch batch 1 (limit 10) whenever the university filter pill changes.
+  useEffect(() => {
+    if (!didMountFilter.current) {
+      didMountFilter.current = true;
+      return;
     }
-  }, []);
+    const controller = new AbortController();
+    setFeedSwitching(true);
+    setPosts([]);
+    setNextCursor(null);
+    setHasMore(false);
+    void refreshFeed(filter, controller.signal).finally(() => {
+      if (!controller.signal.aborted) setFeedSwitching(false);
+    });
+    return () => controller.abort();
+  }, [filter, refreshFeed]);
+
+  const loadMorePosts = useCallback(async () => {
+    if (!hasMore || !nextCursor || loadingMore || feedSwitching) return;
+    setLoadingMore(true);
+    try {
+      const response = await fetch(buildFeedUrl(filter, nextCursor));
+      if (!response.ok) return;
+      const { posts: rows, nextCursor: cursor } = await response.json();
+      const mapped = (rows as ApiPost[]).map(toPost);
+      setPosts((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...mapped.filter((p) => !seen.has(p.id))];
+      });
+      setNextCursor(cursor ?? null);
+      setHasMore(Boolean(cursor));
+    } catch {
+      // Network hiccup: user can scroll slightly to retry.
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [hasMore, nextCursor, loadingMore, feedSwitching, buildFeedUrl, filter]);
+
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node || tab !== 'feed' || focusPostId || !hasMore) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) void loadMorePosts();
+      },
+      { rootMargin: '300px' },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [tab, focusPostId, hasMore, loadMorePosts]);
 
   /**
    * Leaving the single-post view - by its back button, the Feed tab, or the
@@ -445,15 +524,7 @@ export function DashboardShell({
 
             <div className="relative">
               <DashboardAnnouncement />
-              <header className="mb-8">
-                <h1 className="text-3xl font-semibold text-fg">
-                  {t('dashboard.greeting', { name: viewer.nickname })}
-                  {/* Inline and em-sized: shorter than the line box, so the
-                      heading's height is unchanged. */}
-                  <GradCap className="ml-2 w-[1.3em] align-[-0.12em]" />
-                </h1>
-                <p className="mt-1.5 text-md text-fg-muted">{t('dashboard.subtitle')}</p>
-              </header>
+              <PushPromptBanner />
             </div>
 
             {tab === 'feed' && focusPostId ? (
@@ -463,6 +534,7 @@ export function DashboardShell({
                 viewerId={viewer.id}
                 readOnly={viewer.profileIncomplete}
                 onClose={closeFocus}
+                onOpenProfile={openProfile}
                 onDeleted={(id) => {
                   setPosts((prev) => prev.filter((p) => p.id !== id));
                   closeFocus();
@@ -470,65 +542,88 @@ export function DashboardShell({
               />
             ) : tab === 'feed' ? (
               <div className="space-y-5">
-                {/* View-only until the profile is finished - the server refuses
-                    the post anyway (permissions.can), so do not offer it. */}
-                {!viewer.profileIncomplete && <Composer author={viewer} initialTemplates={viewer.hashtagTemplates} onPost={handleNewPost} />}
+                <FollowingStoriesBar onSelectUser={openProfile} onFindPeople={() => setTab('search')} />
 
-                {/* Filter pills. Horizontally scrollable rather than wrapping:
-                    with 18 universities seeded this list grows, and a wrapping
-                    row would push the first post below the fold on mobile. */}
+                {/* View-only until the profile is finished - desktop inline composer;
+                    on mobile (< 768px) replaced by the bottom-right yellow '+' FAB. */}
+                {!viewer.profileIncomplete && (
+                  <div className="hidden md:block">
+                    <Composer author={viewer} initialTemplates={viewer.hashtagTemplates} onPost={handleNewPost} />
+                  </div>
+                )}
+
+                {/* Filter pills. Horizontally scrollable rather than wrapping. */}
                 <div
                   className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1"
                   role="group"
                   aria-label={t('notes.filters.university')}
                 >
-                  {['all', ...universityCodes].map((option) => {
+                  {['all', ...universities.map((u) => u.code)].map((option) => {
                     const active = option === filter;
+                    const count = option !== 'all' ? universityCounts[option] : undefined;
                     return (
                       <button
                         key={option}
                         type="button"
                         onClick={() => setFilter(option)}
                         aria-pressed={active}
-                        /*
-                          The ACTIVE pill is an accent FILL.
-                          It previously read `bg-surface text-accent-fg`, which
-                          is two bugs in one: the selected and unselected states
-                          shared a background so the choice was invisible, and
-                          `--accent-fg` is the colour that sits ON the accent -
-                          near-black in dark mode - so on a dark surface it
-                          rendered as black text on near-black. Filling with the
-                          accent makes accent-fg correct in both themes and
-                          makes the selection legible at a glance.
-                        */
                         className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm transition-colors duration-150 ${
                           active
                             ? 'is-marked'
-                            : 'bg-surface text-fg-muted hover:bg-surface-muted hover:text-fg'
+                            : 'border border-edge bg-surface text-fg-muted hover:bg-surface-muted hover:text-fg'
                         }`}
                       >
-                        {option === 'all' ? t('feed.filters.all') : option}
+                        {option === 'all' ? t('feed.filters.all') : (
+                          <>
+                            <span>{option}</span>
+                            {typeof count === 'number' && (
+                              <span className="ml-1 opacity-75 md:hidden">({count})</span>
+                            )}
+                          </>
+                        )}
                       </button>
                     );
                   })}
                 </div>
 
-                {visiblePosts.length === 0 ? (
+                {feedSwitching ? (
+                  <div className="space-y-4" aria-busy="true">
+                    <div className="card h-36 animate-pulse" />
+                    <div className="card h-36 animate-pulse" />
+                  </div>
+                ) : posts.length === 0 ? (
                   <p className="card px-6 py-14 text-center text-md text-fg-muted">{t('feed.empty')}</p>
                 ) : (
-                  visiblePosts.map((post) => (
-                    <PostCard
-                      key={post.id}
-                      post={post}
-                      viewerId={viewer.id}
-                      readOnly={viewer.profileIncomplete}
-                      onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
-                    />
-                  ))
+                  <>
+                    {posts.map((post) => (
+                      <PostCard
+                        key={post.id}
+                        post={post}
+                        viewerId={viewer.id}
+                        readOnly={viewer.profileIncomplete}
+                        onOpenProfile={openProfile}
+                        onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
+                      />
+                    ))}
+
+                    {hasMore && (
+                      <div ref={sentinelRef} className="py-2">
+                        {loadingMore && (
+                          <div className="space-y-4" aria-busy="true">
+                            <div className="card h-32 animate-pulse" />
+                            <div className="card h-32 animate-pulse" />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             ) : tab === 'search' ? (
-              <UserSearch onMessage={(peer) => { setChatPeer(peer); setTab('messages'); }} />
+              <UserSearch
+                onMessage={(peer) => { setChatPeer(peer); setTab('messages'); }}
+                onOpenProfile={openProfile}
+              />
             ) : tab === 'notes' ? (
               // These tabs rendered ModulePlaceholder - a static title card - so
               // the note list, its create button and the mentor directory never
@@ -573,11 +668,70 @@ export function DashboardShell({
           title={t('feed.scrollToTop')}
           aria-hidden={!showScrollTop}
           tabIndex={showScrollTop ? 0 : -1}
-          className={`fixed bottom-5 left-1/2 z-30 flex h-11 w-11 -translate-x-1/2 items-center justify-center rounded-full bg-fg text-canvas shadow-overlay transition-all duration-200 hover:bg-fg/90 ${showScrollTop ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0'}`}
+          className={`fixed bottom-[calc(env(safe-area-inset-bottom,0px)+76px)] left-5 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-fg text-canvas shadow-overlay transition-all duration-200 hover:bg-fg/90 md:bottom-6 md:left-1/2 md:-translate-x-1/2 ${
+            showScrollTop ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0'
+          }`}
         >
           <ArrowUp className="h-5 w-5" aria-hidden="true" />
         </button>
       )}
+
+      {tab === 'feed' && !focusPostId && !viewer.profileIncomplete && (
+        <button
+          type="button"
+          onClick={() => setMobileComposerOpen(true)}
+          aria-label={t('feed.newPost')}
+          title={t('feed.newPost')}
+          className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+76px)] right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#FACC15] text-white shadow-lg transition hover:bg-[#F59E0B] active:scale-95 md:hidden"
+        >
+          <Plus className="h-6 w-6 text-white" strokeWidth={2.5} aria-hidden="true" />
+        </button>
+      )}
+
+      {mobileComposerOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('feed.newPost')}
+          className="fixed inset-0 z-[80] flex w-full flex-col bg-canvas md:hidden"
+        >
+          <div className="flex items-center justify-between border-b border-edge px-4 py-3">
+            <h2 className="text-base font-semibold text-fg">{t('feed.newPost')}</h2>
+            <button
+              type="button"
+              onClick={() => setMobileComposerOpen(false)}
+              aria-label={t('common.close')}
+              className="rounded-full p-1.5 text-fg-subtle hover:bg-surface-muted hover:text-fg"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="w-full flex-1 overflow-y-auto p-4">
+            <Composer
+              author={viewer}
+              initialTemplates={viewer.hashtagTemplates}
+              autoFocus
+              className="w-full"
+              onPost={async (draft) => {
+                await handleNewPost(draft);
+                setMobileComposerOpen(false);
+              }}
+            />
+          </div>
+        </div>
+      )}
+      <ProfileModal
+        nickname={profileModalNickname}
+        viewerId={viewer.id}
+        signedIn
+        viewOnly={viewer.profileIncomplete}
+        onClose={() => setProfileModalNickname(null)}
+        onOpenProfile={(nextNickname) => setProfileModalNickname(nextNickname)}
+        onMessage={(peer) => {
+          setChatPeer(peer);
+          setTab('messages');
+        }}
+      />
     </div>
   );
 }

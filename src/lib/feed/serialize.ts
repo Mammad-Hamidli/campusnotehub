@@ -55,7 +55,7 @@ import { visibleAvatar, type VisibilityRelationship, type VisibilityViewer } fro
 export type PostAuthor = Pick<
   UserRecord,
   'id' | 'nickname' | 'fullName' | 'avatarUrl' | 'showAvatar' | 'role' | 'isVerified' | 'headline'
->;
+> & { exchangeCountry?: string | null };
 
 /**
  * Everything serializePost needs that does not live on the post document.
@@ -103,6 +103,7 @@ export type SerializedPost = {
     headline: string | null;
     role: string;
     isVerified: boolean;
+    exchangeCountry: string | null;
     university: { code: string; nameAz: string; nameEn: string; nameRu: string } | null;
   };
   /** ALWAYS an array. Empty when the post has no tags. Never undefined. */
@@ -147,6 +148,7 @@ export function serializePost(post: PostRecord, context: PostContext): Serialize
       headline: author?.headline ?? null,
       role: author?.role ?? 'STUDENT',
       isVerified: author?.isVerified ?? false,
+      exchangeCountry: author?.exchangeCountry ?? null,
       university: context.university,
     },
     /**

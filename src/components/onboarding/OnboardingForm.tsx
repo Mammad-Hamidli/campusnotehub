@@ -8,6 +8,7 @@ import { useToast } from '@/components/ui/Feedback';
 import { ProfileFields } from '@/components/register/ProfileFields';
 import { ErrorSummary } from '@/components/register/ErrorSummary';
 import { EMPTY_PROFILE, validateProfile, type ProfileErrors, type ProfileForm } from '@/components/register/types';
+import { normalizePhone } from '@/lib/auth/phone';
 
 /**
  * Finishing a quick-login account: name, nickname, university, a local
@@ -55,7 +56,7 @@ export function OnboardingForm({
     event.preventDefault();
     if (submitting) return;
 
-    const found = validateProfile(form, { requirePassword: true, requireEmail: needsEmail });
+    const found = validateProfile(form, { requirePassword: true, requireEmail: needsEmail, requirePhone: true });
     setErrors(found);
     if (Object.keys(found).length > 0) {
       setShowSummary(true);
@@ -72,6 +73,10 @@ export function OnboardingForm({
           fullName: form.fullName.trim().replace(/\s+/g, ' '),
           nickname: form.nickname.trim(),
           universityId: form.universityId,
+          ...(form.universityId === 'EXCHANGE' && form.exchangeCountry
+            ? { exchangeCountry: form.exchangeCountry }
+            : {}),
+          phone: normalizePhone(form.phone, form.universityId === 'EXCHANGE') ?? '',
           password: form.password,
           ...(needsEmail ? { email: form.email.trim().toLowerCase() } : {}),
           acceptTerms: form.acceptTerms,
@@ -138,6 +143,7 @@ export function OnboardingForm({
           errors={errors}
           onChange={update}
           showEmail={needsEmail}
+          showPhone
           showPassword
         />
 

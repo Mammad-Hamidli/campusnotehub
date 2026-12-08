@@ -42,3 +42,17 @@ export function normalizeAzPhone(raw: string): string | null {
 
   return E164.test(digits) ? `+${digits}` : null;
 }
+
+/**
+ * Normalizes a mobile number. For regular Azerbaijani students, enforces AZ
+ * mobile prefixes; for Exchange students, also accepts any valid E.164 number.
+ */
+export function normalizePhone(raw: string, allowInternational = false): string | null {
+  const az = normalizeAzPhone(raw);
+  if (az) return az;
+  if (!allowInternational) return null;
+
+  let digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  return /^[1-9]\d{6,14}$/.test(digits) ? `+${digits}` : null;
+}

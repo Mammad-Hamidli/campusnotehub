@@ -1,6 +1,7 @@
 import type { DocKind, DocState } from './DocumentDropzone';
 import { requiredKindsFor } from '@/lib/verification/requirements';
-import { normalizeAzPhone } from '@/lib/auth/phone';
+import { normalizePhone } from '@/lib/auth/phone';
+import { isValidCountryCode } from '@/lib/countries';
 import { isReservedUsername } from '@/lib/auth/username';
 
 /**
@@ -15,6 +16,8 @@ export type ProfileForm = {
   nickname: string;
   /** University CODE ('ADA'), as the server's registerSchema expects. */
   universityId: string;
+  /** 2-letter ISO code when universityId === 'EXCHANGE'. */
+  exchangeCountry: string;
   /** A PERSONAL address - a university one is welcome but not required. */
   email: string;
   /**
@@ -38,6 +41,7 @@ export const FIELD_ORDER: (keyof ProfileForm)[] = [
   'fullName',
   'nickname',
   'universityId',
+  'exchangeCountry',
   'email',
   'phone',
   'password',
@@ -49,6 +53,7 @@ export const FIELD_LABEL_KEYS: Record<keyof ProfileForm, string> = {
   fullName: 'auth.register.fullName',
   nickname: 'auth.register.nickname',
   universityId: 'auth.register.university',
+  exchangeCountry: 'auth.register.country',
   email: 'auth.register.personalEmail',
   phone: 'auth.register.phone',
   password: 'auth.register.password',
@@ -59,6 +64,7 @@ export const EMPTY_PROFILE: ProfileForm = {
   fullName: '',
   nickname: '',
   universityId: '',
+  exchangeCountry: '',
   email: '',
   phone: '',
   password: '',
@@ -114,6 +120,9 @@ export function validateProfile(
 
   // Optional only for a mentor signup (mentorRegisterSchema).
   if (!form.universityId && options.requireUniversity !== false) errors.universityId = 'errors.fieldRequired';
+  if (form.universityId === 'EXCHANGE' && !isValidCountryCode(form.exchangeCountry)) {
+    errors.exchangeCountry = 'errors.fieldRequired';
+  }
 
   if (options.requireEmail) {
     const email = form.email.trim();
@@ -131,7 +140,7 @@ export function validateProfile(
   if (options.requirePhone) {
     const phone = form.phone.trim();
     if (!phone) errors.phone = 'errors.fieldRequired';
-    else if (!normalizeAzPhone(phone)) errors.phone = 'auth.errors.phoneInvalid';
+    else if (!normalizePhone(phone, form.universityId === 'EXCHANGE')) errors.phone = 'auth.errors.phoneInvalid';
   }
 
   if (options.requirePassword) {

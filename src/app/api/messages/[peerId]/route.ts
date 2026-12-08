@@ -154,6 +154,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: failure.error }, { status: failure.status });
   }
 
+  // Fire-and-forget Web Push for the new direct message.
+  void (async () => {
+    const [sender, { sendPushToUser }] = await Promise.all([
+      findUserById(auth.userId),
+      import('@/lib/push/send'),
+    ]);
+    await sendPushToUser(peerId, {
+      title: sender ? `@${sender.nickname}` : 'CampusNoteHub',
+      body: parsed.data.body.slice(0, 120),
+      url: '/dashboard?tab=messages',
+      tag: `dm-${auth.userId}`,
+    });
+  })().catch(() => {});
+
   return NextResponse.json(
     { message: chatMessage(result.message, auth.userId), state: result.state },
     { status: 201, headers: { 'Cache-Control': 'no-store' } },

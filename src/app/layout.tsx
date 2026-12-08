@@ -69,9 +69,11 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     locale: 'az_AZ',
     alternateLocale: ['en_US', 'ru_RU'],
+    images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: SITE_NAME }],
   },
   twitter: {
     card: 'summary_large_image',
+    images: ['/opengraph-image'],
   },
   // Stops iOS Safari turning numbers and addresses in posts into tap targets.
   formatDetection: { telephone: false, email: false, address: false },
@@ -94,8 +96,8 @@ export const viewport: Viewport = {
    * directly above the new one.
    */
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#FFFFFF' },
-    { media: '(prefers-color-scheme: dark)', color: '#0B0D16' },
+    { media: '(prefers-color-scheme: light)', color: '#F4F6FA' },
+    { media: '(prefers-color-scheme: dark)', color: '#0F1419' },
   ],
   width: 'device-width',
   initialScale: 1,

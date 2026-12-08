@@ -2,17 +2,21 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { BackLink } from '@/components/ui/BackLink';
-import { CalendarDays, Clock, GraduationCap, Loader2, Pencil, UserCheck, UserPlus } from 'lucide-react';
+import { CalendarDays, Clock, GraduationCap, Loader2, Lock, MapPin, MessageCircle, Pencil, UserCheck, UserPlus } from 'lucide-react';
 import { useLocale, useT } from '@/lib/i18n/LocaleProvider';
 import { formatDate } from '@/lib/i18n/dates';
 import { useToast } from '@/components/ui/Feedback';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
 import { VerifiedBadge } from '@/components/dashboard/VerificationBanner';
 import { PostCard, type Post } from '@/components/dashboard/PostCard';
 import { toPost, type ApiPost } from '@/components/dashboard/postMapping';
 import type { PublicProfile } from '@/lib/profile/public';
 import { FollowingBadge, useFollowing } from '@/components/social/Following';
+import { ConnectionsModal } from './ConnectionsModal';
+import type { ChatPeer } from '@/components/messages/MessagesPanel';
 
 /**
  * Someone's profile: picture (with the verification ring), handle, name when
@@ -29,16 +33,24 @@ export function PublicProfileView({
   viewerId,
   signedIn,
   viewOnly,
+  embedded = false,
+  onMessage,
+  onOpenProfile,
 }: {
   profile: PublicProfile;
   viewerId: string | null;
   signedIn: boolean;
   viewOnly: boolean;
+  embedded?: boolean;
+  onMessage?: (peer: ChatPeer) => void;
+  onOpenProfile?: (nickname: string) => void;
 }) {
   const t = useT();
   const { locale } = useLocale();
+  const router = useRouter();
   const [followers, setFollowers] = useState(profile.counts.followers);
   const [posts, setPosts] = useState<Post[] | null>(null);
+  const [connectionsModal, setConnectionsModal] = useState<'followers' | 'following' | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -54,11 +66,20 @@ export function PublicProfileView({
   // Server-rendered, so a fixed zone: the server's clock is not the reader's.
   const joined = formatDate(profile.joinedAt, locale, 'monthYear', { timeZone: 'UTC' });
 
-  return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
-      <BackLink fallbackHref={signedIn ? '/dashboard' : '/'} />
+  function openConnections(type: 'followers' | 'following') {
+    if (!profile.viewer.canViewConnections) return;
+    if (window.innerWidth >= 768) {
+      setConnectionsModal(type);
+    } else {
+      router.push(`/u/${encodeURIComponent(profile.nickname)}/connections?type=${type}`);
+    }
+  }
 
-      <header className="card mt-3 overflow-hidden">
+  return (
+    <div className={embedded ? 'w-full' : 'mx-auto w-full max-w-3xl px-4 py-6 sm:px-6'}>
+      {!embedded && <BackLink fallbackHref={signedIn ? '/dashboard' : '/'} />}
+
+      <header className={`${embedded ? '' : 'card mt-3'} overflow-hidden`}>
         {/* A plain cover band, one step darker than the tile. */}
         <div className="h-24 bg-surface-inset sm:h-28" aria-hidden="true" />
 
@@ -80,21 +101,52 @@ export function PublicProfileView({
                 {t('profile.edit')}
               </Link>
             ) : (
-              <FollowButton
-                nickname={profile.nickname}
-                initiallyFollowing={profile.viewer.isFollowing}
-                initiallyRequested={profile.viewer.requested}
-                canFollow={profile.viewer.canFollow}
-                signedIn={signedIn}
-                viewOnly={viewOnly}
-                onFollowers={setFollowers}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                {signedIn && !viewOnly && (
+                  onMessage ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onMessage({
+                          id: profile.id,
+                          nickname: profile.nickname,
+                          avatarUrl: profile.avatarUrl,
+                          isVerified: profile.isVerified,
+                          exchangeCountry: profile.exchangeCountry,
+                        })
+                      }
+                      className="btn-secondary"
+                    >
+                      <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                      {t('profile.message')}
+                    </button>
+                  ) : (
+                    <Link
+                      href={`/dashboard?tab=messages&peer=${encodeURIComponent(profile.id)}`}
+                      className="btn-secondary"
+                    >
+                      <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                      {t('profile.message')}
+                    </Link>
+                  )
+                )}
+                <FollowButton
+                  nickname={profile.nickname}
+                  initiallyFollowing={profile.viewer.isFollowing}
+                  initiallyRequested={profile.viewer.requested}
+                  canFollow={profile.viewer.canFollow}
+                  signedIn={signedIn}
+                  viewOnly={viewOnly}
+                  onFollowers={setFollowers}
+                />
+              </div>
             )}
           </div>
 
           <h1 className="mt-3 flex flex-wrap items-center gap-1.5 text-xl font-bold tracking-tight text-fg">
             @{profile.nickname}
             <VerifiedBadge verified={profile.isVerified} />
+            <ExchangeBadge countryCode={profile.exchangeCountry} />
             {!profile.viewer.isSelf && <FollowingBadge nickname={profile.nickname} />}
           </h1>
           {profile.fullName && <p className="text-sm font-medium text-fg-muted">{profile.fullName}</p>}
@@ -107,6 +159,12 @@ export function PublicProfileView({
                 {profile.university.name}
               </span>
             )}
+            {profile.locationCity && (
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                {profile.locationCity}
+              </span>
+            )}
             <span className="inline-flex items-center gap-1">
               <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
               {t('publicProfile.joined', { date: joined })}
@@ -116,22 +174,62 @@ export function PublicProfileView({
           {profile.bio && <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-fg">{profile.bio}</p>}
 
           <dl className="mt-4 grid grid-cols-4 gap-2 border-t border-edge pt-4 text-center">
-            {([
-              ['profile.stats.posts', profile.counts.posts],
-              ['profile.stats.notes', profile.counts.notes],
-              ['profile.stats.followers', followers],
-              ['profile.stats.following', profile.counts.following],
-            ] as const).map(([labelKey, value]) => (
-              <div key={labelKey} className="flex min-w-0 flex-col-reverse">
-                <dt className="truncate text-xs text-fg-subtle">{t(labelKey)}</dt>
-                <dd className="text-lg font-bold tabular-nums text-fg">{value}</dd>
-              </div>
-            ))}
+            <div className="flex min-w-0 flex-col-reverse">
+              <dt className="truncate text-xs text-fg-subtle">{t('profile.stats.posts')}</dt>
+              <dd className="text-lg font-bold tabular-nums text-fg">{profile.counts.posts}</dd>
+            </div>
+            <div className="flex min-w-0 flex-col-reverse">
+              <dt className="truncate text-xs text-fg-subtle">{t('profile.stats.notes')}</dt>
+              <dd className="text-lg font-bold tabular-nums text-fg">{profile.counts.notes}</dd>
+            </div>
+            {profile.viewer.canViewConnections ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openConnections('followers')}
+                  className="flex min-w-0 flex-col-reverse rounded-xl py-1 transition hover:bg-surface-muted"
+                >
+                  <dt className="truncate text-xs text-accent">{t('profile.stats.followers')}</dt>
+                  <dd className="text-lg font-bold tabular-nums text-fg">{followers}</dd>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openConnections('following')}
+                  className="flex min-w-0 flex-col-reverse rounded-xl py-1 transition hover:bg-surface-muted"
+                >
+                  <dt className="truncate text-xs text-accent">{t('profile.stats.following')}</dt>
+                  <dd className="text-lg font-bold tabular-nums text-fg">{profile.counts.following}</dd>
+                </button>
+              </>
+            ) : (
+              <>
+                <div
+                  title={t('profile.connectionsMutualOnly')}
+                  className="flex min-w-0 flex-col-reverse opacity-80"
+                >
+                  <dt className="inline-flex items-center justify-center gap-1 truncate text-xs text-fg-subtle">
+                    <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{t('profile.stats.followers')}</span>
+                  </dt>
+                  <dd className="text-lg font-bold tabular-nums text-fg">{followers}</dd>
+                </div>
+                <div
+                  title={t('profile.connectionsMutualOnly')}
+                  className="flex min-w-0 flex-col-reverse opacity-80"
+                >
+                  <dt className="inline-flex items-center justify-center gap-1 truncate text-xs text-fg-subtle">
+                    <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{t('profile.stats.following')}</span>
+                  </dt>
+                  <dd className="text-lg font-bold tabular-nums text-fg">{profile.counts.following}</dd>
+                </div>
+              </>
+            )}
           </dl>
         </div>
       </header>
 
-      <section className="mt-5 space-y-4" aria-labelledby="profile-posts">
+      <section className={`${embedded ? 'px-5 pb-5' : ''} mt-5 space-y-4`} aria-labelledby="profile-posts">
         <h2 id="profile-posts" className="text-sm font-semibold text-fg">
           {t('publicProfile.posts')}
         </h2>
@@ -148,11 +246,19 @@ export function PublicProfileView({
               post={post}
               viewerId={viewerId}
               readOnly={!signedIn || viewOnly}
+              onOpenProfile={onOpenProfile}
               onDeleted={(id) => setPosts((prev) => prev?.filter((p) => p.id !== id) ?? prev)}
             />
           ))
         )}
       </section>
+
+      <ConnectionsModal
+        nickname={profile.nickname}
+        type={connectionsModal}
+        onClose={() => setConnectionsModal(null)}
+        onSelectUser={onOpenProfile}
+      />
     </div>
   );
 }

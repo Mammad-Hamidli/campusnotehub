@@ -329,7 +329,7 @@ export function Sidebar({
           aria-label={compact ? `@${user.nickname}` : undefined}
           title={compact ? `@${user.nickname}` : undefined}
           className={`flex w-full items-center rounded-2xl text-left transition-colors duration-150 ${
-            compact ? 'justify-center p-1 hover:bg-surface-muted' : 'gap-2.5 bg-surface p-2 hover:bg-surface-muted'
+            compact ? 'justify-center p-1 hover:bg-surface-muted' : 'gap-2.5 border border-edge bg-canvas/70 p-2 hover:bg-surface-muted'
           }`}
         >
           {/* Same avatar the viewer's posts carry; its badge marks verification. */}
@@ -396,7 +396,7 @@ export function Sidebar({
     <>
       {/* Mobile bar. The rail is hidden below lg; duplicating into a sheet
           beats squeezing a 240px rail onto a 360px screen. */}
-      <div className="sticky top-0 z-40 flex h-14 w-full max-w-full items-center justify-between gap-2 bg-canvas/85 px-3 backdrop-blur-xl sm:px-4 lg:hidden">
+      <div className="sticky top-0 z-40 flex h-14 w-full max-w-full items-center justify-between gap-2 border-b border-edge bg-surface/90 px-3 backdrop-blur-xl sm:px-4 lg:hidden">
         <div className="min-w-0 shrink">
           <Logo href="/dashboard" />
         </div>
@@ -432,7 +432,7 @@ export function Sidebar({
           rankings get. The rail itself never scrolls. */}
       <aside
         id="dashboard-rail"
-        className={`sticky top-0 hidden h-dvh shrink-0 flex-col py-6 transition-[width] duration-200 ease-out
+        className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-edge bg-surface/80 py-6 backdrop-blur-sm transition-[width] duration-200 ease-out
                     motion-reduce:transition-none lg:flex ${collapsed ? 'w-[4.5rem] px-2.5' : 'w-64 px-4'}`}
       >
         <div className={`mb-6 flex shrink-0 ${collapsed ? 'flex-col items-center gap-3' : 'items-center justify-between gap-2 pl-3'}`}>

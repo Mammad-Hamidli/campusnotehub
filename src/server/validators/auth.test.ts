@@ -28,8 +28,21 @@ describe('registerSchema - the six-field student sign-up', () => {
   it('asks for nothing else - no date of birth, faculty or graduation date', () => {
     const parsed = registerSchema.safeParse(student);
     expect(parsed.success && Object.keys(parsed.data).sort()).toEqual(
-      ['acceptTerms', 'email', 'fullName', 'locale', 'nickname', 'phone', 'password', 'universityId'].sort(),
+      ['acceptTerms', 'email', 'exchangeCountry', 'fullName', 'locale', 'nickname', 'phone', 'password', 'universityId'].sort(),
     );
+  });
+
+  it('requires a country and accepts international phones for Exchange students', () => {
+    expect(fieldErrors({ ...student, universityId: 'EXCHANGE' }).exchangeCountry).toEqual([
+      'errors.fieldRequired',
+    ]);
+    const parsed = registerSchema.safeParse({
+      ...student,
+      universityId: 'EXCHANGE',
+      exchangeCountry: 'DE',
+      phone: '+49 170 1234567',
+    });
+    expect(parsed.success).toBe(true);
   });
 
   it('strips fields that no longer belong to signup instead of trusting them', () => {
@@ -114,9 +127,16 @@ describe('completeProfileSchema', () => {
     fullName: 'Aysel',
     nickname: 'aysel_m',
     universityId: 'ADA',
+    phone: '+994 50 123 45 67',
     password: 'correct horse battery',
     acceptTerms: true,
   };
+
+  it('requires a mobile phone number on profile completion', () => {
+    const rest: Record<string, unknown> = { ...profile };
+    delete rest.phone;
+    expect(completeProfileSchema.safeParse(rest).success).toBe(false);
+  });
 
   it('requires a strong local password (a Google-only account is lost with its Google account)', () => {
     expect(completeProfileSchema.safeParse(profile).success).toBe(true);

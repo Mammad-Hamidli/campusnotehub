@@ -41,7 +41,25 @@ export type FacultyRecord = {
 const universities = () => adminDb().collection(COLLECTIONS.universities);
 const faculties = () => adminDb().collection(COLLECTIONS.faculties);
 
+/** Built-in fallback so 'EXCHANGE' works immediately even before re-seeding Firestore. */
+export const EXCHANGE_UNIVERSITY: UniversityRecord = {
+  id: 'EXCHANGE',
+  code: 'EXCHANGE',
+  nameAz: 'Mübadilə (Exchange)',
+  nameEn: 'Exchange',
+  nameRu: 'Обмен (Exchange)',
+  city: 'International',
+  emailDomains: [],
+  logoUrl: null,
+  isActive: true,
+  createdAt: new Date(0),
+};
+
 export async function findUniversityById(id: string): Promise<UniversityRecord | null> {
+  if (id === 'EXCHANGE') {
+    const doc = await universities().doc(id).get();
+    return doc.exists ? (docToObject<UniversityRecord>(doc) as UniversityRecord) : EXCHANGE_UNIVERSITY;
+  }
   return docToObject<UniversityRecord>(await universities().doc(id).get()) as UniversityRecord | null;
 }
 
@@ -49,10 +67,6 @@ export async function findUniversityById(id: string): Promise<UniversityRecord |
  * Lookup by `code` - the stable short form ('ADA', 'BDU') the registration
  * form submits, as opposed to the generated document id the user document
  * actually stores in `universityId`.
- *
- * The active filter is part of the query rather than applied afterwards: a
- * deactivated institution must not be registerable, and doing that check in
- * memory is the kind of thing that survives a refactor as a bug.
  */
 export async function findUniversityByCode(code: string): Promise<UniversityRecord | null> {
   const snap = await universities()
@@ -60,12 +74,14 @@ export async function findUniversityByCode(code: string): Promise<UniversityReco
     .where('isActive', '==', true)
     .limit(1)
     .get();
-  return snap.empty ? null : (docToObject<UniversityRecord>(snap.docs[0]) as UniversityRecord);
+  if (!snap.empty) return docToObject<UniversityRecord>(snap.docs[0]) as UniversityRecord;
+  return code === 'EXCHANGE' ? EXCHANGE_UNIVERSITY : null;
 }
 
 export async function listUniversities(includeInactive = false): Promise<UniversityRecord[]> {
   const query = includeInactive ? universities() : universities().where('isActive', '==', true);
   const rows = docsToObjects<UniversityRecord>((await query.get()).docs) as UniversityRecord[];
+  if (!rows.some((u) => u.code === 'EXCHANGE')) rows.push(EXCHANGE_UNIVERSITY);
   // Sorted here rather than with orderBy: combining it with the isActive
   // equality would need a composite index for a list of a few dozen rows.
   return rows.sort((a, b) => a.nameEn.localeCompare(b.nameEn));
@@ -87,6 +103,9 @@ export async function findUniversitiesByIds(
     for (const row of docsToObjects<UniversityRecord>(snap.docs) as UniversityRecord[]) {
       out.set(row.id, row);
     }
+  }
+  if (unique.includes('EXCHANGE') && !out.has('EXCHANGE')) {
+    out.set('EXCHANGE', EXCHANGE_UNIVERSITY);
   }
   return out;
 }

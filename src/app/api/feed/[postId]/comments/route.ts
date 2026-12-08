@@ -9,6 +9,7 @@ import { findVisiblePost } from '@/lib/feed/visibility';
 import {
   createComment,
   findCommentById,
+  likedCommentIds,
   listComments,
   type CommentRecord,
 } from '@/lib/firebase/repositories/posts';
@@ -74,9 +75,14 @@ type CommentAuthor = {
   avatarUrl: string | null;
   isVerified: boolean;
   headline: string | null;
+  exchangeCountry?: string | null;
 };
 
-function serialize(row: CommentRecord, author: CommentAuthor | null) {
+function serialize(
+  row: CommentRecord,
+  author: CommentAuthor | null,
+  likedByViewer = false,
+) {
   return {
     id: row.id,
     // A deleted comment keeps its row so replies beneath it do not vanish, but
@@ -86,6 +92,8 @@ function serialize(row: CommentRecord, author: CommentAuthor | null) {
     isDeleted: row.isDeleted,
     createdAt: row.createdAt.toISOString(),
     parentId: row.parentId,
+    likeCount: row.likeCount ?? 0,
+    likedByViewer,
     author: author ?? {
       // Firestore has no foreign keys, so an author document can genuinely be
       // absent. The contract stays "author is always an object".
@@ -94,6 +102,7 @@ function serialize(row: CommentRecord, author: CommentAuthor | null) {
       avatarUrl: null,
       isVerified: false,
       headline: null,
+      exchangeCountry: null,
     },
   };
 }
@@ -135,7 +144,10 @@ export async function GET(
    * than one per comment.
    */
   const authors = await findUsersByIds(rows.map((c) => c.authorId));
-  const relationships = await visibilityRelationshipsFor([...authors.keys()], viewer);
+  const [relationships, likedSet] = await Promise.all([
+    visibilityRelationshipsFor([...authors.keys()], viewer),
+    viewer ? likedCommentIds(rows.map((c) => c.id), viewer.id) : Promise.resolve(new Set<string>()),
+  ]);
 
   /**
    * Content from banned accounts disappears without a separate cleanup job,
@@ -163,8 +175,10 @@ export async function GET(
                 avatarUrl: visibleAvatar(author, viewer, relationships.get(author.id)),
                 isVerified: author.isVerified,
                 headline: author.headline,
+                exchangeCountry: (author as { exchangeCountry?: string | null }).exchangeCountry ?? null,
               }
             : null,
+          likedSet.has(row.id),
         );
       }),
       nextCursor:
@@ -288,8 +302,10 @@ export async function POST(
               avatarUrl: visibleAvatar(author, viewer, (await visibilityRelationshipsFor([author.id], viewer)).get(author.id)),
               isVerified: author.isVerified,
               headline: author.headline,
+              exchangeCountry: (author as { exchangeCountry?: string | null }).exchangeCountry ?? null,
             }
           : null,
+        false,
       ),
       commentCount: post.commentCount + 1,
     },

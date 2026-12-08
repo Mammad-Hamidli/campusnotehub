@@ -64,6 +64,7 @@ export type CommentRecord = {
   authorId: string;
   parentId: string | null;
   body: string;
+  likeCount?: number;
   isDeleted: boolean;
   createdAt: Date;
 };
@@ -236,6 +237,27 @@ export async function likedPostIds(postIds: string[], viewerId: string): Promise
   return liked;
 }
 
+export async function listPostLikes(
+  postId: string,
+  take = 30,
+  before: Date | null = null,
+): Promise<{ userId: string; createdAt: Date }[]> {
+  let query: FirebaseFirestore.Query = adminDb().collection(SUBCOLLECTIONS.postLikes(postId));
+  if (before) query = query.where('createdAt', '<', before);
+  const snap = await query.orderBy('createdAt', 'desc').limit(take).get();
+  return snap.docs.map((doc) => {
+    const data = doc.data();
+    const rawDate = data.createdAt;
+    const createdAt =
+      rawDate instanceof Date
+        ? rawDate
+        : rawDate && typeof (rawDate as { toDate?: () => Date }).toDate === 'function'
+          ? (rawDate as { toDate: () => Date }).toDate()
+          : new Date(0);
+    return { userId: String(data.userId ?? doc.id), createdAt };
+  });
+}
+
 /** Per-user post saves mirror the keyed, private note bookmark collection. */
 export async function setPostSaved(userId: string, postId: string, on: boolean): Promise<void> {
   const ref = savedPosts(userId).doc(postId);
@@ -399,6 +421,46 @@ export async function findCommentById(id: string): Promise<CommentRecord | null>
   return docToObject<CommentRecord>(await comments().doc(id).get()) as CommentRecord | null;
 }
 
+export async function likedCommentIds(commentIds: string[], viewerId: string): Promise<Set<string>> {
+  if (commentIds.length === 0) return new Set();
+  const refs = commentIds.map((id) =>
+    adminDb().collection(SUBCOLLECTIONS.commentLikes(id)).doc(viewerId),
+  );
+  const snaps = await adminDb().getAll(...refs);
+  const liked = new Set<string>();
+  snaps.forEach((snap, i) => {
+    if (snap.exists) liked.add(commentIds[i]);
+  });
+  return liked;
+}
+
+export async function setCommentLike(
+  commentId: string,
+  userId: string,
+  liked: boolean,
+): Promise<{ likeCount: number; changed: boolean }> {
+  const likeRef = adminDb().collection(SUBCOLLECTIONS.commentLikes(commentId)).doc(userId);
+  const commentRef = comments().doc(commentId);
+
+  const [likeSnap, commentSnap] = await adminDb().getAll(likeRef, commentRef);
+  const alreadyLiked = likeSnap.exists;
+  const current = (commentSnap.data()?.likeCount as number | undefined) ?? 0;
+
+  if (alreadyLiked === liked) return { likeCount: Math.max(0, current), changed: false };
+
+  const batch = adminDb().batch();
+  if (liked) {
+    batch.set(likeRef, forFirestore({ userId, commentId, createdAt: new Date() }));
+    batch.update(commentRef, { likeCount: FieldValue.increment(1) });
+  } else {
+    batch.delete(likeRef);
+    batch.update(commentRef, { likeCount: FieldValue.increment(-1) });
+  }
+  await batch.commit();
+
+  return { likeCount: Math.max(0, liked ? current + 1 : current - 1), changed: true };
+}
+
 /**
  * Adds a comment and bumps the post's counter in one batch, so the count and
  * the rows it describes cannot disagree.
@@ -415,6 +477,7 @@ export async function createComment(params: {
     authorId: params.authorId,
     parentId: params.parentId,
     body: params.body,
+    likeCount: 0,
     isDeleted: false,
     createdAt: new Date(),
   };

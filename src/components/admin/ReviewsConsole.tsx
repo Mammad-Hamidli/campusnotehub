@@ -49,9 +49,10 @@ type PendingNote = {
   title: string;
   description: string;
   subject: string;
+  isAnonymous?: boolean;
   createdAt: string;
   university: string | null;
-  seller: { nickname: string; email: string } | null;
+  seller: { id?: string; nickname: string; email: string } | null;
   attachment: { fileName: string; mime: string; sizeBytes: number } | null;
 };
 
@@ -292,6 +293,7 @@ function PendingNotes() {
             <span className="text-sm font-semibold text-fg">{n.title}</span>
             <Badge>{n.subject}</Badge>
             {n.university && <Badge>{n.university}</Badge>}
+            {n.isAnonymous && <Badge tone="warning">Anonymous</Badge>}
             <span className="ml-auto text-2xs text-fg-subtle">
               {t('admin.reviews.submitted')}: {formatDateTime(n.createdAt)}
             </span>

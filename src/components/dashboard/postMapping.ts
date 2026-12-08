@@ -38,6 +38,7 @@ export type ApiPost = {
     avatarUrl: string | null;
     headline: string | null;
     isVerified: boolean;
+    exchangeCountry?: string | null;
     university: { code: string } | null;
   };
   tags: { slug: string; label: string }[];
@@ -79,6 +80,7 @@ export function toPost(row: ApiPost): Post {
       university: row.author.university?.code ?? '—',
       headline: row.author.headline ?? '',
       verified: row.author.isVerified,
+      exchangeCountry: row.author.exchangeCountry ?? null,
     },
     body: row.body,
     tags: row.tags.map((t) => t.label || t.slug),

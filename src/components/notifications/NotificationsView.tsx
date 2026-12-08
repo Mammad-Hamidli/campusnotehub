@@ -33,6 +33,7 @@ import {
   useLiveNotifications,
   type NotificationsEventDetail,
 } from './LiveNotifications';
+import { clearAppBadge } from '@/lib/push/client';
 
 /**
  * The notifications screen.
@@ -175,6 +176,7 @@ export function NotificationsView() {
   );
 
   useEffect(() => {
+    clearAppBadge();
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();

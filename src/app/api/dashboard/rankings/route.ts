@@ -79,6 +79,7 @@ async function buildRankings() {
 
   return {
     universities: universityCounts.sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)).slice(0, 10),
+    allUniversityCounts: Object.fromEntries(universityCounts.map((u) => [u.code, u.count])),
     topNoteSharers: users,
   };
 }

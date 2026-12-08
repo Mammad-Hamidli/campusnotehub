@@ -2,11 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { BadgeCheck, ExternalLink, Loader2, Pencil, ShieldAlert } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { BackLink } from '@/components/ui/BackLink';
+import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
 import { CreatorHandle, type CreatorStats } from '@/components/notes/CreatorHandle';
 import { AvatarUploader } from './AvatarUploader';
+import { ConnectionsModal } from './ConnectionsModal';
 
 type Me = {
   id: string;
@@ -29,6 +32,7 @@ type Me = {
   showRealName: string;
   showEmail: string;
   showPhone: string;
+  exchangeCountry?: string | null;
   university: { code: string; nameEn: string; city: string } | null;
   faculty: { nameEn: string } | null;
   _count: { posts: number; notes: number; followers: number; following: number };
@@ -49,8 +53,10 @@ type Me = {
  */
 export function ProfileView() {
   const t = useT();
+  const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [connectionsModal, setConnectionsModal] = useState<'followers' | 'following' | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -107,6 +113,7 @@ export function ProfileView() {
             {me.isVerified && (
               <BadgeCheck className="h-4 w-4 shrink-0 text-verified" aria-label={t('profile.verified')} />
             )}
+            <ExchangeBadge countryCode={me.exchangeCountry} />
           </h1>
           {me.headline && <p className="mt-0.5 text-sm text-fg-muted">{me.headline}</p>}
           <p className="mt-1 text-2xs text-fg-subtle">
@@ -137,21 +144,44 @@ export function ProfileView() {
         </div>
       )}
 
-      <section className="mt-3 grid gap-3 sm:grid-cols-4">
-        {([
-          ['profile.stats.posts', me._count.posts],
-          ['profile.stats.notes', me._count.notes],
-          ['profile.stats.followers', me._count.followers],
-          ['profile.stats.following', me._count.following],
-        ] as const).map(([labelKey, value]) => (
-          <div key={labelKey} className="card p-3">
-            <p className="text-xs text-fg-subtle">{t(labelKey)}</p>
-            {/* Real counts from the database. These used to be invented
-                numbers baked into the component. */}
-            <p className="mt-1 text-xl font-bold tabular-nums text-fg">{value}</p>
-          </div>
-        ))}
+      <section className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="card p-3">
+          <p className="text-xs text-fg-subtle">{t('profile.stats.posts')}</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-fg">{me._count.posts}</p>
+        </div>
+        <div className="card p-3">
+          <p className="text-xs text-fg-subtle">{t('profile.stats.notes')}</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-fg">{me._count.notes}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (window.innerWidth >= 768) setConnectionsModal('followers');
+            else router.push(`/u/${encodeURIComponent(me.nickname)}/connections?type=followers`);
+          }}
+          className="card p-3 text-left transition hover:bg-surface-muted"
+        >
+          <p className="text-xs font-medium text-accent">{t('profile.stats.followers')}</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-fg">{me._count.followers}</p>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (window.innerWidth >= 768) setConnectionsModal('following');
+            else router.push(`/u/${encodeURIComponent(me.nickname)}/connections?type=following`);
+          }}
+          className="card p-3 text-left transition hover:bg-surface-muted"
+        >
+          <p className="text-xs font-medium text-accent">{t('profile.stats.following')}</p>
+          <p className="mt-1 text-xl font-bold tabular-nums text-fg">{me._count.following}</p>
+        </button>
       </section>
+
+      <ConnectionsModal
+        nickname={me.nickname}
+        type={connectionsModal}
+        onClose={() => setConnectionsModal(null)}
+      />
 
       <section className="card mt-3 p-5">
         <h2 className="text-sm font-semibold text-fg">{t('profile.details')}</h2>

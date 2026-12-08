@@ -2,6 +2,9 @@ import type { Metadata } from 'next';
 import { DashboardShell } from '@/components/dashboard/DashboardShell';
 import { requirePageSession } from '@/lib/auth/page-guard';
 import type { DashboardTab } from '@/components/dashboard/Sidebar';
+import { findUserById } from '@/lib/firebase/repositories/users';
+import { chatPeer, isMessageable, USER_ID } from '@/lib/messages/serialize';
+import { visibilityRelationshipsFor } from '@/lib/profile/visibility.server';
 
 export const metadata: Metadata = {
   title: 'Dashboard',
@@ -39,22 +42,24 @@ export const dynamic = 'force-dynamic';
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; post?: string }>;
+  searchParams: Promise<{ tab?: string; post?: string; peer?: string }>;
 }) {
-  await requirePageSession('/dashboard');
+  const viewer = await requirePageSession('/dashboard');
   const params = await searchParams;
 
   const tab = TABS.includes(params.tab as DashboardTab) ? (params.tab as DashboardTab) : 'feed';
 
-  /**
-   * `?post=<id>` opens that one post instead of the feed. It is what every
-   * like and comment notification links to (/api/feed/[postId]/like and
-   * .../comments), and it used to be ignored here - the notification changed
-   * the URL and the page rendered the general feed. Validated as an id shape
-   * only; whether the viewer may SEE the post is GET /api/feed/:postId's call.
-   */
   const focusPostId =
     typeof params.post === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(params.post) ? params.post : null;
 
-  return <DashboardShell initialTab={tab} focusPostId={focusPostId} />;
+  let initialPeer = null;
+  if (typeof params.peer === 'string' && USER_ID.test(params.peer)) {
+    const peerDoc = await findUserById(params.peer);
+    if (isMessageable(peerDoc, viewer.id)) {
+      const rel = await visibilityRelationshipsFor([peerDoc.id], viewer);
+      initialPeer = chatPeer(peerDoc, viewer, rel.get(peerDoc.id));
+    }
+  }
+
+  return <DashboardShell initialTab={tab} focusPostId={focusPostId} initialPeer={initialPeer} />;
 }

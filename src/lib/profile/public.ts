@@ -26,11 +26,20 @@ export type PublicProfile = {
   bio: string | null;
   role: string;
   isVerified: boolean;
+  exchangeCountry: string | null;
+  locationCity: string | null;
   university: { code: string; name: string; city: string } | null;
   joinedAt: string;
   counts: { posts: number; notes: number; followers: number; following: number };
   /** `requested`: the viewer has a follow request pending with this account. */
-  viewer: { isSelf: boolean; isFollowing: boolean; requested: boolean; canFollow: boolean };
+  viewer: {
+    isSelf: boolean;
+    isFollowing: boolean;
+    isMutual: boolean;
+    canViewConnections: boolean;
+    requested: boolean;
+    canFollow: boolean;
+  };
 };
 
 /** Accounts that must not have a public page: gone, banned, or still unnamed. */
@@ -58,6 +67,7 @@ export async function loadPublicProfile(
   ]);
   const relationship = relationshipMap.get(user.id) ?? 'NONE';
   const following = relationship !== 'NONE';
+  const isMutual = relationship === 'MUTUAL';
   const [university, counts] = await Promise.all([
     user.universityId && visibleTo(user.showUniversity, viewer, isSelf, relationship) ? findUniversityById(user.universityId) : null,
     profileCounts(user.id),
@@ -75,9 +85,18 @@ export async function loadPublicProfile(
     bio: user.bio,
     role: user.role,
     isVerified: user.isVerified,
+    exchangeCountry: user.exchangeCountry ?? null,
+    locationCity: user.showLocation !== false && user.locationCity ? user.locationCity : null,
     university: university ? { code: university.code, name: name(university), city: university.city } : null,
     joinedAt: user.createdAt.toISOString(),
     counts,
-    viewer: { isSelf, isFollowing: following, requested: !following && requested, canFollow: !isSelf && options.canFollow },
+    viewer: {
+      isSelf,
+      isFollowing: following,
+      isMutual,
+      canViewConnections: isSelf || isMutual,
+      requested: !following && requested,
+      canFollow: !isSelf && options.canFollow,
+    },
   };
 }

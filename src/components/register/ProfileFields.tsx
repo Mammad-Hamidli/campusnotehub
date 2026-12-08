@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { AlertCircle, AtSign, Eye, EyeOff, Phone } from 'lucide-react';
 import { useT, useLocale } from '@/lib/i18n/LocaleProvider';
 import { UNIVERSITIES } from '@/lib/universities';
+import { CountrySelect } from '@/components/ui/CountrySelect';
 import type { ProfileErrors, ProfileForm } from './types';
 
 /**
@@ -109,7 +110,11 @@ export function ProfileFields({
           aria-required={!universityOptional}
           value={value.universityId}
           onChange={(e) => {
-            onChange({ universityId: e.target.value });
+            const nextUni = e.target.value;
+            onChange({
+              universityId: nextUni,
+              ...(nextUni !== 'EXCHANGE' ? { exchangeCountry: '' } : {}),
+            });
             onUniversityPicked?.();
           }}
           className={inputClass(!!errors.universityId)}
@@ -117,11 +122,28 @@ export function ProfileFields({
           <option value="">{t('auth.register.universityPlaceholder')}</option>
           {UNIVERSITIES.map((uni) => (
             <option key={uni.id} value={uni.id}>
-              {uni.id} — {locale === 'en' ? uni.en : locale === 'ru' ? uni.ru : uni.az}
+              {uni.id === 'EXCHANGE'
+                ? (locale === 'en' ? uni.en : locale === 'ru' ? uni.ru : uni.az)
+                : `${uni.id} — ${locale === 'en' ? uni.en : locale === 'ru' ? uni.ru : uni.az}`}
             </option>
           ))}
         </select>
       </Field>}
+
+      {showUniversity && value.universityId === 'EXCHANGE' && (
+        <Field
+          id="exchangeCountry"
+          label={t('auth.register.country')}
+          error={errors.exchangeCountry && t(errors.exchangeCountry)}
+        >
+          <CountrySelect
+            id="exchangeCountry"
+            value={value.exchangeCountry}
+            onChange={(code) => onChange({ exchangeCountry: code })}
+            hasError={!!errors.exchangeCountry}
+          />
+        </Field>
+      )}
 
       {showEmail && (
         <Field

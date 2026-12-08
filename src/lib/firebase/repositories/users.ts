@@ -110,6 +110,16 @@ export type UserRecord = {
   showGraduationYear: string;
   /** Who sees the profile picture. Absent on older documents: PUBLIC. */
   showAvatar?: string;
+  /** Exchange student's home country ISO alpha-2 code (e.g. 'TR', 'DE'). */
+  exchangeCountry?: string | null;
+  /** Whether location/nearby discovery is enabled (default true when absent). */
+  showLocation?: boolean;
+  locationLat?: number | null;
+  locationLng?: number | null;
+  locationCity?: string | null;
+  locationUpdatedAt?: Date | null;
+  /** Matched registered user IDs from synced contacts. */
+  contactMatchIds?: string[];
   /** The composer's quick hashtag buttons, without '#'. Absent: none. */
   hashtagTemplates?: string[];
   emailVerifiedAt: Date | null;
@@ -329,6 +339,22 @@ export async function findUsersByIds(ids: string[]): Promise<Map<string, UserRec
 
 export async function getCredentials(userId: string): Promise<CredentialRecord | null> {
   return docToObject<CredentialRecord>(await credentials().doc(userId).get()) as CredentialRecord | null;
+}
+
+export async function findUserIdsByPhoneHashes(hashes: string[]): Promise<string[]> {
+  const unique = [...new Set(hashes)].filter(Boolean);
+  if (unique.length === 0) return [];
+  const found = new Set<string>();
+  for (let i = 0; i < unique.length; i += 30) {
+    const snap = await credentials().where('phoneHash', 'in', unique.slice(i, i + 30)).select().get();
+    for (const doc of snap.docs) found.add(doc.id);
+  }
+  return [...found];
+}
+
+export async function listUsersWithLocation(take = 300): Promise<UserRecord[]> {
+  const snap = await users().where('locationLat', '!=', null).limit(take).get();
+  return docsToObjects<UserRecord>(snap.docs) as UserRecord[];
 }
 
 /** Finds the account owning an email HMAC, without ever reading a hash out. */
@@ -899,6 +925,8 @@ export async function completeProfile(
     lastName: string | null;
     nickname: string;
     universityId: string;
+    exchangeCountry?: string | null;
+    phone?: { value: string; hash: string };
     /** The argon2id hash of the local password chosen at /onboarding. */
     passwordHash: string;
     /** Only when the account has no usable address yet. */
@@ -919,25 +947,28 @@ export async function completeProfile(
       const prevKey = current.nicknameLower;
       const renaming = prevKey !== nextKey;
 
-      const [byNickname, claim, byEmail, byEmailHash] = await Promise.all([
+      const [byNickname, claim, byEmail, byEmailHash, byPhoneHash] = await Promise.all([
         renaming ? tx.get(users().where('nicknameLower', '==', nextKey).limit(IDENTIFIER_SCAN)) : null,
         renaming ? tx.get(usernames().doc(nextKey)) : null,
         patch.email ? tx.get(users().where('email', '==', patch.email.value).limit(IDENTIFIER_SCAN)) : null,
         patch.email
           ? tx.get(credentials().where('emailHash', '==', patch.email.hash).limit(IDENTIFIER_SCAN))
           : null,
+        patch.phone
+          ? tx.get(credentials().where('phoneHash', '==', patch.phone.hash).limit(IDENTIFIER_SCAN))
+          : null,
       ]);
 
-      /**
-       * Same orphan resolution as createUser: a credential or claim document
-       * left behind by a deleted account is not evidence that anyone holds
-       * the identifier. Without this, finishing a quick-login profile hit the
-       * identical false positive - see liveOwners().
-       */
-      const [emailCreds, claimOwner] = await Promise.all([
+      const [emailCreds, phoneCreds, claimOwner] = await Promise.all([
         liveOwners(
           tx,
           (byEmailHash?.docs ?? [])
+            .filter((doc) => doc.id !== userId)
+            .map((doc) => ({ ref: doc.ref, ownerId: doc.id })),
+        ),
+        liveOwners(
+          tx,
+          (byPhoneHash?.docs ?? [])
             .filter((doc) => doc.id !== userId)
             .map((doc) => ({ ref: doc.ref, ownerId: doc.id })),
         ),
@@ -950,11 +981,10 @@ export async function completeProfile(
       if (claimOwner.live.some((owner) => owner !== userId)) throw new DuplicateUserError('nickname');
       if (byEmail && byEmail.docs.some((d) => d.id !== userId)) throw new DuplicateUserError('email');
       if (emailCreds.live.length > 0) throw new DuplicateUserError('email');
+      if (phoneCreds.live.length > 0) throw new DuplicateUserError('phone');
 
-      // The stale CLAIM is not deleted here: the rename below overwrites it
-      // with set(), and deleting it first would be a second write to the same
-      // document in one commit for no gain.
       for (const ref of emailCreds.stale) tx.delete(ref);
+      for (const ref of phoneCreds.stale) tx.delete(ref);
 
       tx.update(
         ref,
@@ -965,6 +995,8 @@ export async function completeProfile(
           nickname: patch.nickname,
           nicknameLower: nextKey,
           universityId: patch.universityId,
+          exchangeCountry: patch.exchangeCountry ?? null,
+          ...(patch.phone ? { phone: patch.phone.value } : {}),
           ...(patch.email ? { email: patch.email.value, emailVerifiedAt: null } : {}),
           profileIncomplete: false,
           passwordSetupRequired: false,
@@ -985,6 +1017,7 @@ export async function completeProfile(
         forFirestore({
           passwordHash: patch.passwordHash,
           passwordChangedAt: new Date(),
+          ...(patch.phone ? { phoneHash: patch.phone.hash } : {}),
           ...(patch.email ? { emailHash: patch.email.hash } : {}),
         }),
       );

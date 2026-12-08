@@ -157,6 +157,7 @@ export const COLLECTIONS = {
  */
 export const SUBCOLLECTIONS = {
   postLikes: (postId: string) => `${COLLECTIONS.posts}/${postId}/likes`,
+  commentLikes: (commentId: string) => `${COLLECTIONS.comments}/${commentId}/likes`,
   userFollowers: (userId: string) => `${COLLECTIONS.users}/${userId}/followers`,
   userFollowing: (userId: string) => `${COLLECTIONS.users}/${userId}/following`,
   /** Per-user notification preferences, one document per type+channel. */

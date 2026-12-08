@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Bookmark, BookOpenText, Download, FileText, Loader2, Plus, Star } from 'lucide-react';
+import { Bookmark, BookOpenText, Clock, Download, FileText, Loader2, Plus, Search, Star, Trash2, UserRound, X } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
-import { useToast } from '@/components/ui/Feedback';
+import { useConfirm, useToast } from '@/components/ui/Feedback';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { BackLink } from '@/components/ui/BackLink';
+import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
 import { FileChip } from './FileChip';
 import { CreatorHandle, type CreatorStats } from './CreatorHandle';
 import { StarRating } from './StarRating';
@@ -14,15 +15,18 @@ import { StarRating } from './StarRating';
 type Note = {
   id: string;
   title: string;
+  description?: string;
   subject: string;
   courseCode: string | null;
+  status?: string;
+  isAnonymous?: boolean;
   ratingAvg: number;
   /** Unique reviewers. */
   ratingCount: number;
   downloadCount: number;
   publishedAt: string | null;
   universities: { id: string; code: string }[];
-  seller: { nickname: string; isVerified: boolean; stats: CreatorStats | null } | null;
+  seller: { nickname: string; isVerified: boolean; isAnonymous?: boolean; exchangeCountry?: string | null; stats: CreatorStats | null } | null;
   attachment: { fileName: string; mime: string; sizeBytes: number } | null;
   viewerIsSeller: boolean;
   viewerCanDownload: boolean;
@@ -55,8 +59,12 @@ export function NotesList({
 } = {}) {
   const t = useT();
   const toast = useToast();
+  const confirm = useConfirm();
   const Heading = embedded ? 'h2' : 'h1';
   const [notes, setNotes] = useState<Note[] | null>(null);
+  const [pendingNotes, setPendingNotes] = useState<Note[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
 
   const patch = (noteId: string, change: Partial<Note>) =>
     setNotes((prev) => prev?.map((n) => (n.id === noteId ? { ...n, ...change } : n)) ?? prev);
@@ -64,13 +72,61 @@ export function NotesList({
   const load = useCallback(
     (signal?: AbortSignal) =>
       fetch(source === 'saved' ? '/api/notes/saved' : '/api/notes?sort=recent&limit=50', { signal })
-        .then((res) => (res.ok ? res.json() : { notes: [] }))
-        .then((body) => setNotes(body.notes ?? []))
+        .then((res) => (res.ok ? res.json() : { notes: [], pendingNotes: [] }))
+        .then((body) => {
+          setNotes(body.notes ?? []);
+          setPendingNotes(Array.isArray(body.pendingNotes) ? body.pendingNotes : []);
+        })
         .catch((e) => {
-          if ((e as Error)?.name !== 'AbortError') setNotes([]);
+          if ((e as Error)?.name !== 'AbortError') {
+            setNotes([]);
+            setPendingNotes([]);
+          }
         }),
     [source],
   );
+
+  async function withdrawNote(note: Note) {
+    const ok = await confirm({
+      title: t('notes.withdrawTitle'),
+      body: t('notes.withdrawConfirm', { title: note.title }),
+      confirmLabel: t('notes.withdrawButton'),
+    });
+    if (!ok) return;
+    setWithdrawingId(note.id);
+    try {
+      const res = await fetch(`/api/notes/${encodeURIComponent(note.id)}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        toast.error(t(body.error ?? 'errors.generic'));
+        return;
+      }
+      setPendingNotes((prev) => prev.filter((n) => n.id !== note.id));
+      toast.success(t('notes.withdrawn'));
+    } catch {
+      toast.error(t('errors.generic'));
+    } finally {
+      setWithdrawingId(null);
+    }
+  }
+
+  const filteredNotes = useMemo(() => {
+    if (!notes) return null;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return notes;
+    return notes.filter((n) => {
+      const hay = [
+        n.title,
+        n.subject,
+        n.courseCode ?? '',
+        n.description ?? '',
+        ...n.universities.map((u) => u.code),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [notes, searchQuery]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -132,13 +188,83 @@ export function NotesList({
         </div>
       </header>
 
-      {notes === null && (
+      {source === 'all' && (
+        <div className="relative mb-4">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t('notes.searchPlaceholder')}
+            aria-label={t('notes.searchPlaceholder')}
+            className="input w-full py-2 pl-10 pr-9 text-sm"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label={t('common.close')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-fg-subtle hover:text-fg"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {source === 'all' && pendingNotes.length > 0 && (
+        <section className="mb-5 space-y-2.5" aria-labelledby="pending-notes-heading">
+          <h2 id="pending-notes-heading" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-fg-muted">
+            <Clock className="h-3.5 w-3.5 text-warn" aria-hidden="true" />
+            {t('notes.pendingSectionTitle')}
+          </h2>
+          <ul className="space-y-2.5">
+            {pendingNotes.map((note) => (
+              <li key={note.id} className="card border border-warn/35 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-semibold text-fg">{note.title}</span>
+                      <span className="rounded-full bg-warn-soft px-2 py-0.5 text-2xs font-medium text-warn-fg">
+                        {t('notes.pendingBadge')}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-2xs text-fg-muted">
+                      {note.subject}
+                      {note.courseCode ? ` · ${note.courseCode}` : ''}
+                      {note.universities.length > 0 ? ` · ${note.universities.map((u) => u.code).join(', ')}` : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void withdrawNote(note)}
+                    disabled={withdrawingId === note.id}
+                    className="btn-secondary h-8 shrink-0 gap-1.5 border-danger/40 px-3 text-xs text-danger hover:bg-danger-soft"
+                  >
+                    {withdrawingId === note.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {t('notes.withdrawButton')}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {filteredNotes === null && (
         <div className="flex justify-center py-16">
           <Loader2 className="h-6 w-6 animate-spin text-fg-subtle" aria-hidden="true" />
         </div>
       )}
 
-      {notes?.length === 0 && (
+      {filteredNotes?.length === 0 && (
         <div className="card flex flex-col items-center p-10 text-center">
           <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft">
             {source === 'saved' ? (
@@ -148,13 +274,15 @@ export function NotesList({
             )}
           </span>
           <p className="mt-3 text-sm text-fg-muted">
-            {t(source === 'saved' ? 'notes.saved.empty' : 'notes.empty')}
+            {searchQuery.trim()
+              ? t('notes.searchEmpty')
+              : t(source === 'saved' ? 'notes.saved.empty' : 'notes.empty')}
           </p>
         </div>
       )}
 
       <ul className="space-y-3">
-        {notes?.map((note) => (
+        {filteredNotes?.map((note) => (
           <li key={note.id} className="card p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
@@ -162,16 +290,25 @@ export function NotesList({
               </span>
               <div className="min-w-0 flex-1">
                 <h2 className="truncate text-sm font-semibold text-fg">{note.title}</h2>
-                <p className="mt-0.5 break-words text-2xs text-fg-muted">
-                  {note.subject}
-                  {note.courseCode ? ` · ${note.courseCode}` : ''}
-                  {note.universities.length > 0 ? ` · ${note.universities.map((u) => u.code).join(', ')}` : ''}
-                  {note.seller && (
-                    <>
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-1 break-words text-2xs text-fg-muted">
+                  <span>
+                    {note.subject}
+                    {note.courseCode ? ` · ${note.courseCode}` : ''}
+                    {note.universities.length > 0 ? ` · ${note.universities.map((u) => u.code).join(', ')}` : ''}
+                  </span>
+                  {(note.isAnonymous || note.seller?.isAnonymous) ? (
+                    <span className="inline-flex items-center gap-1 text-fg-subtle">
                       {' · '}
+                      <UserRound className="h-3 w-3" aria-hidden="true" />
+                      {t('notes.anonymousStudent')}
+                    </span>
+                  ) : note.seller ? (
+                    <>
+                      <span>{' · '}</span>
                       <CreatorHandle nickname={note.seller.nickname} stats={note.seller.stats} />
+                      <ExchangeBadge countryCode={note.seller.exchangeCountry} />
                     </>
-                  )}
+                  ) : null}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">

@@ -77,7 +77,7 @@ export function LoginForm({ providers = [] }: { providers?: string[] }) {
   function finish(payload: { next?: { href?: unknown }; recoveryCodesRemaining?: unknown }) {
     const samePath = isSafeInternalPath;
 
-    const requested = params.get('next');
+    const requested = params.get('next') ?? params.get('redirect');
     const suggested = payload?.next?.href;
 
     toast.success(t('auth.login.welcomeBack'));

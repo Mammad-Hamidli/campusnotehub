@@ -38,10 +38,12 @@ export async function GET(request: NextRequest) {
             description: n.description,
             subject: n.subject,
             status: n.status,
+            isAnonymous: Boolean(n.isAnonymous),
             createdAt: n.createdAt,
             rejectionReason: n.rejectionReason,
             university: n.universityId ? (universities.get(n.universityId)?.code ?? null) : null,
-            seller: seller ? { nickname: seller.nickname, email: seller.email } : null,
+            // Admins always see the real author even for anonymous notes (audit requirement).
+            seller: seller ? { id: seller.id, nickname: seller.nickname, email: seller.email } : null,
             attachment: n.attachment
               ? { fileName: n.attachment.fileName, mime: n.attachment.mime, sizeBytes: n.attachment.sizeBytes }
               : null,

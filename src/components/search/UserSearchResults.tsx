@@ -6,6 +6,7 @@ import { Loader2, Search, UserRoundSearch } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { BackLink } from '@/components/ui/BackLink';
 import { HANDLE_FRAGMENT, Hit, SearchFollowButton, fetchUserPage, toFragment, type UserHit } from '@/components/dashboard/UserSearch';
+import { SearchRecommendations } from './SearchRecommendations';
 
 const PAGE_SIZE = 20;
 const DEBOUNCE_MS = 250;
@@ -100,6 +101,7 @@ export function UserSearchResults({ initialQuery }: { initialQuery: string }) {
       </div>
 
       <section className="mt-4" aria-live="polite" aria-busy={state.status === 'loading'}>
+        {fragment.length === 0 && state.status === 'idle' && <SearchRecommendations />}
         {state.status === 'loading' && (
           <div className="flex justify-center py-10">
             <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" aria-hidden="true" />

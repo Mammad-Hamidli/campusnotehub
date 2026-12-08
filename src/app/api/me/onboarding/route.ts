@@ -4,7 +4,8 @@ import { completeProfile, findUserById } from '@/lib/firebase/repositories/users
 import { findUniversityByCode } from '@/lib/firebase/repositories/reference';
 import { writeAuditLog } from '@/lib/firebase/repositories/audit';
 import { completeProfileSchema, splitFullName } from '@/server/validators/auth';
-import { hashEmail, hashPassword } from '@/lib/crypto/hash';
+import { hashEmail, hashPassword, hashPhone } from '@/lib/crypto/hash';
+import { checkSignupBlocked } from '@/lib/security/blocklist';
 import { isRecentSignIn } from '@/lib/auth/reauth';
 import { isPlaceholderEmail } from '@/lib/auth/username';
 import { sendVerificationEmail } from '@/lib/auth/email-verification';
@@ -85,6 +86,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const blocked = await checkSignupBlocked({ email: user.email, phone: input.phone });
+  if (blocked.blocked) {
+    return NextResponse.json({ error: 'verification.failure.generic' }, { status: 403 });
+  }
+
   const { firstName, lastName } = splitFullName(input.fullName);
   const result = await completeProfile(userId, {
     fullName: input.fullName,
@@ -92,6 +98,8 @@ export async function POST(request: NextRequest) {
     lastName,
     nickname: input.nickname,
     universityId: university.id,
+    exchangeCountry: input.universityId === 'EXCHANGE' ? (input.exchangeCountry ?? null) : null,
+    phone: { value: input.phone, hash: hashPhone(input.phone) },
     passwordHash: await hashPassword(input.password),
     email: needsEmail && input.email ? { value: input.email, hash: hashEmail(input.email) } : undefined,
   });
@@ -106,6 +114,16 @@ export async function POST(request: NextRequest) {
         field: 'nickname',
         fields: { nickname: ['auth.errors.nicknameTaken'] },
       },
+      { status: 409 },
+    );
+  }
+  if (result === 'phone') {
+    const message =
+      process.env.AUTH_COLLAPSE_SIGNUP_CONFLICTS === 'true'
+        ? 'auth.errors.credentialsUnavailable'
+        : 'auth.errors.phoneTaken';
+    return NextResponse.json(
+      { error: message, field: 'phone', fields: { phone: [message] } },
       { status: 409 },
     );
   }

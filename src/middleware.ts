@@ -298,6 +298,16 @@ export async function middleware(request: NextRequest) {
   };
 
   if (!session && !devBypass && PROTECTED.some((r) => r.test(pathname))) {
+    // Shared post links (/dashboard?post=<id>) open in guest read-only preview
+    // when the visitor has no refresh cookie.
+    const postParam = pathname === '/dashboard' ? request.nextUrl.searchParams.get('post') : null;
+    if (
+      postParam &&
+      /^[A-Za-z0-9_-]{1,64}$/.test(postParam) &&
+      !request.cookies.get('CH_AT')
+    ) {
+      return harden(NextResponse.redirect(new URL(`/post/${encodeURIComponent(postParam)}`, request.url)));
+    }
     /**
      * No valid access token. It may simply have expired (its cookie lives as
      * long as the 15-minute token), and the 30-day refresh token is scoped to

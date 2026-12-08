@@ -6,6 +6,8 @@ import { ArrowRight, Loader2, MessageCircle, Search, UserCheck, UserPlus, UserRo
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
+import { SearchRecommendations } from '@/components/search/SearchRecommendations';
 import type { ChatPeer } from '@/components/messages/MessagesPanel';
 
 export type UserHit = ChatPeer & { headline: string | null; following: boolean; requested: boolean; canFollow: boolean };
@@ -53,11 +55,13 @@ export async function fetchUserPage(
 export function UserSearch({
   onMessage,
   onPick,
+  onOpenProfile,
   autoFocus = false,
   className = '',
 }: {
   onMessage?: (user: UserHit) => void;
   onPick?: (user: UserHit) => void;
+  onOpenProfile?: (nickname: string) => void;
   autoFocus?: boolean;
   className?: string;
 }) {
@@ -195,6 +199,12 @@ export function UserSearch({
                 <div className="flex items-center gap-1 rounded-lg transition hover:bg-surface-muted">
                   <Link
                     href={`/u/${encodeURIComponent(user.nickname)}`}
+                    onClick={(e) => {
+                      if (onOpenProfile && window.innerWidth >= 768) {
+                        e.preventDefault();
+                        onOpenProfile(user.nickname);
+                      }
+                    }}
                     className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5"
                   >
                     <Hit user={user} />
@@ -227,6 +237,20 @@ export function UserSearch({
           {t('dashboard.search.viewAll')}
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
+      )}
+
+      {!typed && !onPick && (
+        <div className="mt-4">
+          <SearchRecommendations
+            onSelectUser={(nickname) => {
+              if (onOpenProfile && window.innerWidth >= 768) {
+                onOpenProfile(nickname);
+              } else {
+                window.location.href = `/u/${encodeURIComponent(nickname)}`;
+              }
+            }}
+          />
+        </div>
       )}
     </section>
   );
@@ -286,7 +310,10 @@ export function Hit({ user }: { user: UserHit }) {
     <>
       <UserAvatar nickname={user.nickname} src={user.avatarUrl} verified={user.isVerified} verifiedLabel={t('profile.verified')} size="sm" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-fg">@{user.nickname}</span>
+        <span className="flex items-center gap-1">
+          <span className="truncate text-sm font-medium text-fg">@{user.nickname}</span>
+          <ExchangeBadge countryCode={user.exchangeCountry} />
+        </span>
         {user.headline && <span className="block truncate text-2xs text-fg-muted">{user.headline}</span>}
       </span>
     </>

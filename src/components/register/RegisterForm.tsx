@@ -1,17 +1,18 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { GraduationCap, Loader2, ShieldAlert, ShieldCheck, UserPlus } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
 import { MENTOR_JOIN_PATH } from '@/lib/site';
+import { isSafeInternalPath } from '@/lib/security/safe-redirect';
 import { ProfileFields } from './ProfileFields';
 import { ErrorSummary } from './ErrorSummary';
 import { useUniversityAutoDetect } from './useUniversityAutoDetect';
 import { EMPTY_PROFILE, collectFingerprint, fieldErrorsFrom, validateProfile, type ProfileErrors, type ProfileForm } from './types';
-import { normalizeAzPhone } from '@/lib/auth/phone';
+import { normalizePhone } from '@/lib/auth/phone';
 import { GoogleMark } from '@/components/auth/GoogleMark';
 
 const PROVIDER_LABELS: Record<string, string> = { google: 'Google' };
@@ -35,6 +36,7 @@ export function RegisterForm({ providers }: { providers: string[] }) {
   const t = useT();
   const toast = useToast();
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const [form, setForm] = useState<ProfileForm>(EMPTY_PROFILE);
   const [errors, setErrors] = useState<ProfileErrors>({});
@@ -96,15 +98,11 @@ export function RegisterForm({ providers }: { providers: string[] }) {
           fullName: form.fullName.trim().replace(/\s+/g, ' '),
           nickname: form.nickname.trim(),
           universityId: form.universityId,
+          ...(form.universityId === 'EXCHANGE' && form.exchangeCountry
+            ? { exchangeCountry: form.exchangeCountry }
+            : {}),
           email: form.email.trim().toLowerCase(),
-          /*
-            Sent in E.164. validateProfile() above has already refused anything
-            normalizeAzPhone() cannot parse, so the `?? ''` is unreachable - it
-            is there so this expression is a string rather than `string | null`,
-            because a null would serialise into the body and be rejected by the
-            schema as a type error instead of as the empty field it really is.
-          */
-          phone: normalizeAzPhone(form.phone) ?? '',
+          phone: normalizePhone(form.phone, form.universityId === 'EXCHANGE') ?? '',
           password: form.password,
           locale: document.documentElement.lang || 'az',
           acceptTerms: form.acceptTerms,
@@ -152,7 +150,8 @@ export function RegisterForm({ providers }: { providers: string[] }) {
 
       submittedRef.current = true;
       toast.success(t('register.created'));
-      router.push('/dashboard');
+      const returnTo = searchParams.get('redirect') ?? searchParams.get('next');
+      router.push(isSafeInternalPath(returnTo) ? returnTo : '/dashboard');
     } catch {
       setFormError('errors.generic');
     } finally {

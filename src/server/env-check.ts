@@ -95,6 +95,10 @@ export function checkEnvironment(env: Env = process.env): { missing: string[]; d
     degraded.push('LIBRETRANSLATE_URL (not an http(s) URL; post translation is unavailable)');
   }
 
+  if (!has('NEXT_PUBLIC_VAPID_PUBLIC_KEY') || !has('VAPID_PRIVATE_KEY')) {
+    degraded.push('NEXT_PUBLIC_VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY (web push notifications are disabled)');
+  }
+
   if (degraded.length) console.warn(`[env] Degraded configuration: ${degraded.join('; ')}`);
   if (missing.length) {
     const message = `[env] Missing required configuration: ${missing.join(', ')}`;

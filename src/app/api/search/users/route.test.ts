@@ -78,6 +78,7 @@ describe('GET /api/search/users', () => {
         nickname: 'Aysel_01',
         avatarUrl: null,
         isVerified: false,
+        exchangeCountry: null,
         headline: null,
         following: false,
         requested: false,

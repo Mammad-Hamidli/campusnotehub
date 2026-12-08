@@ -47,14 +47,15 @@ export const dynamic = 'force-dynamic';
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; redirect?: string }>;
 }) {
-  const { next } = await searchParams;
+  const { next, redirect: redirectTo } = await searchParams;
+  const target = next ?? redirectTo;
   const viewer = await getViewer();
 
   if (viewer) {
     /** Same-origin paths only - `//host` and `/\host` would be open redirects. */
-    const safeNext = isSafeInternalPath(next) ? next : null;
+    const safeNext = isSafeInternalPath(target) ? target : null;
     redirect(safeNext ?? homePathFor(viewer));
   }
 

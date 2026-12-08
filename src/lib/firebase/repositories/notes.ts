@@ -1,8 +1,8 @@
 import { FieldValue } from 'firebase-admin/firestore';
-import type { NoteStatus } from '@/lib/enums';
+import { NoteStatus } from '@/lib/enums';
 import { adminDb } from '../admin.core';
 import { COLLECTIONS, SUBCOLLECTIONS } from '../collections';
-import { downloadAuthenticated, uploadBuffer } from '@/lib/cloudinary/server';
+import { deleteAuthenticated, downloadAuthenticated, uploadBuffer } from '@/lib/cloudinary/server';
 import { docToObject, docsToObjects, forFirestore } from '../convert';
 
 /**
@@ -38,6 +38,8 @@ export type NoteRecord = {
   language: string;
   academicYear: string | null;
   status: NoteStatus;
+  /** When true, author name/avatar are hidden from regular users while sellerId stays stored for Admin audit. */
+  isAnonymous?: boolean;
   fileKey: string;
   fileSha256: string;
   sizeBytes: number;
@@ -177,6 +179,7 @@ export async function createNote(params: {
   language: string;
   universityIds: string[];
   status: NoteStatus;
+  isAnonymous?: boolean;
   fileName: string;
   mime: string;
   sha256: string;
@@ -209,6 +212,7 @@ export async function createNote(params: {
     universityId: params.universityIds[0] ?? null,
     universityIds: params.universityIds,
     status: params.status,
+    isAnonymous: Boolean(params.isAnonymous),
     // `fileKey` stays the logical locator the rest of the code talks in; it is
     // now genuinely an object key, which is what the old comment anticipated.
     fileKey: storagePath,
@@ -246,6 +250,31 @@ export async function readNoteBytes(note: NoteRecord): Promise<Buffer> {
     resourceType: 'raw',
     version: note.attachment?.storageVersion ?? null,
   });
+}
+
+/**
+ * Allows an author to withdraw/delete their own note ONLY while it is still
+ * pending review (not yet approved/published).
+ */
+export async function deletePendingNote(
+  noteId: string,
+  sellerId: string,
+): Promise<'deleted' | 'not_found' | 'forbidden' | 'not_pending'> {
+  const ref = notes().doc(noteId);
+  const snap = await ref.get();
+  if (!snap.exists) return 'not_found';
+  const note = docToObject<NoteRecord>(snap) as NoteRecord;
+  if (note.sellerId !== sellerId) return 'forbidden';
+  if (note.status !== NoteStatus.PENDING_REVIEW) return 'not_pending';
+
+  const storagePath = note.attachment?.storagePath ?? note.fileKey;
+  if (storagePath) {
+    await deleteAuthenticated(storagePath, 'raw').catch((err) =>
+      console.error('[notes] could not delete withdrawn file', err),
+    );
+  }
+  await ref.delete();
+  return 'deleted';
 }
 
 export async function updateNote(id: string, patch: Record<string, unknown>): Promise<void> {

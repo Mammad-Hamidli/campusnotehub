@@ -109,6 +109,7 @@ export async function GET(request: NextRequest) {
     avatarUrl: visibleAvatar(user, auth.viewer, relationships.get(user.id)),
     isVerified: user.isVerified,
     headline: user.headline,
+    exchangeCountry: user.exchangeCountry ?? null,
     following: following[index],
     requested: requestedStates[index],
     canFollow: can(auth.viewer, 'users:follow'),

@@ -1,5 +1,5 @@
 import { ImageResponse } from 'next/og';
-import { SITE_NAME, SITE_URL } from '@/lib/seo/site';
+import { SITE_NAME } from '@/lib/seo/site';
 
 /**
  * The 1200x630 link-preview card (WhatsApp, Telegram, LinkedIn, X, Slack).
@@ -26,38 +26,28 @@ export default function OpenGraphImage() {
           height: '100%',
           display: 'flex',
           flexDirection: 'column',
-          justifyContent: 'space-between',
-          padding: '72px 80px',
-          background: '#FFFFFF',
-          color: '#121628',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 32,
+          background: '#0F1419',
+          color: '#F7FAFC',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 220,
+            height: 220,
+            borderRadius: 52,
+            background: '#FFFFFF',
+          }}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element -- satori, not the DOM */}
-          <img src={ICON_SRC} width={82} height={100} alt="" />
-          <div style={{ fontSize: 44, letterSpacing: -1 }}>{SITE_NAME}</div>
+          <img src={ICON_SRC} width={132} height={160} alt="" />
         </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', fontSize: 76, lineHeight: 1.1, letterSpacing: -2 }}>
-            <span>Notes, mentors and</span>
-            {/* Highlighter stroke: bleeds left so the letters stay on the text edge. */}
-            <span style={{ display: 'flex', alignSelf: 'flex-start', background: '#FFE36E', padding: '0 14px', marginLeft: -14 }}>
-              campus life
-            </span>
-          </div>
-          <div style={{ fontSize: 32, color: '#52586C', maxWidth: 900 }}>
-            Peer study notes, 1-on-1 mentorship and a verified campus feed for students in Azerbaijan.
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 26 }}>
-          <span style={{ color: '#2E3BEF' }}>{SITE_URL.host}</span>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <div style={{ width: 56, height: 10, background: '#2E3BEF', borderRadius: 5 }} />
-            <div style={{ width: 28, height: 10, background: '#C2410C', borderRadius: 5 }} />
-          </div>
-        </div>
+        <div style={{ fontSize: 64, fontWeight: 700, letterSpacing: -1.5 }}>{SITE_NAME}</div>
       </div>
     ),
     size,

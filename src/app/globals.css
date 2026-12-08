@@ -33,28 +33,26 @@
    * "System" is a stored preference that resolves to one of the two.
    */
   :root {
-    --canvas: 255 255 255; /* paper #FFFFFF */
-    --surface: 243 244 246; /* chalk #F3F4F6 */
-    --surface-muted: 234 236 240; /* #EAECF0 - hover / nested fill */
-    --surface-inset: 223 226 232; /* #DFE2E8 - wells, tracks */
+    --canvas: 244 246 250; /* #F4F6FA - soft slate-white ground */
+    --surface: 255 255 255; /* #FFFFFF - crisp elevated card surfaces */
+    --surface-muted: 241 245 249; /* #F1F5F9 - hover / nested fill */
+    --surface-inset: 226 232 240; /* #E2E8F0 - wells, tracks */
 
-    --fg: 18 22 40; /* ink #121628 - 17:1 on paper */
-    --fg-muted: 82 88 108; /* #52586C - 6.4:1 on chalk */
-    --fg-subtle: 112 118 138; /* #70768A - 4.5:1 on paper */
+    --fg: 15 23 42; /* #0F172A - deep slate ink */
+    --fg-muted: 71 85 105; /* #475569 */
+    --fg-subtle: 100 116 139; /* #64748B */
 
-    --edge: 228 231 236;
-    --edge-strong: 202 207 216;
+    --edge: 226 232 240; /* #E2E8F0 */
+    --edge-strong: 203 213 225; /* #CBD5E1 */
 
-    /* BALLPOINT - 7.0:1 on paper, 6.4:1 on chalk, so one value works as a
-       button fill behind white text and as link text on either ground. */
-    --accent: 46 59 239; /* #2E3BEF */
-    --accent-hover: 32 42 204;
-    --accent-soft: 236 238 255;
+    --accent: 37 99 235; /* #2563EB */
+    --accent-hover: 29 78 216;
+    --accent-soft: 239 246 255;
     --accent-fg: 255 255 255;
 
-    /* HIGHLIGHTER - a fill, never text. Ink sits on it at 15:1. */
-    --mark: 255 232 77; /* #FFE84D */
-    --mark-fg: 18 22 40;
+    /* HIGHLIGHTER - bright yellow active pill & Post CTA */
+    --mark: 250 204 21; /* #FACC15 */
+    --mark-fg: 15 20 25;
 
     /* LOGO ORANGE - darkened just enough to hold white text at 5.2:1. */
     --brand: 194 65 12; /* #C2410C */
@@ -87,25 +85,25 @@
    * is re-mixed to clear 5.5:1 on the tile surface; fills take ink-dark text.
    */
   [data-theme='dark'] {
-    --canvas: 11 13 22; /* #0B0D16 */
-    --surface: 21 24 36; /* #151824 */
-    --surface-muted: 29 33 47;
-    --surface-inset: 39 44 60;
+    --canvas: 15 20 25; /* #0F1419 - soft charcoal/slate dark ground (never #000) */
+    --surface: 26 32 44; /* #1A202C - elevated dark card surface */
+    --surface-muted: 30 36 48; /* #1E2430 */
+    --surface-inset: 45 55 72; /* #2D3748 */
 
-    --fg: 236 238 245;
-    --fg-muted: 164 170 188;
-    --fg-subtle: 120 127 147;
+    --fg: 247 250 252; /* #F7FAFC */
+    --fg-muted: 160 174 192; /* #A0AEC0 */
+    --fg-subtle: 113 128 150; /* #718096 */
 
-    --edge: 36 40 56;
-    --edge-strong: 54 60 80;
+    --edge: 45 55 72; /* #2D3748 */
+    --edge-strong: 74 85 104; /* #4A5568 */
 
-    --accent: 140 150 255; /* #8C96FF - 6.6:1 on the tile */
-    --accent-hover: 168 176 255;
-    --accent-soft: 30 34 72;
-    --accent-fg: 11 13 22;
+    --accent: 59 130 246; /* #3B82F6 */
+    --accent-hover: 96 165 250;
+    --accent-soft: 30 41 59;
+    --accent-fg: 255 255 255;
 
-    --mark: 240 222 90; /* #F0DE5A - toned down so it does not glare */
-    --mark-fg: 11 13 22;
+    --mark: 250 204 21; /* #FACC15 */
+    --mark-fg: 15 20 25;
 
     --brand: 239 123 60; /* #EF7B3C */
     --brand-hover: 244 145 91;
@@ -269,13 +267,12 @@
      shadow. A colour class added by a caller (`border-accent/30`) is inert
      here on purpose - tinted tiles carry meaning through their fill. */
   .card {
-    @apply rounded-2xl bg-surface;
+    @apply rounded-2xl border border-edge bg-surface shadow-raised;
   }
 
-  /* Menus, popovers, dropdowns: these float, so they are paper with a
-     shadow, which separates them from a chalk tile underneath. */
+  /* Menus, popovers, dropdowns: elevated surface with crisp border + shadow. */
   .overlay {
-    @apply rounded-xl bg-canvas shadow-overlay;
+    @apply rounded-xl border border-edge bg-surface shadow-overlay;
   }
 
   /* Fields are paper - white wells inside chalk tiles - so the place you

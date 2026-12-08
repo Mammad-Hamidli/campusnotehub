@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Loader2, Send } from 'lucide-react';
+import { Heart, Loader2, Send } from 'lucide-react';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { formatAge, formatDate } from '@/lib/i18n/dates';
 import { useToast } from '@/components/ui/Feedback';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
 import { FollowingBadge } from '@/components/social/Following';
 import { VerifiedBadge } from './VerificationBanner';
 
@@ -36,12 +37,15 @@ type ApiComment = {
   isDeleted: boolean;
   createdAt: string;
   parentId: string | null;
+  likeCount?: number;
+  likedByViewer?: boolean;
   author: {
     id: string;
     nickname: string;
     avatarUrl: string | null;
     isVerified: boolean;
     headline: string | null;
+    exchangeCountry?: string | null;
   };
 };
 
@@ -49,16 +53,23 @@ export function CommentThread({
   postId,
   onCountChange,
   readOnly = false,
+  guestMode = false,
+  onGuestInteract,
+  onOpenProfile,
 }: {
   postId: string;
   /** Lifts the new count so the card's counter stays in step. */
   onCountChange?: (count: number) => void;
   /** View-only viewer (unfinished quick-login profile): no comment box. */
   readOnly?: boolean;
+  guestMode?: boolean;
+  onGuestInteract?: () => void;
+  onOpenProfile?: (nickname: string) => void;
 }) {
   const { locale, t } = useLocale();
   const toast = useToast();
   const [comments, setComments] = useState<ApiComment[]>([]);
+  const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [body, setBody] = useState('');
@@ -131,6 +142,7 @@ export function CommentThread({
        */
       if (payload?.comment) {
         setComments((prev) => [...prev, payload.comment as ApiComment]);
+        setExpanded(true);
         onCountChange?.(payload.commentCount ?? comments.length + 1);
       }
       setBody('');
@@ -142,6 +154,63 @@ export function CommentThread({
       setPosting(false);
     }
   }
+
+  async function toggleCommentLike(comment: ApiComment) {
+    if (guestMode) {
+      onGuestInteract?.();
+      return;
+    }
+    if (readOnly || comment.isDeleted) return;
+    const next = !comment.likedByViewer;
+    const prevCount = comment.likeCount ?? 0;
+    setComments((prev) =>
+      prev.map((c) =>
+        c.id === comment.id
+          ? { ...c, likedByViewer: next, likeCount: Math.max(0, prevCount + (next ? 1 : -1)) }
+          : c,
+      ),
+    );
+    try {
+      const res = await fetch(
+        `/api/feed/${encodeURIComponent(postId)}/comments/${encodeURIComponent(comment.id)}/like`,
+        { method: next ? 'POST' : 'DELETE' },
+      );
+      if (!res.ok) throw new Error('failed');
+      const data = (await res.json().catch(() => null)) as { liked?: boolean; likeCount?: number } | null;
+      if (data && typeof data.likeCount === 'number') {
+        setComments((prev) =>
+          prev.map((c) =>
+            c.id === comment.id
+              ? { ...c, likedByViewer: Boolean(data.liked), likeCount: data.likeCount }
+              : c,
+          ),
+        );
+      }
+    } catch {
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === comment.id ? { ...c, likedByViewer: !next, likeCount: prevCount } : c,
+        ),
+      );
+      toast.error(t('feed.menu.likeFailed'));
+    }
+  }
+
+  const displayedComments = useMemo(() => {
+    if (expanded || comments.length <= 3) return comments;
+    return [...comments]
+      .filter((c) => !c.isDeleted)
+      .sort(
+        (a, b) =>
+          (b.likeCount ?? 0) - (a.likeCount ?? 0) ||
+          Date.parse(b.createdAt) - Date.parse(a.createdAt),
+      )
+      .slice(0, 3);
+  }, [comments, expanded]);
+
+  const hiddenCount = !expanded && comments.length > displayedComments.length
+    ? comments.length - displayedComments.length
+    : 0;
 
   const remaining = MAX_COMMENT - body.length;
   const canPost = body.trim().length > 0 && remaining >= 0 && !posting;
@@ -156,12 +225,21 @@ export function CommentThread({
         <p className="py-3 text-center text-xs text-fg-muted">{t('feed.commentEmpty')}</p>
       ) : (
         <ul className="space-y-3">
-          {comments.map((comment) => (
+          {displayedComments.map((comment) => (
             <li key={comment.id} className="flex gap-2.5">
               <Link
                 href={`/u/${encodeURIComponent(comment.author.nickname)}`}
                 tabIndex={-1}
                 aria-hidden="true"
+                onClick={(e) => {
+                  if (guestMode) {
+                    e.preventDefault();
+                    onGuestInteract?.();
+                  } else if (onOpenProfile && window.innerWidth >= 768) {
+                    e.preventDefault();
+                    onOpenProfile(comment.author.nickname);
+                  }
+                }}
                 className="shrink-0 rounded-full"
               >
                 <UserAvatar
@@ -176,11 +254,21 @@ export function CommentThread({
                 <div className="flex flex-wrap items-center gap-x-1.5">
                   <Link
                     href={`/u/${encodeURIComponent(comment.author.nickname)}`}
+                    onClick={(e) => {
+                      if (guestMode) {
+                        e.preventDefault();
+                        onGuestInteract?.();
+                      } else if (onOpenProfile && window.innerWidth >= 768) {
+                        e.preventDefault();
+                        onOpenProfile(comment.author.nickname);
+                      }
+                    }}
                     className="truncate text-xs font-semibold text-fg underline-offset-2 hover:underline"
                   >
                     @{comment.author.nickname}
                   </Link>
                   <VerifiedBadge verified={comment.author.isVerified} />
+                  <ExchangeBadge countryCode={comment.author.exchangeCountry} />
                   <FollowingBadge nickname={comment.author.nickname} />
                   <time
                     dateTime={comment.createdAt}
@@ -198,12 +286,48 @@ export function CommentThread({
                   {comment.isDeleted ? t('feed.commentDeleted') : comment.body}
                 </p>
               </div>
+              {!comment.isDeleted && (
+                <button
+                  type="button"
+                  onClick={() => void toggleCommentLike(comment)}
+                  disabled={!guestMode && readOnly}
+                  aria-pressed={Boolean(comment.likedByViewer)}
+                  aria-label={`${t('feed.like')}, ${comment.likeCount ?? 0}`}
+                  className={`mt-1 flex shrink-0 items-center gap-1 self-start rounded-full px-1.5 py-1 text-2xs transition-colors hover:bg-fg/[0.06] disabled:opacity-50 ${
+                    comment.likedByViewer ? 'text-danger' : 'text-fg-subtle'
+                  }`}
+                >
+                  <Heart
+                    className={`h-3.5 w-3.5 ${comment.likedByViewer ? 'fill-current' : ''}`}
+                    aria-hidden="true"
+                  />
+                  {(comment.likeCount ?? 0) > 0 && (
+                    <span className="tabular">{comment.likeCount}</span>
+                  )}
+                </button>
+              )}
             </li>
           ))}
         </ul>
       )}
 
-      {readOnly ? (
+      {hiddenCount > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="mt-2.5 text-xs font-semibold text-accent hover:underline"
+        >
+          {t('feed.viewMoreComments', { count: hiddenCount })}
+        </button>
+      )}
+
+      {guestMode ? (
+        <p className="mt-3 text-xs text-fg-muted">
+          <button type="button" onClick={onGuestInteract} className="font-semibold text-accent hover:underline">
+            {t('guest.signInToInteract')}
+          </button>
+        </p>
+      ) : readOnly ? (
         <p className="mt-3 text-xs text-fg-muted">
           <Link href="/onboarding" className="font-semibold text-accent hover:underline">
             {t('onboarding.finishToJoin')}

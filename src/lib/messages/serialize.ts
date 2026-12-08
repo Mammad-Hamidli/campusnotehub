@@ -8,6 +8,7 @@ export type ChatPeer = {
   nickname: string;
   avatarUrl: string | null;
   isVerified: boolean;
+  exchangeCountry?: string | null;
 };
 
 export type ChatMessage = {
@@ -25,6 +26,7 @@ export function chatPeer(user: UserRecord, viewer: VisibilityViewer, relationshi
     nickname: user.nickname,
     avatarUrl: visibleAvatar(user, viewer, relationship),
     isVerified: user.isVerified,
+    exchangeCountry: user.exchangeCountry ?? null,
   };
 }
 

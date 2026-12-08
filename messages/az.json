@@ -28,7 +28,10 @@
       "minutes": "{count} dəq",
       "hours": "{count} saat",
       "days": "{count} gün"
-    }
+    },
+    "loadMore": "Daha çox yüklə",
+    "previous": "Əvvəlki",
+    "next": "Növbəti"
   },
   "nav": {
     "feed": "Lent",
@@ -178,7 +181,11 @@
       "personalEmailHint": "Universitet e-poçtu tələb olunmur — istənilən şəxsi ünvan olar.",
       "quickHint": "Tez qeydiyyatdan sonra profilini tamamlayana qədər hesab yalnız baxış rejimində olur.",
       "mentorHint": "Tələbə deyil, mentorsan?",
-      "mentorCta": "Mentor olmaq üçün müraciət et"
+      "mentorCta": "Mentor olmaq üçün müraciət et",
+      "country": "Ölkə",
+      "countryPlaceholder": "Ölkə seçin və ya axtarın...",
+      "noCountryMatch": "Ölkə tapılmadı",
+      "phoneHintExchange": "Mübadilə tələbələri üçün beynəlxalq formatda mobil nömrə (məs: +90 555 123 45 67)."
     },
     "login": {
       "title": "Xoş gəlmisiniz",
@@ -533,7 +540,16 @@
     "focus": {
       "back": "Lentə qayıt",
       "missing": "Bu paylaşım artıq mövcud deyil və ya ona baxmaq icazəniz yoxdur."
-    }
+    },
+    "likesWord": "bəyənmə",
+    "likesModalTitle": "Bəyənənlər",
+    "noLikesYet": "Hələ bəyənmə yoxdur.",
+    "viewMoreComments": "Daha çox şərh göstər ({count})",
+    "storiesTitle": "İzlədiklərin",
+    "findStudents": "Tap",
+    "newPost": "Yeni paylaşım",
+    "openImage": "Şəkli böyüt",
+    "lightboxLabel": "Şəkil önizləməsi"
   },
   "notes": {
     "title": "UniNotes",
@@ -608,7 +624,9 @@
       "selected": "{name} ({size})",
       "universitiesHint": "Konspektin aid olduğu bütün universitetləri seçin (10-a qədər).",
       "titleFromFile": "Fayl adından dolduruldu — istədiyiniz kimi dəyişin.",
-      "blockedTitle": "Hələ konspekt paylaşa bilməzsiniz"
+      "blockedTitle": "Hələ konspekt paylaşa bilməzsiniz",
+      "anonymousLabel": "Anonim paylaş",
+      "anonymousHint": "Adınız və profil şəkliniz digər tələbələrdən gizlədiləcək. Adminlər audit üçün görə bilər."
     },
     "errors": {
       "duplicate": "Eyni fayl artıq platformada mövcuddur",
@@ -642,7 +660,17 @@
       "removed": "Saxlanılanlardan çıxarıldı.",
       "failed": "Saxlanılanlar yenilənmədi. Yenidən cəhd edin."
     },
-    "signInToDownload": "Yükləmək üçün daxil olun"
+    "signInToDownload": "Yükləmək üçün daxil olun",
+    "anonymousStudent": "Anonim Tələbə",
+    "searchPlaceholder": "Qeydləri ad, fənn, kod və ya təsvirə görə axtar...",
+    "searchEmpty": "Axtarışınıza uyğun qeyd tapılmadı.",
+    "pendingSectionTitle": "Təsdiq gözləyən qeydlərim",
+    "pendingBadge": "Gözləmədə",
+    "withdrawButton": "Geri çək / Ləğv et",
+    "withdrawTitle": "Göndərişi geri çək",
+    "withdrawConfirm": "Bu gözləyən qeydi ləğv etmək istədiyinizə əminsiniz? Qeyd silinəcək.",
+    "withdrawn": "Qeyd uğurla geri çəkildi.",
+    "withdrawNotPending": "Yalnız təsdiq gözləyən qeydləri geri çəkmək mümkündür."
   },
   "mentors": {
     "payment": {
@@ -1950,7 +1978,13 @@
         "PRIVATE_hint": "Heç kim görməyəcək"
       },
       "avatar": "Profil şəkli",
-      "avatarHint": "Digərləri əvəzinə baş hərflərinizi görür"
+      "avatarHint": "Digərləri əvəzinə baş hərflərinizi görür",
+      "locationTitle": "Məkan və yaxınlıq kəşfi",
+      "locationDescription": "Yaxınlıqdakı tələbələr bölməsində görünüb-görünməməyini idarə et.",
+      "showLocation": "Məkanımı göstər və yaxınlıqda kəşfə icazə ver",
+      "showLocationHint": "Söndürdükdə brauzer icazəsi olsa belə məkanın hamıdan gizlənir.",
+      "locationOnFile": "Təxmini məkan yadda saxlanılıb",
+      "locationNotSet": "Məkan hələ paylaşılmayıb"
     },
     "theme": {
       "label": "Mövzu",
@@ -2166,7 +2200,11 @@
       "remove": "Sil",
       "updated": "Profil şəkli yeniləndi",
       "removed": "Profil şəkli silindi"
-    }
+    },
+    "message": "Mesaj yaz",
+    "connectionsMutualOnly": "İzləyici və izlənilən siyahılarını yalnız qarşılıqlı izləşən istifadəçilər görə bilər.",
+    "noFollowers": "Hələ izləyici yoxdur.",
+    "noFollowing": "Hələ heç kim izlənilmir."
   },
   "legal": {
     "onThisPage": "Bu səhifədə",
@@ -2369,7 +2407,23 @@
   "search": {
     "title": "Axtarış nəticələri",
     "shownSoFar": "Hələlik {count} göstərilir",
-    "loadMore": "Daha çox yüklə"
+    "loadMore": "Daha çox yüklə",
+    "nearbyTitle": "Yaxınlıqdakı tələbələr",
+    "contactsTitle": "Kontaktlardan tapılanlar",
+    "enableLocation": "Məkanı aç",
+    "refreshLocation": "Məkanı yenilə",
+    "locationPrompt": "Yaxınlıqdakı tələbələri görmək üçün brauzer məkan icazəsini verin.",
+    "locationHiddenHint": "Yaxınlıqdakı kəşfiyyat gizlilik ayarlarında söndürülüb.",
+    "nearbyEmpty": "Yaxınlıqda hələ başqa tələbə tapılmadı.",
+    "locationSaved": "Təxmini məkan yeniləndi.",
+    "locationDenied": "Məkan icazəsi verilmədi.",
+    "locationUnsupported": "Bu brauzer məkan paylaşımını dəstəkləmir.",
+    "syncContacts": "Kontaktları yoxla",
+    "contactsPrompt": "Telefon nömrəsi ilə qeydiyyatdan keçən tanışlarını tap.",
+    "contactsEmpty": "Kontaktlarından uyğun hesab tapılmadı.",
+    "contactsManualHint": "Dostlarının telefon nömrələrini daxil et (hər sətirdə bir nömrə). Nömrələr saxlanmır, yalnız hash ilə yoxlanır.",
+    "findMatches": "Uyğunları tap",
+    "contactsSynced": "{count} tanış tapıldı."
   },
   "pwa": {
     "install": "Tətbiqi yüklə",
@@ -2380,5 +2434,25 @@
     "iosStep2": "«Əsas ekrana əlavə et» seçimini seç.",
     "iosNote": "iPhone-da yalnız Safari brauzeri ilə işləyir.",
     "otherSteps": "Brauzer menyusunu aç və «Tətbiqi yüklə» ya da «Əsas ekrana əlavə et» seçimini seç."
+  },
+  "guest": {
+    "signInToInteract": "Şərh yazmaq və ya bəyənmək üçün daxil olun",
+    "previewBanner": "Oxu rejimində baxırsınız. Bəyənmək, şərh yazmaq və ya izləmək üçün daxil olun."
+  },
+  "push": {
+    "bannerTitle": "Bildirişləri aktiv et",
+    "bannerBody": "Yeni mesajlar, bəyənmələr və şərhlər haqqında dərhal xəbər al.",
+    "iosTitle": "iPhone bildirişləri",
+    "iosGuide": "iPhone-da bildiriş almaq üçün Safari-də Paylaş → Əsas ekrana əlavə et seçin.",
+    "settingsTitle": "Push bildirişləri",
+    "settingsDescription": "Tətbiq bağlı olduqda belə Android və iPhone (Ana ekran tətbiqi) cihazlarına anlıq bildiriş göndərir.",
+    "enable": "Aktiv et",
+    "disable": "Söndür",
+    "enabled": "Push bildirişləri aktiv edildi.",
+    "disabled": "Push bildirişləri söndürüldü.",
+    "denied": "Brauzer bildiriş icazəsini bloklayıb. Cihaz ayarlarından icazə verin.",
+    "prodOnly": "Service worker yalnız production build-də işləyir.",
+    "unsupported": "Bu brauzer push bildirişlərini dəstəkləmir.",
+    "failed": "Push bildirişi aktiv edilə bilmədi."
   }
 }

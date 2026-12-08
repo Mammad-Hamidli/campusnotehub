@@ -12,6 +12,7 @@ import {
   Download,
   KeyRound,
   Loader2,
+  MapPin,
   Monitor,
   Moon,
   Palette,
@@ -30,7 +31,9 @@ import { VerificationSection, type IdentityState } from './VerificationSection';
 import { DeletionRequestCard } from './DeletionRequestCard';
 import { DevicesPanel } from './DevicesPanel';
 import { AvatarUploader } from '@/components/profile/AvatarUploader';
+import { CountrySelect } from '@/components/ui/CountrySelect';
 import { CourseTeacherSettings } from './CourseTeacherSettings';
+import { PushSettingsCard } from './PushSettingsCard';
 
 type Section = 'profile' | 'verification' | 'privacy' | 'appearance' | 'account';
 
@@ -45,9 +48,12 @@ export type SettingsData = {
   headline: string;
   bio: string;
   universityId: string;
+  exchangeCountry: string;
   graduationYear: string;
   graduationMonth: string;
   isVerified: boolean;
+  showLocation: boolean;
+  hasLocation?: boolean;
   privacy: {
     showAvatar: Visibility;
     showRealName: Visibility;
@@ -95,9 +101,12 @@ const EMPTY: SettingsData = {
   headline: '',
   bio: '',
   universityId: '',
+  exchangeCountry: '',
   graduationYear: '',
   graduationMonth: '',
   isVerified: false,
+  showLocation: true,
+  hasLocation: false,
   privacy: {
     showAvatar: 'PUBLIC',
     showRealName: 'VERIFIED_ONLY',
@@ -181,9 +190,12 @@ export function SettingsView() {
           headline: u.headline ?? '',
           bio: u.bio ?? '',
           universityId: u.university?.code ?? '',
+          exchangeCountry: u.exchangeCountry ?? '',
           graduationYear: u.graduationYear ? String(u.graduationYear) : '',
           graduationMonth: u.graduationMonth ? String(u.graduationMonth) : '',
           isVerified: Boolean(u.isVerified),
+          showLocation: u.showLocation !== false,
+          hasLocation: Boolean(u.hasLocation),
           privacy: {
             showAvatar: asVisibility(u.showAvatar, EMPTY.privacy.showAvatar),
             showRealName: asVisibility(u.showRealName, EMPTY.privacy.showRealName),
@@ -259,6 +271,9 @@ export function SettingsView() {
 
       if (data.nickname.trim() !== baseline.nickname.trim()) patch.nickname = data.nickname.trim();
       if (data.universityId !== baseline.universityId && data.universityId) patch.universityId = data.universityId;
+      if (data.exchangeCountry !== baseline.exchangeCountry) {
+        patch.exchangeCountry = data.universityId === 'EXCHANGE' && data.exchangeCountry ? data.exchangeCountry : null;
+      }
       if (data.graduationYear !== baseline.graduationYear) {
         patch.graduationYear = data.graduationYear ? Number(data.graduationYear) : null;
       }
@@ -268,6 +283,7 @@ export function SettingsView() {
       if (data.fullName.trim() !== baseline.fullName.trim()) patch.fullName = data.fullName.trim();
       if (data.headline.trim() !== baseline.headline.trim()) patch.headline = data.headline.trim();
       if (data.bio.trim() !== baseline.bio.trim()) patch.bio = data.bio.trim();
+      if (data.showLocation !== baseline.showLocation) patch.showLocation = data.showLocation;
 
       for (const key of [
         'showAvatar',
@@ -336,38 +352,37 @@ export function SettingsView() {
     setData((prev) => ({ ...prev, privacy: { ...prev.privacy, ...next } }));
 
   return (
-    <div className="min-h-dvh">
-      <header className="sticky top-0 z-30 border-b border-edge bg-canvas/85 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-shell items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
+    <div className="min-h-dvh overflow-x-clip">
+      <header className="sticky top-0 z-30 border-b border-edge bg-surface/90 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-shell items-center justify-between gap-3 px-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Logo href="/dashboard" />
-            <ChevronRight className="h-3.5 w-3.5 text-fg-subtle" aria-hidden="true" />
-            <span className="text-sm font-medium text-fg">{t('settings.title')}</span>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden="true" />
+            <span className="truncate text-sm font-medium text-fg">{t('settings.title')}</span>
           </div>
           <BackLink fallbackHref="/dashboard" />
         </div>
       </header>
 
-      <div className="mx-auto max-w-shell px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-shell px-3 py-5 sm:px-6 sm:py-8 lg:px-8">
         {/* minmax(0,1fr), not 1fr: a grid track defaults to min-content, so a
             wide child (a table, a long unbroken string) stretches the column
             past the viewport instead of scrolling inside it. */}
-        <div className="grid gap-8 lg:grid-cols-[13rem_minmax(0,1fr)]">
-          {/* Section nav. Horizontal scroll on mobile rather than a select:
-              four items fit, and a dropdown hides where you are. */}
-          <nav aria-label={t('settings.title')} className="lg:sticky lg:top-20 lg:self-start">
-            <ul className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:flex-col lg:overflow-visible">
+        <div className="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
+          {/* Section nav. Horizontal scroll pills on mobile, vertical rail on desktop. */}
+          <nav aria-label={t('settings.title')} className="min-w-0 lg:sticky lg:top-20 lg:self-start">
+            <ul className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] lg:flex-col lg:gap-1 lg:overflow-visible">
               {SECTIONS.map(({ id, icon: Icon }) => (
                 <li key={id} className="shrink-0 lg:w-full">
                   <button
                     type="button"
                     onClick={() => setSection(id)}
                     aria-current={section === id ? 'page' : undefined}
-                    className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm
-                                transition-colors duration-150 ${
+                    className={`flex w-full items-center gap-2 rounded-full border px-3.5 py-2 text-sm
+                                transition-colors duration-150 lg:rounded-lg lg:border-0 lg:px-3 ${
                                   section === id
-                                    ? 'bg-surface-inset font-medium text-fg'
-                                    : 'text-fg-muted hover:bg-surface-muted hover:text-fg'
+                                    ? 'border-mark bg-mark font-medium text-mark-fg lg:bg-surface-inset lg:text-fg'
+                                    : 'border-edge bg-surface text-fg-muted hover:bg-surface-muted hover:text-fg lg:bg-transparent'
                                 }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -422,7 +437,17 @@ export function SettingsView() {
               />
             )}
             {section === 'privacy' && (
-              <PrivacySection privacy={data.privacy} onChange={patchPrivacy} />
+              <PrivacySection
+                privacy={data.privacy}
+                showLocation={data.showLocation}
+                hasLocation={Boolean(data.hasLocation)}
+                onChange={patchPrivacy}
+                onToggleLocation={(next) => patch({ showLocation: next })}
+                onLocationSaved={() => {
+                  setData((prev) => ({ ...prev, hasLocation: true }));
+                  setBaseline((prev) => ({ ...prev, hasLocation: true }));
+                }}
+              />
             )}
             {section === 'appearance' && <AppearanceSection />}
             {section === 'account' && <AccountSection />}
@@ -439,8 +464,8 @@ export function SettingsView() {
       {(dirty || saveError !== null) &&
         section !== 'appearance' &&
         section !== 'verification' && (
-        <div className="sticky bottom-0 z-30 border-t border-edge bg-surface/95 backdrop-blur">
-          <div className="mx-auto flex max-w-shell items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+        <div className="sticky bottom-0 z-30 border-t border-edge bg-surface/95 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur">
+          <div className="mx-auto flex max-w-shell flex-wrap items-center justify-between gap-3 px-3 py-3 sm:px-6 lg:px-8">
             <p className="text-xs text-fg-muted" aria-live="polite">
               {saveError ? (
                 // A failure must be visible. The previous version could not
@@ -559,7 +584,13 @@ function ProfileSection({
             id="university"
             value={data.universityId}
             disabled={universityLocked}
-            onChange={(e) => onChange({ universityId: e.target.value })}
+            onChange={(e) => {
+              const nextUni = e.target.value;
+              onChange({
+                universityId: nextUni,
+                ...(nextUni !== 'EXCHANGE' ? { exchangeCountry: '' } : {}),
+              });
+            }}
             className="input appearance-none disabled:cursor-not-allowed disabled:opacity-70"
           >
             {/* Without a blank option an account with no university showed the
@@ -569,11 +600,22 @@ function ProfileSection({
             </option>
             {UNIVERSITIES.map((uni) => (
               <option key={uni.id} value={uni.id}>
-                {uni.id} — {uni.az}
+                {uni.id === 'EXCHANGE' ? uni.en : `${uni.id} — ${uni.az}`}
               </option>
             ))}
           </select>
         </Row>
+
+        {data.universityId === 'EXCHANGE' && (
+          <Row label={t('auth.register.country')} htmlFor="exchangeCountry">
+            <CountrySelect
+              id="exchangeCountry"
+              value={data.exchangeCountry}
+              disabled={universityLocked}
+              onChange={(code) => onChange({ exchangeCountry: code })}
+            />
+          </Row>
+        )}
 
         <Row label={t('auth.register.graduationDate')} htmlFor="gradYear">
           <div className="grid grid-cols-2 gap-2">
@@ -621,12 +663,53 @@ function ProfileSection({
 
 function PrivacySection({
   privacy,
+  showLocation,
+  hasLocation,
   onChange,
+  onToggleLocation,
+  onLocationSaved,
 }: {
   privacy: SettingsData['privacy'];
+  showLocation: boolean;
+  hasLocation: boolean;
   onChange: (patch: Partial<SettingsData['privacy']>) => void;
+  onToggleLocation: (next: boolean) => void;
+  onLocationSaved: () => void;
 }) {
   const t = useT();
+  const toast = useToast();
+  const [locating, setLocating] = useState(false);
+
+  function shareLocation() {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      toast.error(t('search.locationUnsupported'));
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const res = await fetch('/api/me/location', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+          });
+          if (!res.ok) throw new Error('failed');
+          onLocationSaved();
+          toast.success(t('search.locationSaved'));
+        } catch {
+          toast.error(t('errors.generic'));
+        } finally {
+          setLocating(false);
+        }
+      },
+      () => {
+        setLocating(false);
+        toast.error(t('search.locationDenied'));
+      },
+      { enableHighAccuracy: false, timeout: 10_000 },
+    );
+  }
 
   const fields = [
     { key: 'showAvatar', labelKey: 'settings.privacy.avatar', hintKey: 'settings.privacy.avatarHint' },
@@ -639,7 +722,48 @@ function PrivacySection({
   ] as const;
 
   return (
-    <Card title={t('settings.privacy.title')} description={t('settings.privacy.description')}>
+    <>
+      <Card title={t('settings.privacy.locationTitle')} description={t('settings.privacy.locationDescription')}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-fg">{t('settings.privacy.showLocation')}</p>
+            <p className="mt-0.5 text-xs text-fg-muted">{t('settings.privacy.showLocationHint')}</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showLocation}
+            onClick={() => onToggleLocation(!showLocation)}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+              showLocation ? 'bg-accent' : 'bg-surface-inset'
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                showLocation ? 'translate-x-5' : 'translate-x-0.5'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex flex-col items-stretch justify-between gap-3 border-t border-edge pt-4 sm:flex-row sm:items-center">
+          <span className="inline-flex items-center gap-1.5 text-xs text-fg-muted">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+            {t(hasLocation ? 'settings.privacy.locationOnFile' : 'settings.privacy.locationNotSet')}
+          </span>
+          <button
+            type="button"
+            onClick={shareLocation}
+            disabled={locating}
+            className="btn-secondary h-9 w-full justify-center text-xs sm:h-8 sm:w-auto"
+          >
+            {locating && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+            {t(hasLocation ? 'search.refreshLocation' : 'search.enableLocation')}
+          </button>
+        </div>
+      </Card>
+
+      <Card title={t('settings.privacy.title')} description={t('settings.privacy.description')}>
       <p className="rounded-lg bg-surface-muted px-3 py-2.5 text-xs leading-relaxed text-fg-muted">
         {t('settings.privacy.note')}
       </p>
@@ -648,7 +772,7 @@ function PrivacySection({
         {fields.map(({ key, labelKey, ...rest }) => (
           <li
             key={key}
-            className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-1"
+            className="flex flex-col items-stretch gap-2.5 py-3.5 first:pt-1 sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="min-w-0">
               <p id={`privacy-${key}`} className="text-sm font-medium text-fg">
@@ -667,6 +791,7 @@ function PrivacySection({
         ))}
       </ul>
     </Card>
+    </>
   );
 }
 
@@ -781,6 +906,8 @@ function AccountSection() {
 
   return (
     <>
+      <PushSettingsCard />
+
       <Card title={t('settings.account.title')} description={t('settings.account.description')}>
         <ul className="divide-y divide-edge">
           {actions.map(({ icon: Icon, labelKey, href, ...rest }) => (
@@ -825,12 +952,12 @@ function Card({
   children: ReactNode;
 }) {
   return (
-    <section className="card p-6">
-      <div className="mb-5">
+    <section className="card p-4 sm:p-6">
+      <div className="mb-4 sm:mb-5">
         <h2 className="text-md font-medium tracking-tight text-fg">{title}</h2>
         {description && <p className="mt-1 text-xs text-fg-muted">{description}</p>}
       </div>
-      <div className="space-y-5">{children}</div>
+      <div className="space-y-4 sm:space-y-5">{children}</div>
     </section>
   );
 }
@@ -848,7 +975,7 @@ function Row({
 }) {
   return (
     <div className="grid gap-1.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:items-start sm:gap-4">
-      <label htmlFor={htmlFor} className="pt-2 text-sm font-medium text-fg">
+      <label htmlFor={htmlFor} className="text-sm font-medium text-fg sm:pt-2">
         {label}
       </label>
       <div className="min-w-0">

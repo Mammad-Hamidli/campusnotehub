@@ -21,12 +21,13 @@ import { formatAge, formatDate } from '@/lib/i18n/dates';
 import { useConfirm, useToast } from '@/components/ui/Feedback';
 import { Menu, MenuItem } from '@/components/ui/Menu';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
 import { PASSIVE_HEADER } from '@/components/auth/SessionKeeper';
 import { useLiveNotifications } from '@/components/notifications/LiveNotifications';
 import { UserSearch } from '@/components/dashboard/UserSearch';
 
 /** The other person in a conversation, as the API returns them. */
-export type ChatPeer = { id: string; nickname: string; avatarUrl: string | null; isVerified: boolean };
+export type ChatPeer = { id: string; nickname: string; avatarUrl: string | null; isVerified: boolean; exchangeCountry?: string | null };
 
 type InboxItem = {
   peer: ChatPeer;
@@ -228,6 +229,7 @@ export function MessagesPanel({
                         <span className={`truncate text-sm ${item.unread > 0 ? 'font-semibold text-fg' : 'font-medium text-fg'}`}>
                           @{item.peer.nickname}
                         </span>
+                        <ExchangeBadge countryCode={item.peer.exchangeCountry} />
                         {item.state === 'REQUEST_OUT' && (
                           <span className="shrink-0 rounded border border-edge px-1 text-2xs text-fg-subtle">
                             {t('messages.pending')}
@@ -591,6 +593,7 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
         <Link href={`/u/${encodeURIComponent(shown.nickname)}`} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-0.5">
           <UserAvatar nickname={shown.nickname} src={shown.avatarUrl} verified={shown.isVerified} verifiedLabel={t('profile.verified')} size="sm" />
           <span className="truncate text-sm font-semibold text-fg">@{shown.nickname}</span>
+          <ExchangeBadge countryCode={shown.exchangeCountry} />
         </Link>
         {meta && meta.state !== 'REQUEST_IN' && !meta.blockedByMe && (
           <Menu

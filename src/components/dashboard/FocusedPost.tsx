@@ -29,12 +29,14 @@ export function FocusedPost({
   readOnly,
   onClose,
   onDeleted,
+  onOpenProfile,
 }: {
   postId: string;
   viewerId: string;
   readOnly: boolean;
   onClose: () => void;
   onDeleted: (postId: string) => void;
+  onOpenProfile?: (nickname: string) => void;
 }) {
   const t = useT();
   const [state, setState] = useState<State>({ status: 'loading' });
@@ -70,6 +72,7 @@ export function FocusedPost({
           post={state.post}
           viewerId={viewerId}
           readOnly={readOnly}
+          onOpenProfile={onOpenProfile}
           defaultShowComments
           onDeleted={onDeleted}
         />

@@ -102,6 +102,10 @@ function selfProjection(user: UserRecord) {
     showFaculty: user.showFaculty,
     showGraduationYear: user.showGraduationYear,
     showAvatar: user.showAvatar ?? 'PUBLIC',
+    showLocation: user.showLocation !== false,
+    hasLocation: typeof user.locationLat === 'number' && typeof user.locationLng === 'number',
+    locationCity: user.locationCity ?? null,
+    exchangeCountry: user.exchangeCountry ?? null,
     hashtagTemplates: user.hashtagTemplates ?? [],
   };
 }
@@ -272,6 +276,8 @@ const patchSchema = z
     showFaculty: z.nativeEnum(FieldVisibility).optional(),
     showGraduationYear: z.nativeEnum(FieldVisibility).optional(),
     showAvatar: z.nativeEnum(FieldVisibility).optional(),
+    showLocation: z.boolean().optional(),
+    exchangeCountry: z.string().trim().length(2).toUpperCase().nullable().optional(),
   })
   .refine(
     (d) => d.facultySlug !== FACULTY_OTHER || Boolean(d.facultyOther?.trim()),
@@ -340,6 +346,9 @@ export async function PATCH(request: NextRequest) {
     if (input[key] !== undefined) data[key] = input[key];
   }
 
+  if (input.showLocation !== undefined) data.showLocation = input.showLocation;
+  if (input.exchangeCountry !== undefined) data.exchangeCountry = input.exchangeCountry;
+
   if (input.graduationYear !== undefined) data.graduationYear = input.graduationYear;
   if (input.graduationMonth !== undefined) data.graduationMonth = input.graduationMonth;
 
@@ -360,6 +369,7 @@ export async function PATCH(request: NextRequest) {
         );
       }
       data.universityId = university.id;
+      if (university.code !== 'EXCHANGE') data.exchangeCountry = null;
     }
   }
 
