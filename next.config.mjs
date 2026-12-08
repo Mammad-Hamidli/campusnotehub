@@ -22,6 +22,12 @@ const securityHeaders = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Identifies this deploy. Inlined into the client bundle AND read by the
+  // server (/api/version, /sw.js), so an installed PWA can tell it is stale.
+  env: {
+    NEXT_PUBLIC_BUILD_ID:
+      process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || String(Date.now()),
+  },
   reactStrictMode: true,
   poweredByHeader: false,
   async headers() {

@@ -1,0 +1,53 @@
+/**
+ * The PWA service worker, served dynamically so its bytes change on EVERY
+ * deploy (the build id is embedded). Browsers - Android Chrome and iOS Safari
+ * alike - re-fetch this URL on launch and compare bytes; a difference installs
+ * the new worker, which takes over at once (skipWaiting + claim) and tells
+ * open pages to reload. That is how already-installed apps pick up updates.
+ *
+ * It deliberately caches no app pages or API responses: the app is
+ * authenticated and always served fresh from the network. It only supplies an
+ * offline fallback page so a launch without signal does not show a browser error.
+ */
+export const dynamic = 'force-dynamic';
+
+const script = (buildId: string) => `/* campusnotehub service worker - build ${buildId} */
+const BUILD = ${JSON.stringify(buildId)};
+const CACHE = 'cnh-offline-' + BUILD;
+const OFFLINE_HTML = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline</title><style>body{font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;margin:0;background:#0B0D16;color:#fff}button{margin-top:16px;padding:10px 20px;border:0;border-radius:999px;font-size:16px}</style></head><body><div><h1>You are offline</h1><p>Check your connection and try again.</p><button onclick="location.reload()">Retry</button></div></body></html>';
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+  event.waitUntil(caches.open(CACHE).then((c) => c.put('/__offline', new Response(OFFLINE_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    await self.clients.claim();
+    const clients = await self.clients.matchAll({ type: 'window' });
+    clients.forEach((client) => client.postMessage({ type: 'CNH_UPDATED', build: BUILD }));
+  })());
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.mode !== 'navigate') return;
+  event.respondWith(fetch(event.request).catch(async () => (await caches.match('/__offline')) || Response.error()));
+});
+`;
+
+export function GET() {
+  const buildId = process.env.NEXT_PUBLIC_BUILD_ID ?? 'dev';
+  return new Response(script(buildId), {
+    headers: {
+      'Content-Type': 'text/javascript; charset=utf-8',
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Service-Worker-Allowed': '/',
+    },
+  });
+}

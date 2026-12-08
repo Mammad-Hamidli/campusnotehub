@@ -1163,9 +1163,9 @@
       "about": "Haqqımızda"
     },
     "hero": {
-      "titleLead": "Dərs notlarını pulsuz paylaş,",
-      "titleAccent": "kampusun ən canlı icmasına qoşul",
-      "subtitle": "Azərbaycanın müxtəlif universitetlərindən tələbələrlə tanış ol, dost qazan və mentorlardan öyrən, hamısı vahid tələbə şəbəkəsində.",
+      "titleLead": "Kampusun ən əyləncəli",
+      "titleAccent": "yeri: tanış ol, gül, dost qazan",
+      "subtitle": "Azərbaycanın universitetlərindən yeni tələbələrlə tanış ol, memlərə gül, kampus həyatını paylaş. Hamısı bir tətbiqdə.",
       "ctaNotes": "Dərs notlarına bax",
       "trust": "Saxta profil yoxdur — hər hesab doğrulanır",
       "ctaJoin": "Pulsuz qoşul"
@@ -1186,8 +1186,8 @@
     },
     "features": {
       "eyebrow": "Platformada nələr var",
-      "title": "Dərslərin, dostların və karyeran üçün",
-      "subtitle": "Lentdə danış, dərs notlarını paylaş və mentorla görüş təyin et.",
+      "title": "Əyləncə, dostlar və gələcəyin üçün",
+      "subtitle": "Lentdə gül, yeni insanlarla tanış ol, lazım olanda konspekt və mentor da burada.",
       "notes": {
         "title": "UniNotes",
         "body": "Dərs notları hamı üçün pulsuzdur. Özününkünü yüklə və ya imtahandan əvvəl lazım olanı tap.",
@@ -1214,7 +1214,7 @@
       }
     },
     "cta": {
-      "title": "Qoşulmağa hazırsan?",
+      "title": "Əyləncəyə qoşulmağa hazırsan?",
       "body": "Qeydiyyat təxminən bir dəqiqə çəkir və pulsuzdur.",
       "button": "Pulsuz hesab yarat",
       "secondary": "Əvvəlcə dərs notlarına bax"
@@ -1247,18 +1247,32 @@
     "preview": {
       "you": "Sən",
       "now": "indi",
-      "postBody": "Cümə axşamı Riyazi analiz II aralıq imtahanına birlikdə hazırlaşaq? Kitabxana, 3-cü mərtəbə, 16:00-dan sonra.",
-      "tag": "riyaziyyat",
-      "noteTitle": "Riyazi analiz II: aralıq imtahan xülasəsi",
-      "noteMeta": "PDF, 12 səhifə",
-      "free": "Pulsuz",
-      "mentorTitle": "Məhsul meneceri ilə karyera söhbəti",
-      "mentorTime": "Cümə axşamı, 18:00",
-      "mentorLength": "30 dəq",
-      "mentorAction": "Sorğu göndər",
+      "postBody": "Kim hələ də sessiyanı yalnız qəhvə ilə keçir? ☕😭",
+      "tag": "sessiyaQurbanları",
+      "noteTitle": "Həftənin ən yaxşı memi",
+      "noteMeta": "1,2 min gülüş",
+      "free": "🔥 Trenddə",
+      "mentorTitle": "Kampusundan yeni dostlar",
+      "mentorTime": "Bu gün 3 yeni tələbə",
+      "mentorLength": "sənə yaxın",
+      "mentorAction": "İzlə",
       "universitiesTitle": "Tələbələrimiz bu universitetlərdəndir",
       "universitiesMore": "daha {count}",
       "universitiesLess": "Daha az göstər"
+    },
+    "memes": {
+      "title": "Tələbə həyatı, mem formatında",
+      "subtitle": "Qoşulmadan əvvəl bir az gül. Hər gün yeni memlər səni gözləyir.",
+      "m1": "Səhər 8 dərsi vs. mənim yuxum",
+      "m2": "İmtahandan əvvəl: «Hər şeyi bilirəm». İmtahanda: 🫠",
+      "m3": "Qəhvə mənim şəxsiyyətimdir",
+      "m4": "Yeməkxanada növbə dərsdən uzundur",
+      "m5": "Layihə təhvilinə 5 dəqiqə qalıb",
+      "m6": "Dərsə gecikdim, müəllim hələ gəlməyib: qələbə",
+      "m7": "Telefon 1%, mən də 1%",
+      "m8": "Diplom: 4 il, 3 yuxusuz gecə",
+      "m9": "Yeni dost: «Konspekt var?»",
+      "m10": "Sessiya bitdi, mən də"
     }
   },
   "register": {
@@ -2356,5 +2370,15 @@
     "title": "Axtarış nəticələri",
     "shownSoFar": "Hələlik {count} göstərilir",
     "loadMore": "Daha çox yüklə"
+  },
+  "pwa": {
+    "install": "Tətbiqi yüklə",
+    "close": "Bağla",
+    "updating": "Yeni versiya yükləndi, yenilənir…",
+    "updateNow": "İndi yenilə",
+    "iosStep1": "Safari-də aşağıdakı «Paylaş» düyməsinə toxun.",
+    "iosStep2": "«Əsas ekrana əlavə et» seçimini seç.",
+    "iosNote": "iPhone-da yalnız Safari brauzeri ilə işləyir.",
+    "otherSteps": "Brauzer menyusunu aç və «Tətbiqi yüklə» ya da «Əsas ekrana əlavə et» seçimini seç."
   }
 }

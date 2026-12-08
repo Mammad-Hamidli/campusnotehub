@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { SiteHeader } from '@/components/marketing/SiteHeader';
 import { Hero } from '@/components/marketing/Hero';
+import { MemeSlider } from '@/components/marketing/MemeSlider';
 import { FeatureGrid } from '@/components/marketing/FeatureGrid';
 import { CampusReach } from '@/components/marketing/StatsBanner';
 import { CallToAction } from '@/components/marketing/CallToAction';
@@ -61,6 +62,7 @@ export default async function HomePage() {
       <SiteHeader />
       <main id="main">
         <Hero installer={installer} />
+        <MemeSlider />
         <FeatureGrid />
         <CampusReach stats={stats} />
         <CallToAction />

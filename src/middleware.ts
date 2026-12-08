@@ -213,6 +213,8 @@ export async function middleware(request: NextRequest) {
     `media-src 'self' blob:`,
     `font-src 'self' data:`,
     `connect-src ${connectSrc}`,
+    `worker-src 'self'`, // the PWA service worker (/sw.js)
+    `manifest-src 'self'`,
     `frame-src 'self' https://meet.campusnotehub.com`,
     `frame-ancestors 'none'`,
     `form-action 'self'`,

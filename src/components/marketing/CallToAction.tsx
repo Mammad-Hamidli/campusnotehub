@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useT } from '@/lib/i18n/LocaleProvider';
+import { InstallApp } from '@/components/pwa/InstallApp';
 
 /**
  * Closing CTA: a chalk panel with the same two actions as the hero. Kept on
@@ -24,9 +25,7 @@ export function CallToAction() {
             <Link href="/register" className="btn-primary h-12 px-7 text-md">
               {t('landing.cta.button')}
             </Link>
-            <Link href="/notes" className="btn-secondary h-12 px-6 text-md">
-              {t('landing.cta.secondary')}
-            </Link>
+            <InstallApp />
           </div>
         </div>
       </div>

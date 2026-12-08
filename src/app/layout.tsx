@@ -4,6 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { LocaleProvider } from '@/lib/i18n/LocaleProvider';
 import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale } from '@/lib/i18n/dictionaries';
 import { ThemeProvider } from '@/lib/theme/ThemeProvider';
+import { PwaManager } from '@/components/pwa/PwaManager';
 import { SessionKeeper } from '@/components/auth/SessionKeeper';
 import { DesktopUpdateNotice } from '@/components/desktop/DesktopUpdateNotice';
 import { IdentityPromptSlot } from '@/components/account/IdentityPromptSlot';
@@ -45,6 +46,8 @@ const onest = Onest({
 export const metadata: Metadata = {
   metadataBase: SITE_URL,
   applicationName: SITE_NAME,
+  // iPhone "Add to Home Screen": launch full-screen like a native app.
+  appleWebApp: { capable: true, title: 'CampusHub', statusBarStyle: 'black-translucent' },
   title: {
     default: SITE_TITLE,
     template: `%s · ${SITE_NAME}`,
@@ -174,6 +177,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 Inside LocaleProvider so their built-in labels are translated. */}
             <FeedbackProvider>
               <SessionKeeper />
+              <PwaManager />
               {/* Lets every BackLink tell in-app history from an outside referrer. */}
               <NavigationTrail />
               {/* Renders only inside the desktop app, when a newer build exists. */}

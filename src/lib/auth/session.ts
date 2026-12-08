@@ -54,7 +54,13 @@ const ADMIN_ACCESS_TTL = Math.max(
   // silently give staff a WORSE session than a student.
   ACCESS_TTL,
 );
-const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS ?? 30);
+/**
+ * Instagram-style: a signed-in session is persistent and slides. Every refresh
+ * re-issues the row with a fresh expiresAt, so a user is never signed out by a
+ * timer or by inactivity - only by logout, a ban or an admin revoking it.
+ * 365 days is the practical ceiling of a persistent cookie.
+ */
+const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS) || 365;
 /** See rotateSession(): concurrent refreshes inside this window are not treated as theft. */
 const REFRESH_REUSE_GRACE_MS = 60_000;
 
@@ -80,7 +86,8 @@ const REFRESH_REUSE_GRACE_MS = 60_000;
  * (API calls and, since the page guards were added, protected navigations
  * too), so this only ever fires after real inactivity.
  */
-const IDLE_TIMEOUT_MINUTES = Number(process.env.SESSION_IDLE_TIMEOUT_MINUTES ?? 30);
+/** Default 0 = no idle timeout (Instagram-style). Set the env var to re-enable one. */
+const IDLE_TIMEOUT_MINUTES = Number(process.env.SESSION_IDLE_TIMEOUT_MINUTES ?? 0);
 const IDLE_TIMEOUT_MS = Math.max(0, IDLE_TIMEOUT_MINUTES) * 60_000;
 
 /**
@@ -313,7 +320,8 @@ export async function issueSession(params: {
      * fresh Max-Age, on every rotation.
      */
     applyCookies(response: NextResponse) {
-      const persist = params.client === 'desktop';
+      // Every client persists now: staying signed in is the product requirement.
+      const persist = true;
       response.cookies.set(COOKIE_ACCESS, accessToken, {
         ...cookieOptions,
         ...(persist ? { maxAge: ttl } : {}),

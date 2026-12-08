@@ -1163,9 +1163,9 @@
       "about": "About"
     },
     "hero": {
-      "titleLead": "Share class notes for free,",
-      "titleAccent": "and join the liveliest crowd on campus",
-      "subtitle": "Meet students from universities across Azerbaijan, make friends and learn from mentors, all in one student network.",
+      "titleLead": "The most fun place on campus:",
+      "titleAccent": "meet people, laugh, make friends",
+      "subtitle": "Meet new students from universities across Azerbaijan, laugh at the memes and share campus life. All in one app.",
       "ctaNotes": "Browse class notes",
       "trust": "No fake profiles — every account is verified",
       "ctaJoin": "Join for free"
@@ -1186,8 +1186,8 @@
     },
     "features": {
       "eyebrow": "What's inside",
-      "title": "For your classes, your friends and your career",
-      "subtitle": "Talk in the feed, swap class notes and book time with a mentor.",
+      "title": "For fun, friends and your future",
+      "subtitle": "Laugh in the feed, meet new people, and find notes or a mentor when you need them.",
       "notes": {
         "title": "UniNotes",
         "body": "Class notes, free for everyone. Upload yours, or find what you need before the exam.",
@@ -1214,7 +1214,7 @@
       }
     },
     "cta": {
-      "title": "Ready to join?",
+      "title": "Ready to join the fun?",
       "body": "Sign-up takes about a minute, and it's free.",
       "button": "Create a free account",
       "secondary": "Browse class notes first"
@@ -1247,18 +1247,32 @@
     "preview": {
       "you": "You",
       "now": "now",
-      "postBody": "Study group for the Calculus II midterm on Thursday? Library, 3rd floor, after 16:00.",
-      "tag": "calculus",
-      "noteTitle": "Calculus II: midterm summary",
-      "noteMeta": "PDF, 12 pages",
-      "free": "Free",
-      "mentorTitle": "Career chat with a product manager",
-      "mentorTime": "Thursday, 18:00",
-      "mentorLength": "30 min",
-      "mentorAction": "Request",
+      "postBody": "Who else is surviving finals on coffee alone? ☕😭",
+      "tag": "finalsSurvivors",
+      "noteTitle": "Meme of the week",
+      "noteMeta": "1.2k laughs",
+      "free": "🔥 Trending",
+      "mentorTitle": "New friends from your campus",
+      "mentorTime": "3 new students today",
+      "mentorLength": "near you",
+      "mentorAction": "Follow",
       "universitiesTitle": "Students from",
       "universitiesMore": "+{count} more",
       "universitiesLess": "Show fewer"
+    },
+    "memes": {
+      "title": "Student life, in meme form",
+      "subtitle": "Have a laugh before you join. New memes land every day.",
+      "m1": "8 AM class vs. my sleep",
+      "m2": "Before the exam: “I know everything”. During: 🫠",
+      "m3": "Coffee is my whole personality",
+      "m4": "The canteen queue is longer than the lecture",
+      "m5": "Project due in 5 minutes",
+      "m6": "Late to class, teacher isn't here yet: victory",
+      "m7": "Phone at 1%, me at 1%",
+      "m8": "Degree: 4 years, 3 all-nighters",
+      "m9": "New friend: “Got the notes?”",
+      "m10": "Finals are over, and so am I"
     }
   },
   "register": {
@@ -2356,5 +2370,15 @@
     "title": "Search results",
     "shownSoFar": "Showing {count} so far",
     "loadMore": "Load more"
+  },
+  "pwa": {
+    "install": "Install the app",
+    "close": "Close",
+    "updating": "New version installed, updating…",
+    "updateNow": "Update now",
+    "iosStep1": "In Safari, tap the Share button at the bottom.",
+    "iosStep2": "Choose “Add to Home Screen”.",
+    "iosNote": "On iPhone this only works in Safari.",
+    "otherSteps": "Open your browser menu and choose “Install app” or “Add to Home screen”."
   }
 }

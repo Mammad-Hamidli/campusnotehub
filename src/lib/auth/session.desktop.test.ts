@@ -118,22 +118,22 @@ beforeEach(() => {
   refreshIndex.clear();
 });
 
-describe('web sessions (unchanged)', () => {
-  it('writes session cookies with no Max-Age and a 30-day row', async () => {
+describe('web sessions (Instagram-style: persistent, no idle logout)', () => {
+  it('writes persistent cookies and a 365-day row', async () => {
     const { issued, row } = await signIn('web');
     const response = issued.applyCookies(NextResponse.next());
 
-    expect(cookieLine(response, 'CH_AT')).not.toMatch(/Max-Age|Expires/i);
-    expect(cookieLine(response, 'CH_RT')).not.toMatch(/Max-Age|Expires/i);
-    expect(row.expiresAt.getTime() - Date.now()).toBeGreaterThan(29 * DAY);
+    expect(cookieLine(response, 'CH_AT')).toContain('Max-Age=900');
+    expect(cookieLine(response, 'CH_RT')).toContain('Max-Age=');
+    expect(row.expiresAt.getTime() - Date.now()).toBeGreaterThan(364 * DAY);
   });
 
-  it('is revoked after the 30-minute idle ceiling', async () => {
+  it('is NOT revoked by inactivity', async () => {
     const { row, request } = await signIn('web');
-    row.lastSeenAt = new Date(Date.now() - 31 * 60_000);
+    row.lastSeenAt = new Date(Date.now() - 60 * DAY);
 
-    await expect(requireSession(request)).rejects.toBeInstanceOf(UnauthorizedError);
-    expect(row.revokedAt).not.toBeNull();
+    await expect(requireSession(request)).resolves.toMatchObject({ userId: 'u1' });
+    expect(row.revokedAt).toBeNull();
   });
 });
 
@@ -171,7 +171,7 @@ describe('desktop sessions', () => {
     const web = await signIn('web');
     const rotatedWeb = await rotateSession(web.issued.refreshToken, 'test');
     expect(sessions.get(rotatedWeb.sessionId)!.client).toBe('web');
-    expect(cookieLine(rotatedWeb.applyCookies(NextResponse.next()), 'CH_RT')).not.toMatch(/Max-Age/i);
+    expect(cookieLine(rotatedWeb.applyCookies(NextResponse.next()), 'CH_RT')).toContain('Max-Age=');
   });
 });
 
