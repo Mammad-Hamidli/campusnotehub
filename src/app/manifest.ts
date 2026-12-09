@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'CampusNoteHub',
     short_name: 'CampusHub',
     description: 'Meet students, share memes, notes and have fun on campus.',
-    start_url: '/',
+    start_url: '/?mode=app',
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',
