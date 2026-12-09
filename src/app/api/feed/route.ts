@@ -16,6 +16,7 @@ import { MAX_POST_TAGS, TAG_PATTERN } from '@/lib/feed/hashtags';
 import { mediaIdFromKey } from '@/lib/media/images';
 import { isPubliclyVisible } from '@/lib/profile/visibility';
 import { visibilityRelationshipsFor } from '@/lib/profile/visibility.server';
+import { notifyMentionedUsers } from '@/lib/mentions/mentions';
 
 export const runtime = 'nodejs';
 
@@ -329,6 +330,14 @@ export async function POST(request: NextRequest) {
   const university = author.universityId
     ? (await findUniversitiesByIds([author.universityId])).get(author.universityId) ?? null
     : null;
+
+  await notifyMentionedUsers({
+    actorId: userId,
+    actorNickname: author.nickname,
+    text: input.body,
+    postId: post.id,
+    linkUrl: `/dashboard?post=${encodeURIComponent(post.id)}`,
+  });
 
   return NextResponse.json(
     {

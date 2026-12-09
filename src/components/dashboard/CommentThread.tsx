@@ -10,6 +10,7 @@ import { UserAvatar } from '@/components/ui/UserAvatar';
 import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
 import { FollowingBadge } from '@/components/social/Following';
 import { VerifiedBadge } from './VerificationBanner';
+import { MentionDropdown, renderTextWithMentions, useMentionAutocomplete } from './MentionAutocomplete';
 
 const MAX_COMMENT = 1000;
 const PAGE_SIZE = 20;
@@ -84,6 +85,12 @@ export function CommentThread({
   const [replyPosting, setReplyPosting] = useState(false);
   const [replyError, setReplyError] = useState<string | null>(null);
   const replyInputRef = useRef<HTMLTextAreaElement>(null);
+  const topMention = useMentionAutocomplete({ value: body, setValue: setBody, inputRef });
+  const replyMention = useMentionAutocomplete({
+    value: replyBody,
+    setValue: setReplyBody,
+    inputRef: replyInputRef,
+  });
 
   const loadTopLevel = useCallback(
     async (cursor?: string | null, signal?: AbortSignal) => {
@@ -499,7 +506,7 @@ export function CommentThread({
                 comment.isDeleted ? 'italic text-fg-subtle' : 'text-fg'
               }`}
             >
-              {comment.isDeleted ? t('feed.commentDeleted') : comment.body}
+              {comment.isDeleted ? t('feed.commentDeleted') : renderTextWithMentions(comment.body)}
             </p>
 
             {!comment.isDeleted && (
@@ -577,18 +584,22 @@ export function CommentThread({
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
-            <div className="flex items-end gap-2">
+            <div className="relative flex items-end gap-2">
               <textarea
                 ref={replyInputRef}
                 value={replyBody}
                 rows={1}
                 maxLength={MAX_COMMENT}
                 onChange={(e) => {
-                  setReplyBody(e.target.value);
+                  const next = e.target.value;
+                  setReplyBody(next);
                   e.target.style.height = 'auto';
                   e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
+                  replyMention.checkCaret(next);
                 }}
+                onClick={() => replyMention.checkCaret()}
                 onKeyDown={(e) => {
+                  if (replyMention.handleKeyDown(e)) return;
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
                     void submitReply(e as unknown as React.FormEvent);
@@ -597,6 +608,14 @@ export function CommentThread({
                 placeholder={t('feed.replyPlaceholder')}
                 className="input max-h-32 min-h-[2.1rem] resize-none py-1.5 text-sm"
               />
+              {replyMention.open && (
+                <MentionDropdown
+                  suggestions={replyMention.suggestions}
+                  activeIndex={replyMention.activeIndex}
+                  onSelect={replyMention.selectUser}
+                  placement="above"
+                />
+              )}
               <button
                 type="submit"
                 disabled={replyBody.trim().length === 0 || replyPosting}
@@ -714,7 +733,7 @@ export function CommentThread({
           </Link>
         </p>
       ) : (
-        <form onSubmit={submitTopLevel} className="mt-3 flex items-end gap-2">
+        <form onSubmit={submitTopLevel} className="relative mt-3 flex items-end gap-2">
           <label htmlFor={`comment-${postId}`} className="sr-only">
             {t('feed.commentPlaceholder')}
           </label>
@@ -725,11 +744,15 @@ export function CommentThread({
             rows={1}
             maxLength={MAX_COMMENT}
             onChange={(e) => {
-              setBody(e.target.value);
+              const next = e.target.value;
+              setBody(next);
               e.target.style.height = 'auto';
               e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`;
+              topMention.checkCaret(next);
             }}
+            onClick={() => topMention.checkCaret()}
             onKeyDown={(e) => {
+              if (topMention.handleKeyDown(e)) return;
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 void submitTopLevel(e as unknown as React.FormEvent);
@@ -738,6 +761,14 @@ export function CommentThread({
             placeholder={t('feed.commentPlaceholder')}
             className="input max-h-36 min-h-[2.25rem] resize-none py-1.5 text-sm"
           />
+          {topMention.open && (
+            <MentionDropdown
+              suggestions={topMention.suggestions}
+              activeIndex={topMention.activeIndex}
+              onSelect={topMention.selectUser}
+              placement="above"
+            />
+          )}
           <button
             type="submit"
             disabled={!canPost}

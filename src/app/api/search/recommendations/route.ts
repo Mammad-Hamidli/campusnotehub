@@ -17,6 +17,7 @@ import { hashPhone } from '@/lib/crypto/hash';
 import { isPubliclyVisible, visibleAvatar, visibleTo } from '@/lib/profile/visibility';
 import { visibilityRelationshipsFor } from '@/lib/profile/visibility.server';
 import { clientIp, rateLimit } from '@/lib/security/ratelimit';
+import { nearestNeighbourhood } from '@/lib/location/reverse-geocode';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -62,6 +63,13 @@ async function serializeRecommended(
         ? universities.get(u.universityId) ?? null
         : null;
     const distanceKm = distanceMap?.get(u.id);
+    const rawCity =
+      u.showLocation !== false
+        ? (u.locationCity ??
+          (typeof u.locationLat === 'number' && typeof u.locationLng === 'number'
+            ? nearestNeighbourhood(u.locationLat, u.locationLng)?.name ?? null
+            : null))
+        : null;
     return {
       id: u.id,
       nickname: u.nickname,
@@ -69,7 +77,7 @@ async function serializeRecommended(
       isVerified: u.isVerified,
       universityCode: uni?.code ?? null,
       exchangeCountry: u.exchangeCountry ?? null,
-      locationCity: u.showLocation !== false ? (u.locationCity ?? null) : null,
+      locationCity: rawCity,
       distanceKm: typeof distanceKm === 'number' ? Math.round(distanceKm * 10) / 10 : null,
       following: followingSet.has(u.id),
       requested: !followingSet.has(u.id) && pending[idx],

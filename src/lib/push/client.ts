@@ -133,10 +133,28 @@ export async function unsubscribeFromPush(): Promise<boolean> {
   return sub.unsubscribe().catch(() => false);
 }
 
+export function clearPresentedNotifications(): void {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker
+    .getRegistration('/')
+    .then(async (reg) => {
+      if (!reg) return;
+      try {
+        const list = await reg.getNotifications();
+        for (const n of list) n.close();
+      } catch {}
+      try {
+        reg.active?.postMessage({ type: 'CLEAR_NOTIFICATIONS' });
+      } catch {}
+    })
+    .catch(() => {});
+}
+
 export function clearAppBadge(): void {
   if (typeof navigator === 'undefined') return;
   const nav = navigator as Navigator & { clearAppBadge?: () => Promise<void> };
   if (typeof nav.clearAppBadge === 'function') {
     nav.clearAppBadge().catch(() => {});
   }
+  clearPresentedNotifications();
 }

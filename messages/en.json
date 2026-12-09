@@ -198,6 +198,26 @@
       "noAccount": "No account yet?",
       "welcomeBack": "Welcome back!"
     },
+    "biometric": {
+      "lockTitle": "App locked",
+      "unlockFingerprint": "Unlock with Fingerprint",
+      "unlockFaceId": "Unlock with Face ID",
+      "unlockGeneric": "Unlock with Biometrics",
+      "signInFingerprint": "Sign in with Fingerprint",
+      "signInFaceId": "Sign in with Face ID",
+      "signInGeneric": "Sign in with Biometrics",
+      "tryAgainHint": "Verification did not succeed. Try again.",
+      "settingsFingerprintTitle": "Fingerprint login & lock",
+      "settingsFingerprintHint": "Use your Android fingerprint sensor to sign in and unlock the app on launch.",
+      "settingsFaceIdTitle": "Face ID login & lock",
+      "settingsFaceIdHint": "Use Face ID on iOS to sign in and unlock the app on launch.",
+      "settingsGenericTitle": "Biometric login & lock",
+      "settingsGenericHint": "Use your device biometrics to sign in and unlock the app on launch.",
+      "enableBtn": "Enable",
+      "disableBtn": "Disable",
+      "enabled": "Biometric lock enabled",
+      "disabled": "Biometric lock disabled"
+    },
     "errors": {
       "invalidCredentials": "Username (email) or password is incorrect",
       "emailTaken": "This email is already in use",
@@ -1071,7 +1091,8 @@
       "CALENDAR_DISCONNECTED": "Reconnect Google Calendar",
       "COMMENT_REPLY": "{name} replied to your comment",
       "AVATAR_LIKE": "{name} liked your profile picture",
-      "PROFILE_VIEW": "{name} viewed your profile"
+      "PROFILE_VIEW": "{name} viewed your profile",
+      "MENTION": "{name} mentioned you"
     },
     "subtitle": "Everything that happened on your account",
     "loading": "Loading notifications…",
@@ -1085,7 +1106,7 @@
     "newBadge": "New",
     "postReply": {
       "title": "New comment",
-      "body": "@{nickname} commented on your post"
+      "body": "{nickname} commented on your post"
     },
     "postLike": {
       "title": "New like",
@@ -1093,7 +1114,7 @@
     },
     "commentReply": {
       "title": "New reply",
-      "body": "@{actorNickname} replied to your comment"
+      "body": "{actorNickname} replied to your comment"
     },
     "avatarLike": {
       "title": "Profile picture liked",
@@ -1137,15 +1158,20 @@
     "updateFailed": "Notifications could not be updated. Try again.",
     "newFollower": {
       "title": "New follower",
-      "body": "@{nickname} started following you"
+      "body": "{nickname} started following you"
     },
     "followRequest": {
       "title": "New follow request",
-      "body": "@{nickname} wants to follow you"
+      "body": "{nickname} wants to follow you"
     },
     "followAccepted": {
       "title": "Follow request accepted",
-      "body": "@{nickname} accepted your follow request"
+      "body": "{nickname} accepted your follow request"
+    },
+    "mention": {
+      "title": "New mention",
+      "postBody": "{actorNickname} mentioned you in a post",
+      "commentBody": "{actorNickname} mentioned you in a comment"
     },
     "bookingRequest": {
       "title": "New session request",
@@ -2014,7 +2040,12 @@
       "clearLocation": "Clear location",
       "locationCleared": "Location cleared.",
       "discoverableByContacts": "Allow friends to find me via contacts",
-      "discoverableByContactsHint": "Only hashed phone/email lookup is stored when enabled; raw contacts are never saved."
+      "discoverableByContactsHint": "Only hashed phone/email lookup is stored when enabled; raw contacts are never saved.",
+      "allowMentions": "Who can @mention you",
+      "allowMentionsHint": "Choose who can tag you with @username in posts and comments.",
+      "mentionsEveryone": "Everyone",
+      "mentionsFollowing": "People I follow",
+      "mentionsNone": "Nobody"
     },
     "theme": {
       "label": "Theme",

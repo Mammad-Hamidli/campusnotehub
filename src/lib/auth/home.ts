@@ -1,4 +1,3 @@
-import { UserRole } from '@/lib/enums';
 import type { Viewer } from '@/lib/permissions';
 
 /**
@@ -8,9 +7,8 @@ import type { Viewer } from '@/lib/permissions';
  *
  * A default, never authorization - /admin still checks the live viewer.
  */
-export function homePathFor(viewer: Viewer): string {
-  if (viewer.role === UserRole.ADMIN || viewer.role === UserRole.MODERATOR) return '/admin';
-  // Mentors use the same student dashboard on sign-in; the mentor console is
-  // still available from its explicit navigation link.
+export function homePathFor(_viewer: Viewer): string {
+  // Admins, moderators, mentors and students all land on the main app;
+  // staff and mentor consoles remain available from the navigation menu.
   return '/dashboard';
 }

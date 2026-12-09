@@ -184,6 +184,7 @@ export const NotificationType = {
   NEW_FOLLOWER: 'NEW_FOLLOWER',
   FOLLOW_REQUEST: 'FOLLOW_REQUEST',
   FOLLOW_ACCEPTED: 'FOLLOW_ACCEPTED',
+  MENTION: 'MENTION',
   SYSTEM: 'SYSTEM',
 } as const;
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];

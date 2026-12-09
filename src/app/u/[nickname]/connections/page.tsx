@@ -15,7 +15,13 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { nickname } = await params;
-  return { title: `@${decodeURIComponent(nickname)}` };
+  let decoded = nickname;
+  try {
+    decoded = decodeURIComponent(nickname);
+  } catch {
+    // Keep raw param if malformed.
+  }
+  return { title: `@${decoded}` };
 }
 
 /**
@@ -23,7 +29,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  */
 export default async function ConnectionsPage({ params, searchParams }: Props) {
   const { nickname } = await params;
-  const decoded = decodeURIComponent(nickname);
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(nickname);
+  } catch {
+    notFound();
+  }
   const key = usernameKey(decoded);
   if (!key) notFound();
 

@@ -14,8 +14,8 @@ import {
   type CommentRecord,
 } from '@/lib/firebase/repositories/posts';
 import { findUserById, findUsersByIds } from '@/lib/firebase/repositories/users';
-import { createNotification } from '@/lib/firebase/repositories/notifications';
 import { enqueueNotification } from '@/lib/notifications/dispatch';
+import { notifyMentionedUsers } from '@/lib/mentions/mentions';
 import { isPubliclyVisible, visibleAvatar } from '@/lib/profile/visibility';
 import { visibilityRelationshipsFor } from '@/lib/profile/visibility.server';
 
@@ -309,15 +309,38 @@ export async function POST(
       ),
     );
   } else if (post.authorId !== userId) {
-    await createNotification({
+    await enqueueNotification({
       userId: post.authorId,
       type: NotificationType.POST_REPLY,
       titleKey: 'notifications.postReply.title',
       bodyKey: 'notifications.postReply.body',
-      params: { nickname: author?.nickname ?? '' },
+      params: {
+        actorId: userId,
+        actorNickname: author?.nickname ?? '',
+        nickname: author?.nickname ?? '',
+        postId,
+        commentId: created.comment.id,
+      },
       linkUrl,
     }).catch((err) => console.error('[comments] post notification failed', err));
   }
+
+  const notifiedRecipients = new Set<string>();
+  if (parentComment) {
+    notifiedRecipients.add(post.authorId);
+    notifiedRecipients.add(parentComment.authorId);
+  } else if (post.authorId !== userId) {
+    notifiedRecipients.add(post.authorId);
+  }
+  await notifyMentionedUsers({
+    actorId: userId,
+    actorNickname: author?.nickname ?? '',
+    text: parsed.data.body,
+    postId,
+    commentId: created.comment.id,
+    linkUrl,
+    excludeUserIds: notifiedRecipients,
+  });
 
   return NextResponse.json(
     {

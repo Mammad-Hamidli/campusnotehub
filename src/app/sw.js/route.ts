@@ -33,6 +33,11 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data && event.data.type === 'CLEAR_NOTIFICATIONS') {
+    event.waitUntil(
+      self.registration.getNotifications().then((list) => list.forEach((n) => n.close())),
+    );
+  }
 });
 
 self.addEventListener('fetch', (event) => {
@@ -85,6 +90,11 @@ self.addEventListener('notificationclick', (event) => {
   const targetUrl = new URL(rawUrl, self.location.origin).href;
 
   event.waitUntil((async () => {
+    const existing = await self.registration.getNotifications().catch(() => []);
+    existing.forEach((n) => n.close());
+    if (self.navigator && 'clearAppBadge' in self.navigator) {
+      try { await self.navigator.clearAppBadge(); } catch {}
+    }
     const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of windowClients) {
       if (client.url.startsWith(self.location.origin) && 'focus' in client) {

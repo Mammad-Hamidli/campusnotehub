@@ -128,8 +128,10 @@ export type UserRecord = {
   locationUpdatedAt?: Date | null;
   /** Matched registered user IDs from synced contacts. */
   contactMatchIds?: string[];
-  /** Opt-in contact discovery flag (default false/undefined). */
+  /** Opt-in contact discovery flag (default true when undefined). */
   discoverableByContacts?: boolean;
+  /** Who can @mention this user in posts and comments (default 'EVERYONE'). */
+  allowMentionsFrom?: 'EVERYONE' | 'FOLLOWING' | 'NONE';
   /** Server-peppered HMACs of user's own phone/email hashes, stored only when discoverableByContacts is true. */
   contactHashes?: string[];
   /** The composer's quick hashtag buttons, without '#'. Absent: none. */

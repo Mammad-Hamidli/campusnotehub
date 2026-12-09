@@ -5,6 +5,8 @@ import { LocaleProvider } from '@/lib/i18n/LocaleProvider';
 import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale } from '@/lib/i18n/dictionaries';
 import { ThemeProvider } from '@/lib/theme/ThemeProvider';
 import { PwaManager } from '@/components/pwa/PwaManager';
+import { AppSplash } from '@/components/pwa/AppSplash';
+import { BiometricGate } from '@/components/pwa/BiometricGate';
 import { SessionKeeper } from '@/components/auth/SessionKeeper';
 import { DesktopUpdateNotice } from '@/components/desktop/DesktopUpdateNotice';
 import { IdentityPromptSlot } from '@/components/account/IdentityPromptSlot';
@@ -178,6 +180,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {/* Toasts and confirmation dialogs for every route, admin included.
                 Inside LocaleProvider so their built-in labels are translated. */}
             <FeedbackProvider>
+              <AppSplash />
+              <BiometricGate signedIn={Boolean(viewer)} />
               <SessionKeeper />
               <PwaManager />
               {/* Lets every BackLink tell in-app history from an outside referrer. */}

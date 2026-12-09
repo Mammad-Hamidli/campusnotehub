@@ -67,7 +67,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       type: NotificationType.FOLLOW_ACCEPTED,
       titleKey: 'notifications.followAccepted.title',
       bodyKey: 'notifications.followAccepted.body',
-      params: { nickname: me.nickname },
+      params: { actorId: userId, actorNickname: me.nickname, nickname: me.nickname },
       linkUrl: `/u/${me.nickname}`,
     }).catch((error) => console.error('[follow] accept notification failed', error));
   }

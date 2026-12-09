@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, Fingerprint, Loader2, ScanFace } from 'lucide-react';
 import { Logo } from '@/components/ui/Logo';
 import { LanguageToggle } from '@/components/ui/LanguageToggle';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
@@ -11,6 +11,13 @@ import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
 import { GoogleMark } from '@/components/auth/GoogleMark';
 import { isSafeInternalPath } from '@/lib/security/safe-redirect';
+import {
+  authenticateWithBiometric,
+  detectBiometricKind,
+  getStoredBiometric,
+  isBiometricAvailable,
+  type BiometricKind,
+} from '@/lib/auth/biometric-client';
 
 /** Every code the OAuth callback can send back as ?oauth=... - see lib/auth/oauth/http.ts. */
 const OAUTH_OUTCOMES = new Set([
@@ -47,6 +54,45 @@ export function LoginForm({ providers = [] }: { providers?: string[] }) {
         : null,
   );
   const [submitting, setSubmitting] = useState(false);
+  const [biometricReady, setBiometricReady] = useState(false);
+  const [biometricKind, setBiometricKind] = useState<BiometricKind>('biometric');
+  const [biometricBusy, setBiometricBusy] = useState(false);
+
+  useEffect(() => {
+    const stored = getStoredBiometric();
+    if (!stored) return;
+    let active = true;
+    void isBiometricAvailable().then((ok) => {
+      if (active && ok) {
+        setBiometricKind(detectBiometricKind());
+        setBiometricReady(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function submitBiometric() {
+    if (biometricBusy || submitting) return;
+    setBiometricBusy(true);
+    setError(null);
+    try {
+      const res = await authenticateWithBiometric();
+      if (!res.ok) {
+        if (res.error && res.error !== 'cancelled') setError(res.error);
+        return;
+      }
+      const next = params.get('next');
+      const target = isSafeInternalPath(next) ? next : (res.nextHref ?? '/dashboard');
+      router.push(target);
+      router.refresh();
+    } catch {
+      setError('errors.generic');
+    } finally {
+      setBiometricBusy(false);
+    }
+  }
 
   /**
    * Second step, for accounts with two-factor authentication. The ticket is
@@ -344,6 +390,30 @@ export function LoginForm({ providers = [] }: { providers?: string[] }) {
           {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           {t('auth.login.submit')}
         </button>
+
+        {biometricReady && (
+          <button
+            type="button"
+            onClick={() => void submitBiometric()}
+            disabled={biometricBusy || submitting}
+            className="btn-secondary w-full justify-center gap-2 py-2.5"
+          >
+            {biometricBusy ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : biometricKind === 'faceid' ? (
+              <ScanFace className="h-4 w-4 text-accent" aria-hidden="true" />
+            ) : (
+              <Fingerprint className="h-4 w-4 text-accent" aria-hidden="true" />
+            )}
+            {t(
+              biometricKind === 'faceid'
+                ? 'auth.biometric.signInFaceId'
+                : biometricKind === 'fingerprint'
+                  ? 'auth.biometric.signInFingerprint'
+                  : 'auth.biometric.signInGeneric',
+            )}
+          </button>
+        )}
       </form>
 
       {providers.length > 0 && (

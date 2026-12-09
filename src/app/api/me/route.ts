@@ -107,7 +107,8 @@ function selfProjection(user: UserRecord) {
     showGraduationYear: user.showGraduationYear,
     showAvatar: user.showAvatar ?? 'PUBLIC',
     showLocation: user.showLocation !== false,
-    discoverableByContacts: user.discoverableByContacts === true,
+    discoverableByContacts: user.discoverableByContacts !== false,
+    allowMentionsFrom: user.allowMentionsFrom ?? 'EVERYONE',
     showProfileViews: user.showProfileViews !== false,
     hasLocation: typeof user.locationLat === 'number' && typeof user.locationLng === 'number',
     locationCity: user.locationCity ?? null,
@@ -284,6 +285,7 @@ const patchSchema = z
     showAvatar: z.nativeEnum(FieldVisibility).optional(),
     showLocation: z.boolean().optional(),
     discoverableByContacts: z.boolean().optional(),
+    allowMentionsFrom: z.enum(['EVERYONE', 'FOLLOWING', 'NONE']).optional(),
     showProfileViews: z.boolean().optional(),
     exchangeCountry: z.string().trim().length(2).toUpperCase().nullable().optional(),
   })
@@ -355,6 +357,7 @@ export async function PATCH(request: NextRequest) {
   }
 
   if (input.showLocation !== undefined) data.showLocation = input.showLocation;
+  if (input.allowMentionsFrom !== undefined) data.allowMentionsFrom = input.allowMentionsFrom;
   if (input.discoverableByContacts !== undefined) {
     data.discoverableByContacts = input.discoverableByContacts;
     if (input.discoverableByContacts) {
@@ -436,6 +439,13 @@ export async function PATCH(request: NextRequest) {
   const user = await findUserById(userId);
   if (!user) {
     return NextResponse.json({ error: 'errors.sessionExpired' }, { status: 401 });
+  }
+  if (user.discoverableByContacts !== false && (!user.contactHashes || user.contactHashes.length === 0)) {
+    void computeUserContactHashes(user)
+      .then((contactHashes) =>
+        contactHashes.length > 0 ? updateUser(userId, { contactHashes }) : undefined,
+      )
+      .catch(() => {});
   }
 
   sendEmailAsync(user.email, 'profileUpdated', {

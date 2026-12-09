@@ -289,6 +289,7 @@ export function SearchRecommendations({
                     ? `${person.distanceKm} km`
                     : person.universityCode ?? undefined
                 }
+                areaLabel={shortAreaName(person.locationCity)}
                 onSelectUser={onSelectUser}
               />
             ))}
@@ -423,13 +424,21 @@ export function SearchRecommendations({
   );
 }
 
+function shortAreaName(locationCity?: string | null): string | undefined {
+  if (!locationCity) return undefined;
+  const first = locationCity.split(',')[0]?.trim();
+  return first || undefined;
+}
+
 function AvatarTile({
   person,
   sublabel,
+  areaLabel,
   onSelectUser,
 }: {
   person: RecommendedUser;
   sublabel?: string;
+  areaLabel?: string;
   onSelectUser?: (nickname: string) => void;
 }) {
   const t = useT();
@@ -450,6 +459,9 @@ function AvatarTile({
         <ExchangeBadge countryCode={person.exchangeCountry} />
         {sublabel && <span className="text-2xs text-fg-muted">{sublabel}</span>}
       </div>
+      {areaLabel && (
+        <span className="mt-0.5 max-w-full truncate text-2xs text-fg-subtle">{areaLabel}</span>
+      )}
     </>
   );
 

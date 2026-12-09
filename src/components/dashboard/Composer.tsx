@@ -6,6 +6,7 @@ import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
 import { IMAGE_ACCEPT_ATTRIBUTE, MAX_SOURCE_IMAGE_BYTES, MAX_SOURCE_IMAGE_MB } from '@/lib/media/constants';
 import { completedHashtags, extractHashtags, MAX_POST_TAGS } from '@/lib/feed/hashtags';
+import { MentionDropdown, useMentionAutocomplete } from './MentionAutocomplete';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 
 const MAX_CHARS = 2000;
@@ -66,6 +67,7 @@ export function Composer({
   const [posting, setPosting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const mention = useMentionAutocomplete({ value: body, setValue: setBody, inputRef: textareaRef });
 
   /**
    * Local preview, via an object URL.
@@ -214,7 +216,7 @@ export function Composer({
           verifiedLabel={t('profile.verified')}
         />
 
-        <div className="min-w-0 flex-1">
+        <div className="relative min-w-0 flex-1">
           <label htmlFor="composer" className="sr-only">
             {t('feed.composerPlaceholder')}
           </label>
@@ -225,10 +227,14 @@ export function Composer({
             rows={2}
             autoFocus={autoFocus}
             onChange={(e) => {
-              setBody(e.target.value);
+              const next = e.target.value;
+              setBody(next);
               autoGrow(e.target);
+              mention.checkCaret(next);
             }}
+            onClick={() => mention.checkCaret()}
             onKeyDown={(e) => {
+              if (mention.handleKeyDown(e)) return;
               // Cmd/Ctrl+Enter posts. Plain Enter must insert a newline — this
               // is a multi-line composer, not a chat input.
               if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void submit();
@@ -237,6 +243,13 @@ export function Composer({
             className="w-full resize-none border-0 bg-transparent p-0 text-[0.9375rem] leading-relaxed
  text-fg placeholder:text-fg-subtle focus:ring-0"
           />
+          {mention.open && (
+            <MentionDropdown
+              suggestions={mention.suggestions}
+              activeIndex={mention.activeIndex}
+              onSelect={mention.selectUser}
+            />
+          )}
 
           {offer && (
             <div

@@ -35,6 +35,7 @@ export function ConnectionsList({
   onSelectUser?: (targetNickname: string) => void;
 }) {
   const t = useT();
+  const { requestConfirm, confirmDialog } = useConfirmUnfollow();
   const [users, setUsers] = useState<ConnectionRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
@@ -96,8 +97,6 @@ export function ConnectionsList({
       </p>
     );
   }
-
-  const { requestConfirm, confirmDialog } = useConfirmUnfollow();
 
   return (
     <>

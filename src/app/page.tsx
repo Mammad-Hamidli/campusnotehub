@@ -1,15 +1,5 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { SiteHeader } from '@/components/marketing/SiteHeader';
-import { Hero } from '@/components/marketing/Hero';
-import { MemeSlider } from '@/components/marketing/MemeSlider';
-import { FeatureGrid } from '@/components/marketing/FeatureGrid';
-import { CampusReach } from '@/components/marketing/StatsBanner';
-import { CallToAction } from '@/components/marketing/CallToAction';
-import { SiteFooter } from '@/components/marketing/SiteFooter';
-import { DesktopAppRedirect } from '@/components/marketing/DesktopAppRedirect';
-import { getPublicStats } from '@/lib/stats/public';
-import { getWindowsInstaller } from '@/lib/desktop/windowsInstaller';
 import { COOKIE_REFRESHED, getViewer, sessionClientOf } from '@/lib/auth/session';
 import { homePathFor } from '@/lib/auth/home';
 import type { Metadata } from 'next';
@@ -54,20 +44,5 @@ export default async function HomePage() {
     redirect(jar.has(COOKIE_REFRESHED) ? '/login' : '/api/auth/desktop');
   }
 
-  const [stats, installer] = await Promise.all([getPublicStats(), getWindowsInstaller()]);
-
-  return (
-    <>
-      <DesktopAppRedirect />
-      <SiteHeader />
-      <main id="main">
-        <Hero installer={installer} />
-        <MemeSlider />
-        <FeatureGrid />
-        <CampusReach stats={stats} />
-        <CallToAction />
-      </main>
-      <SiteFooter />
-    </>
-  );
+  redirect(jar.has(COOKIE_REFRESHED) ? '/login' : '/api/auth/refresh?next=/dashboard');
 }

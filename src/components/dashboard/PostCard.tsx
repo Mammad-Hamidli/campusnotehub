@@ -17,6 +17,7 @@ import { CommentThread } from './CommentThread';
 import { PostTranslation } from './PostTranslation';
 import { PostLikesModal } from './PostLikesModal';
 import { splitHashtags } from '@/lib/feed/hashtags';
+import { renderTextWithMentions } from './MentionAutocomplete';
 
 export type Post = {
   id: string;
@@ -522,7 +523,7 @@ export function PostCard({
                   {part.text}
                 </span>
               ) : (
-                part.text
+                <span key={i}>{renderTextWithMentions(part.text)}</span>
               ),
             )}
           </p>

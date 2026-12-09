@@ -61,6 +61,7 @@ const ICONS: Record<string, { icon: LucideIcon; tone: string }> = {
   NEW_FOLLOWER: { icon: UserPlus, tone: 'text-accent bg-accent-soft' },
   FOLLOW_REQUEST: { icon: UserPlus, tone: 'text-accent bg-accent-soft' },
   FOLLOW_ACCEPTED: { icon: UserCheck, tone: 'text-verified bg-verified-soft' },
+  MENTION: { icon: MessageCircle, tone: 'text-accent bg-accent-soft' },
   SYSTEM: { icon: Bell, tone: 'text-fg-muted bg-surface-inset' },
 };
 
@@ -73,6 +74,7 @@ const ACTOR_TYPES = new Set([
   'NEW_FOLLOWER',
   'FOLLOW_REQUEST',
   'FOLLOW_ACCEPTED',
+  'MENTION',
 ]);
 
 function iconFor(type: string) {

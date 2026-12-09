@@ -3,7 +3,8 @@ import { COLLECTIONS } from '@/lib/firebase/collections';
 import { docToObject } from '@/lib/firebase/convert';
 import type { NotificationRecord } from '@/lib/firebase/repositories/notifications';
 import type { PostRecord } from '@/lib/firebase/repositories/posts';
-import type { UserRecord } from '@/lib/firebase/repositories/users';
+import { findUserByNickname, type UserRecord } from '@/lib/firebase/repositories/users';
+import { usernameKey } from '@/lib/auth/username';
 import { mediaUrlFromKey } from '@/lib/media/constants';
 import { MENTOR_DASHBOARD_PATH } from '@/lib/site';
 
@@ -33,6 +34,7 @@ export type SerializedNotificationPost = {
 
 export type NotificationEnrichmentContext = {
   actors?: ReadonlyMap<string, SerializedNotificationActor>;
+  actorsByKey?: ReadonlyMap<string, SerializedNotificationActor>;
   posts?: ReadonlyMap<string, SerializedNotificationPost>;
 };
 
@@ -78,7 +80,8 @@ export function serializeNotification(
           ? params.nickname.trim()
           : null;
     if (fallbackNick) {
-      actor = { nickname: fallbackNick, avatarUrl: null };
+      const key = usernameKey(fallbackNick);
+      actor = (key && context?.actorsByKey?.get(key)) || { nickname: fallbackNick, avatarUrl: null };
     }
   }
 
@@ -138,12 +141,42 @@ export async function enrichNotifications(rows: NotificationRecord[]): Promise<S
   ]);
 
   const actors = new Map<string, SerializedNotificationActor>();
+  const actorsByKey = new Map<string, SerializedNotificationActor>();
   for (const user of userDocs) {
     if (user.deletedAt || user.accountStatus === 'DELETED') continue;
-    actors.set(user.id, {
+    const serializedActor = {
       nickname: user.nickname,
       avatarUrl: user.showAvatar === 'PRIVATE' ? null : (user.avatarUrl ?? null),
-    });
+    };
+    actors.set(user.id, serializedActor);
+    const key = usernameKey(user.nickname);
+    if (key) actorsByKey.set(key, serializedActor);
+  }
+
+  // Fallback for older notification rows that stored nickname without actorId.
+  const missingKeys = new Set<string>();
+  for (const row of rows) {
+    const aid = extractActorId(row);
+    if (aid && actors.has(aid)) continue;
+    const rawNick =
+      (typeof row.params?.actorNickname === 'string' && row.params.actorNickname.trim()) ||
+      (typeof row.params?.nickname === 'string' && row.params.nickname.trim()) ||
+      '';
+    const key = rawNick ? usernameKey(rawNick) : null;
+    if (key && !actorsByKey.has(key)) missingKeys.add(key);
+  }
+  if (missingKeys.size > 0) {
+    const foundByNick = await Promise.all([...missingKeys].map((k) => findUserByNickname(k).catch(() => null)));
+    for (const user of foundByNick) {
+      if (!user || user.deletedAt || user.accountStatus === 'DELETED') continue;
+      const serializedActor = {
+        nickname: user.nickname,
+        avatarUrl: user.showAvatar === 'PRIVATE' ? null : (user.avatarUrl ?? null),
+      };
+      actors.set(user.id, serializedActor);
+      const key = usernameKey(user.nickname);
+      if (key) actorsByKey.set(key, serializedActor);
+    }
   }
 
   const posts = new Map<string, SerializedNotificationPost>();
@@ -162,5 +195,5 @@ export async function enrichNotifications(rows: NotificationRecord[]): Promise<S
     });
   }
 
-  return rows.map((row) => serializeNotification(row, { actors, posts }));
+  return rows.map((row) => serializeNotification(row, { actors, actorsByKey, posts }));
 }

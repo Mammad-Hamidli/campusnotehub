@@ -41,6 +41,7 @@
 /** Top-level collections. */
 export const COLLECTIONS = {
   users: 'users',
+  biometricCredentials: 'biometricCredentials',
   /**
    * `usernames/{lowercase handle}` -> { userId }. The uniqueness claim for the
    * public handle, which is also a login identifier. Server-only; see

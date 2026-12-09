@@ -198,6 +198,26 @@
       "noAccount": "Нет аккаунта?",
       "welcomeBack": "С возвращением!"
     },
+    "biometric": {
+      "lockTitle": "Приложение заблокировано",
+      "unlockFingerprint": "Разблокировать отпечатком пальца",
+      "unlockFaceId": "Разблокировать с Face ID",
+      "unlockGeneric": "Разблокировать биометрией",
+      "signInFingerprint": "Войти по отпечатку пальца",
+      "signInFaceId": "Войти с Face ID",
+      "signInGeneric": "Войти с биометрией",
+      "tryAgainHint": "Проверка не удалась. Попробуйте ещё раз.",
+      "settingsFingerprintTitle": "Вход и блокировка по отпечатку пальца",
+      "settingsFingerprintHint": "Используйте сканер отпечатков на Android для входа и разблокировки при запуске.",
+      "settingsFaceIdTitle": "Вход и блокировка с Face ID",
+      "settingsFaceIdHint": "Используйте Face ID на iOS для входа и разблокировки при запуске.",
+      "settingsGenericTitle": "Биометрический вход и блокировка",
+      "settingsGenericHint": "Используйте биометрию устройства для входа и разблокировки приложения.",
+      "enableBtn": "Включить",
+      "disableBtn": "Выключить",
+      "enabled": "Биометрическая блокировка включена",
+      "disabled": "Биометрическая блокировка выключена"
+    },
     "errors": {
       "invalidCredentials": "Имя пользователя (почта) или пароль неверны",
       "emailTaken": "Эта почта уже используется",
@@ -1071,7 +1091,8 @@
       "CALENDAR_DISCONNECTED": "Переподключите Google Calendar",
       "COMMENT_REPLY": "{name} ответил(а) на ваш комментарий",
       "AVATAR_LIKE": "{name} оценил(а) ваше фото профиля",
-      "PROFILE_VIEW": "{name} посмотрел(а) ваш профиль"
+      "PROFILE_VIEW": "{name} посмотрел(а) ваш профиль",
+      "MENTION": "{name} упомянул(а) вас"
     },
     "subtitle": "Всё, что происходило с вашим аккаунтом",
     "loading": "Загрузка уведомлений…",
@@ -1085,7 +1106,7 @@
     "newBadge": "Новое",
     "postReply": {
       "title": "Новый комментарий",
-      "body": "@{nickname} прокомментировал ваш пост"
+      "body": "{nickname} прокомментировал ваш пост"
     },
     "postLike": {
       "title": "Новый лайк",
@@ -1093,7 +1114,7 @@
     },
     "commentReply": {
       "title": "Новый ответ",
-      "body": "@{actorNickname} ответил(а) на ваш комментарий"
+      "body": "{actorNickname} ответил(а) на ваш комментарий"
     },
     "avatarLike": {
       "title": "Лайк на фото профиля",
@@ -1137,15 +1158,20 @@
     "updateFailed": "Не удалось обновить уведомления. Попробуйте ещё раз.",
     "newFollower": {
       "title": "Новый подписчик",
-      "body": "@{nickname} подписался(ась) на вас"
+      "body": "{nickname} подписался(ась) на вас"
     },
     "followRequest": {
       "title": "Новый запрос на подписку",
-      "body": "@{nickname} хочет подписаться на вас"
+      "body": "{nickname} хочет подписаться на вас"
     },
     "followAccepted": {
       "title": "Запрос на подписку принят",
-      "body": "@{nickname} принял(а) ваш запрос на подписку"
+      "body": "{nickname} принял(а) ваш запрос на подписку"
+    },
+    "mention": {
+      "title": "Новое упоминание",
+      "postBody": "{actorNickname} упомянул(а) вас в публикации",
+      "commentBody": "{actorNickname} упомянул(а) вас в комментарии"
     },
     "bookingRequest": {
       "title": "Новый запрос на встречу",
@@ -2014,7 +2040,12 @@
       "clearLocation": "Удалить местоположение",
       "locationCleared": "Местоположение удалено.",
       "discoverableByContacts": "Разрешить друзьям находить меня по контактам",
-      "discoverableByContactsHint": "Хранится только хэш телефона/почты при включении; сами контакты никогда не сохраняются."
+      "discoverableByContactsHint": "Хранится только хэш телефона/почты при включении; сами контакты никогда не сохраняются.",
+      "allowMentions": "Кто может упоминать вас (@)",
+      "allowMentionsHint": "Выберите, кто может отмечать вас через @имя в публикациях и комментариях.",
+      "mentionsEveryone": "Все",
+      "mentionsFollowing": "На кого я подписан(а)",
+      "mentionsNone": "Никто"
     },
     "theme": {
       "label": "Тема",

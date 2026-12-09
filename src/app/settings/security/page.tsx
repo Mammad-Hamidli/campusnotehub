@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { TwoFactorPanel } from '@/components/settings/TwoFactorPanel';
+import { BiometricPanel } from '@/components/settings/BiometricPanel';
 import { LinkedAccountsPanel } from '@/components/settings/LinkedAccountsPanel';
 import { EmailPanel } from '@/components/settings/EmailPanel';
 import { PasswordPanel } from '@/components/settings/PasswordPanel';
@@ -22,6 +23,7 @@ export default async function SecuritySettingsPage() {
   return (
     <main id="main">
       <TwoFactorPanel />
+      <BiometricPanel />
       <PasswordPanel />
       <EmailPanel />
       {/* Renders nothing until at least one provider is configured. */}

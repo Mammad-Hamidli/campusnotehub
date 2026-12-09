@@ -58,6 +58,7 @@ export type SettingsData = {
   hasLocation?: boolean;
   locationCity?: string | null;
   discoverableByContacts: boolean;
+  allowMentionsFrom: 'EVERYONE' | 'FOLLOWING' | 'NONE';
   privacy: {
     showAvatar: Visibility;
     showRealName: Visibility;
@@ -112,7 +113,8 @@ const EMPTY: SettingsData = {
   showLocation: true,
   hasLocation: false,
   locationCity: null,
-  discoverableByContacts: false,
+  discoverableByContacts: true,
+  allowMentionsFrom: 'EVERYONE',
   privacy: {
     showAvatar: 'PUBLIC',
     showRealName: 'VERIFIED_ONLY',
@@ -203,7 +205,11 @@ export function SettingsView() {
           showLocation: u.showLocation !== false,
           hasLocation: Boolean(u.hasLocation),
           locationCity: typeof u.locationCity === 'string' ? u.locationCity : null,
-          discoverableByContacts: Boolean(u.discoverableByContacts),
+          discoverableByContacts: u.discoverableByContacts !== false,
+          allowMentionsFrom:
+            u.allowMentionsFrom === 'FOLLOWING' || u.allowMentionsFrom === 'NONE'
+              ? u.allowMentionsFrom
+              : 'EVERYONE',
           privacy: {
             showAvatar: asVisibility(u.showAvatar, EMPTY.privacy.showAvatar),
             showRealName: asVisibility(u.showRealName, EMPTY.privacy.showRealName),
@@ -294,6 +300,9 @@ export function SettingsView() {
       if (data.showLocation !== baseline.showLocation) patch.showLocation = data.showLocation;
       if (data.discoverableByContacts !== baseline.discoverableByContacts) {
         patch.discoverableByContacts = data.discoverableByContacts;
+      }
+      if (data.allowMentionsFrom !== baseline.allowMentionsFrom) {
+        patch.allowMentionsFrom = data.allowMentionsFrom;
       }
 
       for (const key of [
@@ -454,9 +463,11 @@ export function SettingsView() {
                 hasLocation={Boolean(data.hasLocation)}
                 locationCity={data.locationCity ?? null}
                 discoverableByContacts={data.discoverableByContacts}
+                allowMentionsFrom={data.allowMentionsFrom}
                 onChange={patchPrivacy}
                 onToggleLocation={(next) => patch({ showLocation: next })}
                 onToggleDiscoverable={(next) => patch({ discoverableByContacts: next })}
+                onChangeMentions={(next) => patch({ allowMentionsFrom: next })}
                 onLocationSaved={(city) => {
                   setData((prev) => ({ ...prev, hasLocation: true, locationCity: city ?? null }));
                   setBaseline((prev) => ({ ...prev, hasLocation: true, locationCity: city ?? null }));
@@ -685,9 +696,11 @@ function PrivacySection({
   hasLocation,
   locationCity,
   discoverableByContacts,
+  allowMentionsFrom,
   onChange,
   onToggleLocation,
   onToggleDiscoverable,
+  onChangeMentions,
   onLocationSaved,
   onLocationCleared,
 }: {
@@ -696,9 +709,11 @@ function PrivacySection({
   hasLocation: boolean;
   locationCity: string | null;
   discoverableByContacts: boolean;
+  allowMentionsFrom: 'EVERYONE' | 'FOLLOWING' | 'NONE';
   onChange: (patch: Partial<SettingsData['privacy']>) => void;
   onToggleLocation: (next: boolean) => void;
   onToggleDiscoverable: (next: boolean) => void;
+  onChangeMentions: (next: 'EVERYONE' | 'FOLLOWING' | 'NONE') => void;
   onLocationSaved: (city?: string | null) => void;
   onLocationCleared: () => void;
 }) {
@@ -886,6 +901,25 @@ function PrivacySection({
               }`}
             />
           </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-4">
+          <div className="min-w-0 flex-1">
+            <label htmlFor="allow-mentions-select" className="text-sm font-medium text-fg">
+              {t('settings.privacy.allowMentions')}
+            </label>
+            <p className="mt-0.5 text-xs text-fg-muted">{t('settings.privacy.allowMentionsHint')}</p>
+          </div>
+          <select
+            id="allow-mentions-select"
+            value={allowMentionsFrom}
+            onChange={(e) => onChangeMentions(e.target.value as 'EVERYONE' | 'FOLLOWING' | 'NONE')}
+            className="h-9 rounded-lg border border-edge bg-surface px-2.5 text-xs font-medium text-fg"
+          >
+            <option value="EVERYONE">{t('settings.privacy.mentionsEveryone')}</option>
+            <option value="FOLLOWING">{t('settings.privacy.mentionsFollowing')}</option>
+            <option value="NONE">{t('settings.privacy.mentionsNone')}</option>
+          </select>
         </div>
       </Card>
 

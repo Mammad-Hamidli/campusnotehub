@@ -198,6 +198,26 @@
       "noAccount": "Hesabınız yoxdur?",
       "welcomeBack": "Yenidən xoş gəlmisiniz!"
     },
+    "biometric": {
+      "lockTitle": "Tətbiq kilidlidir",
+      "unlockFingerprint": "Barmaq izi ilə aç",
+      "unlockFaceId": "Üz tanıma (Face ID) ilə aç",
+      "unlockGeneric": "Biometrik məlumatla aç",
+      "signInFingerprint": "Barmaq izi ilə daxil ol",
+      "signInFaceId": "Üz tanıma (Face ID) ilə daxil ol",
+      "signInGeneric": "Biometrik məlumatla daxil ol",
+      "tryAgainHint": "Doğrulama alınmadı. Yenidən cəhd edin.",
+      "settingsFingerprintTitle": "Barmaq izi ilə giriş və kilid",
+      "settingsFingerprintHint": "Android cihazında barmaq izi ilə daxil olun və tətbiq açılarkən kilidi açın.",
+      "settingsFaceIdTitle": "Üz tanıma (Face ID) ilə giriş və kilid",
+      "settingsFaceIdHint": "iOS cihazında Face ID ilə daxil olun və tətbiq açılarkən kilidi açın.",
+      "settingsGenericTitle": "Biometrik giriş və kilid",
+      "settingsGenericHint": "Cihazın biometrik sensoru ilə daxil olun və tətbiqi kiliddən açın.",
+      "enableBtn": "Aktivləşdir",
+      "disableBtn": "Söndür",
+      "enabled": "Biometrik kilid aktivləşdirildi",
+      "disabled": "Biometrik kilid söndürüldü"
+    },
     "errors": {
       "invalidCredentials": "İstifadəçi adı (e-poçt) və ya şifrə yanlışdır",
       "emailTaken": "Bu e-poçt artıq istifadə olunur",
@@ -1071,7 +1091,8 @@
       "CALENDAR_DISCONNECTED": "Google Calendar-ı yenidən qoşun",
       "COMMENT_REPLY": "{name} şərhinizə cavab yazdı",
       "AVATAR_LIKE": "{name} profil şəklinizi bəyəndi",
-      "PROFILE_VIEW": "{name} profilinizə baxdı"
+      "PROFILE_VIEW": "{name} profilinizə baxdı",
+      "MENTION": "{name} sizi qeyd etdi"
     },
     "subtitle": "Hesabınızda baş verən hər şey",
     "loading": "Bildirişlər yüklənir…",
@@ -1085,7 +1106,7 @@
     "newBadge": "Yeni",
     "postReply": {
       "title": "Yeni şərh",
-      "body": "@{nickname} paylaşımınıza şərh yazdı"
+      "body": "{nickname} paylaşımınıza şərh yazdı"
     },
     "postLike": {
       "title": "Yeni bəyənmə",
@@ -1093,7 +1114,7 @@
     },
     "commentReply": {
       "title": "Yeni cavab",
-      "body": "@{actorNickname} şərhinizə cavab verdi"
+      "body": "{actorNickname} şərhinizə cavab verdi"
     },
     "avatarLike": {
       "title": "Profil şəkli bəyənildi",
@@ -1137,15 +1158,20 @@
     "updateFailed": "Bildirişlər yenilənmədi. Yenidən cəhd edin.",
     "newFollower": {
       "title": "Yeni izləyici",
-      "body": "@{nickname} səni izləməyə başladı"
+      "body": "{nickname} səni izləməyə başladı"
     },
     "followRequest": {
       "title": "Yeni izləmə sorğusu",
-      "body": "@{nickname} sizi izləmək istəyir"
+      "body": "{nickname} sizi izləmək istəyir"
     },
     "followAccepted": {
       "title": "İzləmə sorğusu qəbul edildi",
-      "body": "@{nickname} izləmə sorğunuzu qəbul etdi"
+      "body": "{nickname} izləmə sorğunuzu qəbul etdi"
+    },
+    "mention": {
+      "title": "Yeni qeyd (@tag)",
+      "postBody": "{actorNickname} sizi paylaşımda qeyd etdi",
+      "commentBody": "{actorNickname} sizi şərhdə qeyd etdi"
     },
     "bookingRequest": {
       "title": "Yeni görüş sorğusu",
@@ -2014,7 +2040,12 @@
       "clearLocation": "Məkanı sil",
       "locationCleared": "Məkan silindi.",
       "discoverableByContacts": "Dostların məni kontaktlardan tapmasına icazə ver",
-      "discoverableByContactsHint": "Aktiv olduqda yalnız telefon/e-poçt hash-i saxlanılır; xam kontaktlar heç vaxt saxlanılmır."
+      "discoverableByContactsHint": "Aktiv olduqda yalnız telefon/e-poçt hash-i saxlanılır; xam kontaktlar heç vaxt saxlanılmır.",
+      "allowMentions": "Kimlər sizi @ ilə qeyd edə bilər",
+      "allowMentionsHint": "Paylaşımlarda və şərhlərdə sizi @istifadəçi adı ilə kimin işarələyə biləcəyini seçin.",
+      "mentionsEveryone": "Hamı",
+      "mentionsFollowing": "İzlədiklərim",
+      "mentionsNone": "Heç kim"
     },
     "theme": {
       "label": "Mövzu",

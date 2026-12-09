@@ -4,7 +4,7 @@ import { requireSession, UnauthorizedError } from '@/lib/auth/session';
 import { can } from '@/lib/permissions';
 import { adminDb } from '@/lib/firebase/admin.core';
 import { SUBCOLLECTIONS } from '@/lib/firebase/collections';
-import { findUsersByContactHashes, type UserRecord } from '@/lib/firebase/repositories/users';
+import { findUsersByContactHashes, updateUser, type UserRecord } from '@/lib/firebase/repositories/users';
 import { findUniversitiesByIds } from '@/lib/firebase/repositories/reference';
 import { followingIds } from '@/lib/firebase/repositories/follows';
 import { hasPendingRequest } from '@/lib/firebase/repositories/followRequests';
@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
       isPubliclyVisible(u) &&
       u.profileIncomplete !== true &&
       !(u.frozenUntil && u.frozenUntil.getTime() > nowMs) &&
-      u.discoverableByContacts === true &&
+      u.discoverableByContacts !== false &&
       !blockedByViewer.has(u.id),
   );
 
@@ -105,6 +105,7 @@ export async function POST(request: NextRequest) {
     .slice(0, MAX_RESULTS);
 
   if (visible.length === 0) {
+    await updateUser(userId, { contactMatchIds: [] }).catch(() => {});
     return NextResponse.json({ contacts: [] }, { headers: { 'Cache-Control': 'no-store' } });
   }
 
@@ -143,6 +144,8 @@ export async function POST(request: NextRequest) {
       canFollow: canFollowAny,
     };
   });
+
+  await updateUser(userId, { contactMatchIds: visible.map((u) => u.id) }).catch(() => {});
 
   return NextResponse.json({ contacts }, { headers: { 'Cache-Control': 'no-store' } });
 }

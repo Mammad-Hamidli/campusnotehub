@@ -131,7 +131,7 @@ export async function completeLogin(params: {
   const href = !isStaff
     ? '/dashboard'
     : sessionHasMfa(params.amr)
-      ? '/admin'
+      ? '/dashboard'
       : '/settings/security?mfa=required';
 
   if (params.redirectTo !== undefined) {

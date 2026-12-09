@@ -15,25 +15,35 @@ export const dynamic = 'force-dynamic';
 const POST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
- * Link preview metadata: strictly displays ONLY the official CampusNoteHub
- * logo image (never user-uploaded post photos or avatars).
+ * Link preview metadata: renders the shared post's preview image and snippet.
  */
-export async function generateMetadata(): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ postId: string }>;
+}): Promise<Metadata> {
+  const { postId } = await params;
+  const found = POST_ID.test(postId) ? await loadVisiblePost(postId, null).catch(() => null) : null;
+  const title = found ? `@${found.author.nickname} · ${SITE_NAME}` : SITE_NAME;
+  const rawBody = found?.post.body?.trim() ?? '';
+  const description = rawBody ? rawBody.slice(0, 160) : SITE_DESCRIPTION;
+  const imageUrl = `/post/${encodeURIComponent(postId)}/opengraph-image`;
+
   return {
-    title: SITE_NAME,
-    description: SITE_DESCRIPTION,
+    title,
+    description,
     openGraph: {
-      title: SITE_NAME,
-      description: SITE_DESCRIPTION,
-      type: 'website',
+      title,
+      description,
+      type: 'article',
       siteName: SITE_NAME,
-      images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: SITE_NAME }],
+      images: [{ url: imageUrl, width: 1200, height: 630, alt: title }],
     },
     twitter: {
       card: 'summary_large_image',
-      title: SITE_NAME,
-      description: SITE_DESCRIPTION,
-      images: ['/opengraph-image'],
+      title,
+      description,
+      images: [imageUrl],
     },
   };
 }
