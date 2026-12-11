@@ -5,6 +5,7 @@ import { COLLECTIONS } from '@/lib/firebase/collections';
 import { findUsersByIds } from '@/lib/firebase/repositories/users';
 import { listUniversities } from '@/lib/firebase/repositories/reference';
 import { requireSession, UnauthorizedError } from '@/lib/auth/session';
+import { getOrLoadServerCache } from '@/lib/cache/server-ttl';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,9 +16,7 @@ export const dynamic = 'force-dynamic';
  * minutes instead of on every dashboard load.
  */
 const TTL_MS = 10 * 60 * 1000;
-let cached: { at: number; body: Promise<Rankings> } | null = null;
-
-type Rankings = Awaited<ReturnType<typeof buildRankings>>;
+const RANKINGS_CACHE_KEY = 'dashboard:rankings';
 
 /** Dashboard community rankings, based on active students and published notes. */
 export async function GET(request: NextRequest) {
@@ -28,13 +27,8 @@ export async function GET(request: NextRequest) {
     throw error;
   }
 
-  if (!cached || Date.now() - cached.at > TTL_MS) {
-    const body = buildRankings();
-    cached = { at: Date.now(), body };
-    // A failed build must not be served for the next ten minutes.
-    body.catch(() => { if (cached?.body === body) cached = null; });
-  }
-  return NextResponse.json(await cached.body, { headers: { 'Cache-Control': 'private, no-store' } });
+  const body = await getOrLoadServerCache(RANKINGS_CACHE_KEY, buildRankings, { ttlMs: TTL_MS });
+  return NextResponse.json(body, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 
 async function buildRankings() {
@@ -59,6 +53,7 @@ async function buildRankings() {
   // one bounded read; the cap keeps this dashboard request predictable.
   const noteRows = await db.collection(COLLECTIONS.notes)
     .where('status', '==', NoteStatus.PUBLISHED)
+    .select('sellerId')
     .limit(20000)
     .get();
   const noteCounts = new Map<string, number>();

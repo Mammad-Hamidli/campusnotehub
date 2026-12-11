@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Megaphone, X } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
+import { fetchWithSwr } from '@/lib/cache/client-swr';
 
 type Announcement = {
   id: string; title: string; body: string; imageUrl: string | null;
@@ -25,16 +26,28 @@ export function DashboardAnnouncement() {
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetch('/api/announcements', { signal: controller.signal, cache: 'no-store' })
-      .then((response) => response.ok ? response.json() : null)
-      .then((data: { announcement?: Announcement | null } | null) => {
-        const next = data?.announcement ?? null;
-        setAnnouncement(next);
-        if (next) setDismissed(window.localStorage.getItem(`announcement-dismissed:${next.id}`) === '1');
-      })
+    let active = true;
+    const apply = (data: { announcement?: Announcement | null } | null) => {
+      if (!active) return;
+      const next = data?.announcement ?? null;
+      setAnnouncement(next);
+      if (next) setDismissed(window.localStorage.getItem(`announcement-dismissed:${next.id}`) === '1');
+    };
+    fetchWithSwr<{ announcement?: Announcement | null }>({
+      key: 'announcements:active',
+      scope: 'user:current',
+      ttlMs: 2 * 60_000,
+      swrMs: 5 * 60_000,
+      fetcher: async () => {
+        const response = await fetch('/api/announcements', { cache: 'no-store' });
+        if (!response.ok) throw new Error(String(response.status));
+        return (await response.json()) as { announcement?: Announcement | null };
+      },
+      onUpdate: apply,
+    })
+      .then(apply)
       .catch(() => {});
-    return () => controller.abort();
+    return () => { active = false; };
   }, []);
 
   if (!announcement || dismissed) return null;

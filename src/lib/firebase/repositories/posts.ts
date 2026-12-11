@@ -274,7 +274,7 @@ export async function findSavedPostIds(userId: string, postIds: string[]): Promi
 }
 
 export async function listSavedPostIds(userId: string, take = 100): Promise<string[]> {
-  const snap = await savedPosts(userId).orderBy('createdAt', 'desc').limit(take).get();
+  const snap = await savedPosts(userId).orderBy('createdAt', 'desc').select().limit(take).get();
   return snap.docs.map((doc) => doc.id);
 }
 

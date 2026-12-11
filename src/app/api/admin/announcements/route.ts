@@ -3,6 +3,7 @@ import { withAdmin, adminAudit } from '@/lib/auth/admin';
 import { adminDb } from '@/lib/firebase/admin';
 import { COLLECTIONS } from '@/lib/firebase/collections';
 import { announcementSchema } from '@/lib/announcements';
+import { invalidateServerCache } from '@/lib/cache/server-ttl';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,6 +26,7 @@ export async function POST(request: NextRequest) {
     const ref = adminDb().collection(COLLECTIONS.announcements).doc();
     const announcement = { ...parsed.data, createdAt: now, updatedAt: now, createdBy: actor.id };
     await ref.set(announcement);
+    invalidateServerCache('announcements:active');
     await adminAudit({ actorId: actor.id, action: 'ADMIN_ANNOUNCEMENT_CREATED', entityType: 'announcement', entityId: ref.id, after: announcement, request });
     return NextResponse.json({ announcement: { id: ref.id, ...announcement } }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
   });

@@ -3,6 +3,14 @@ import { adminDb } from '../admin.core';
 import { COLLECTIONS, SUBCOLLECTIONS } from '../collections';
 import { docToObject, docsToObjects, forFirestore, sortBy } from '../convert';
 import { holdsSlot, isPendingRequest } from '@/lib/mentors/requests';
+import { getOrLoadServerCache, invalidateServerCache } from '@/lib/cache/server-ttl';
+
+const MENTORS_APPROVED_CACHE_KEY = 'mentors:approved';
+const MENTORS_CACHE_TTL_MS = 60_000;
+
+export function invalidateMentorsCache(): void {
+  invalidateServerCache(MENTORS_APPROVED_CACHE_KEY);
+}
 
 /**
  * PocketMentor: profiles, availability, bookings and reviews.
@@ -195,11 +203,18 @@ export async function listMentors(
   cursor: number,
   limit: number,
 ): Promise<{ mentors: MentorProfileRecord[]; total: number }> {
-  let query: FirebaseFirestore.Query = mentors().where('isApproved', '==', true);
-  if (filter.industry) query = query.where('industry', '==', filter.industry);
+  let rows = await getOrLoadServerCache(
+    MENTORS_APPROVED_CACHE_KEY,
+    async () => {
+      const snap = await mentors().where('isApproved', '==', true).limit(DIRECTORY_SCAN_CEILING).get();
+      return docsToObjects<MentorProfileRecord>(snap.docs) as MentorProfileRecord[];
+    },
+    { ttlMs: MENTORS_CACHE_TTL_MS },
+  );
 
-  const snap = await query.limit(DIRECTORY_SCAN_CEILING).get();
-  let rows = docsToObjects<MentorProfileRecord>(snap.docs) as MentorProfileRecord[];
+  if (filter.industry) {
+    rows = rows.filter((m) => m.industry === filter.industry);
+  }
 
   if (filter.q) {
     const needle = filter.q.toLowerCase();
@@ -289,7 +304,10 @@ export async function saveMentorSchedule(
     profile: Record<string, unknown>;
   },
 ): Promise<void> {
-  const [ruleSnap, exceptionSnap] = await Promise.all([rules(mentorId).get(), exceptions(mentorId).get()]);
+  const [ruleSnap, exceptionSnap] = await Promise.all([
+    rules(mentorId).select().get(),
+    exceptions(mentorId).select().get(),
+  ]);
   const batch = adminDb().batch();
 
   replaceRulesInBatch(batch, mentorId, ruleSnap.docs.map((d) => d.id), input.rules);
@@ -305,6 +323,7 @@ export async function saveMentorSchedule(
   }
   batch.update(mentors().doc(mentorId), forFirestore({ ...input.profile, updatedAt: new Date() }));
   await batch.commit();
+  invalidateMentorsCache();
 }
 
 export async function findBookingById(id: string): Promise<BookingRecord | null> {
@@ -468,7 +487,7 @@ export async function upsertMentorReview(p: {
   const mentorRef = mentors().doc(p.mentorId);
   const reviewRef = reviews().doc(mentorReviewIdFor(p.mentorId, p.menteeId));
 
-  return db.runTransaction(async (tx) => {
+  const res = await db.runTransaction(async (tx) => {
     const sessions = await tx.get(bookingsBetween(p.mentorId, p.menteeId));
     const [mentorSnap, reviewSnap] = await tx.getAll(mentorRef, reviewRef);
 
@@ -501,6 +520,8 @@ export async function upsertMentorReview(p: {
     tx.update(mentorRef, { ratingSum, ratingCount, ratingAvg, updatedAt: now });
     return { ratingAvg, ratingCount, rating: p.rating, body: p.body };
   });
+  invalidateMentorsCache();
+  return res;
 }
 
 export async function listReviewsForMentor(

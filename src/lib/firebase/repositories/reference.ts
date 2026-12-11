@@ -1,6 +1,7 @@
 import { adminDb } from '../admin.core';
 import { COLLECTIONS } from '../collections';
 import { docToObject, docsToObjects, forFirestore } from '../convert';
+import { getOrLoadServerCache, invalidateServerCache, peekServerCache } from '@/lib/cache/server-ttl';
 
 /**
  * Reference data: universities and faculties.
@@ -41,6 +42,15 @@ export type FacultyRecord = {
 const universities = () => adminDb().collection(COLLECTIONS.universities);
 const faculties = () => adminDb().collection(COLLECTIONS.faculties);
 
+const REFERENCE_TTL_MS = 5 * 60_000;
+const UNI_CACHE_ACTIVE = 'reference:universities:active';
+const UNI_CACHE_ALL = 'reference:universities:all';
+const FACULTY_CACHE_PREFIX = 'reference:faculty:';
+
+export function invalidateReferenceCache(): void {
+  invalidateServerCache('reference:', { prefix: true });
+}
+
 /** Built-in fallback so 'EXCHANGE' works immediately even before re-seeding Firestore. */
 export const EXCHANGE_UNIVERSITY: UniversityRecord = {
   id: 'EXCHANGE',
@@ -56,6 +66,17 @@ export const EXCHANGE_UNIVERSITY: UniversityRecord = {
 };
 
 export async function findUniversityById(id: string): Promise<UniversityRecord | null> {
+  const cachedAll = peekServerCache<UniversityRecord[]>(UNI_CACHE_ALL);
+  if (cachedAll) {
+    const found = cachedAll.find((u) => u.id === id);
+    if (found) return found;
+  } else {
+    const cachedActive = peekServerCache<UniversityRecord[]>(UNI_CACHE_ACTIVE);
+    if (cachedActive) {
+      const found = cachedActive.find((u) => u.id === id);
+      if (found) return found;
+    }
+  }
   if (id === 'EXCHANGE') {
     const doc = await universities().doc(id).get();
     return doc.exists ? (docToObject<UniversityRecord>(doc) as UniversityRecord) : EXCHANGE_UNIVERSITY;
@@ -69,22 +90,26 @@ export async function findUniversityById(id: string): Promise<UniversityRecord |
  * actually stores in `universityId`.
  */
 export async function findUniversityByCode(code: string): Promise<UniversityRecord | null> {
-  const snap = await universities()
-    .where('code', '==', code)
-    .where('isActive', '==', true)
-    .limit(1)
-    .get();
-  if (!snap.empty) return docToObject<UniversityRecord>(snap.docs[0]) as UniversityRecord;
+  const active = await listUniversities(false);
+  const hit = active.find((u) => u.code === code);
+  if (hit) return hit;
   return code === 'EXCHANGE' ? EXCHANGE_UNIVERSITY : null;
 }
 
 export async function listUniversities(includeInactive = false): Promise<UniversityRecord[]> {
-  const query = includeInactive ? universities() : universities().where('isActive', '==', true);
-  const rows = docsToObjects<UniversityRecord>((await query.get()).docs) as UniversityRecord[];
-  if (!rows.some((u) => u.code === 'EXCHANGE')) rows.push(EXCHANGE_UNIVERSITY);
-  // Sorted here rather than with orderBy: combining it with the isActive
-  // equality would need a composite index for a list of a few dozen rows.
-  return rows.sort((a, b) => a.nameEn.localeCompare(b.nameEn));
+  const cacheKey = includeInactive ? UNI_CACHE_ALL : UNI_CACHE_ACTIVE;
+  return getOrLoadServerCache(
+    cacheKey,
+    async () => {
+      const query = includeInactive ? universities() : universities().where('isActive', '==', true);
+      const rows = docsToObjects<UniversityRecord>((await query.get()).docs) as UniversityRecord[];
+      if (!rows.some((u) => u.code === 'EXCHANGE')) rows.push(EXCHANGE_UNIVERSITY);
+      // Sorted here rather than with orderBy: combining it with the isActive
+      // equality would need a composite index for a list of a few dozen rows.
+      return rows.sort((a, b) => a.nameEn.localeCompare(b.nameEn));
+    },
+    { ttlMs: REFERENCE_TTL_MS },
+  );
 }
 
 export async function findUniversitiesByIds(
@@ -94,11 +119,19 @@ export async function findUniversitiesByIds(
   const out = new Map<string, UniversityRecord>();
   if (unique.length === 0) return out;
 
-  // Batched by 30, Firestore's ceiling for an `in` filter. Replaces the join
-  // that decorated a user list with its institutions.
-  for (let i = 0; i < unique.length; i += 30) {
+  const cachedAll = peekServerCache<UniversityRecord[]>(UNI_CACHE_ALL) ?? (await listUniversities(false));
+  const byId = new Map(cachedAll.map((u) => [u.id, u]));
+  const missing: string[] = [];
+  for (const id of unique) {
+    const hit = byId.get(id);
+    if (hit) out.set(id, hit);
+    else missing.push(id);
+  }
+
+  // Only query Firestore for IDs not in the active cache (e.g. inactive universities).
+  for (let i = 0; i < missing.length; i += 30) {
     const snap = await universities()
-      .where('__name__', 'in', unique.slice(i, i + 30))
+      .where('__name__', 'in', missing.slice(i, i + 30))
       .get();
     for (const row of docsToObjects<UniversityRecord>(snap.docs) as UniversityRecord[]) {
       out.set(row.id, row);
@@ -132,6 +165,7 @@ export async function createUniversity(
     createdAt: new Date(),
   } as Omit<UniversityRecord, 'id'>;
   await ref.set(forFirestore(record));
+  invalidateReferenceCache();
   return { id: ref.id, ...record };
 }
 
@@ -140,6 +174,7 @@ export async function updateUniversity(
   patch: Partial<Omit<UniversityRecord, 'id'>>,
 ): Promise<void> {
   await universities().doc(id).update(forFirestore(patch));
+  invalidateReferenceCache();
 }
 
 /**
@@ -157,7 +192,40 @@ export async function universityCodeTaken(code: string, excludeId?: string): Pro
 // ---------------------------------------------------------------------------
 
 export async function findFacultyById(id: string): Promise<FacultyRecord | null> {
-  return docToObject<FacultyRecord>(await faculties().doc(id).get()) as FacultyRecord | null;
+  return getOrLoadServerCache(
+    `${FACULTY_CACHE_PREFIX}${id}`,
+    async () => docToObject<FacultyRecord>(await faculties().doc(id).get()) as FacultyRecord | null,
+    { ttlMs: REFERENCE_TTL_MS },
+  );
+}
+
+/**
+ * Batched faculty lookup replacing N+1 `Promise.all(ids.map(findFacultyById))`.
+ */
+export async function findFacultiesByIds(ids: string[]): Promise<Map<string, FacultyRecord>> {
+  const unique = [...new Set(ids)].filter(Boolean);
+  const out = new Map<string, FacultyRecord>();
+  if (unique.length === 0) return out;
+
+  const missing: string[] = [];
+  for (const id of unique) {
+    const hit = peekServerCache<FacultyRecord | null>(`${FACULTY_CACHE_PREFIX}${id}`);
+    if (hit !== undefined) {
+      if (hit) out.set(id, hit);
+    } else {
+      missing.push(id);
+    }
+  }
+
+  for (let i = 0; i < missing.length; i += 30) {
+    const chunk = missing.slice(i, i + 30);
+    const snaps = await adminDb().getAll(...chunk.map((id) => faculties().doc(id)));
+    for (const snap of snaps) {
+      const row = docToObject<FacultyRecord>(snap) as FacultyRecord | null;
+      if (row) out.set(row.id, row);
+    }
+  }
+  return out;
 }
 
 export async function countFaculties(universityId: string): Promise<number> {

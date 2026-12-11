@@ -3,6 +3,7 @@ import { requireSession, UnauthorizedError } from '@/lib/auth/session';
 import { adminDb } from '@/lib/firebase/admin';
 import { COLLECTIONS } from '@/lib/firebase/collections';
 import { publicAnnouncement } from '@/lib/announcements';
+import { getOrLoadServerCache } from '@/lib/cache/server-ttl';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,10 +20,15 @@ export async function GET(request: NextRequest) {
   }
 
   const now = new Date().toISOString();
-  const rows = await adminDb().collection(COLLECTIONS.announcements)
-    .where('isActive', '==', true).limit(100).get();
-  const announcements: (Record<string, unknown> & { id: string })[] = rows.docs
-    .map((doc) => ({ id: doc.id, ...doc.data() }));
+  const announcements = await getOrLoadServerCache(
+    'announcements:active',
+    async () => {
+      const rows = await adminDb().collection(COLLECTIONS.announcements)
+        .where('isActive', '==', true).limit(100).get();
+      return rows.docs.map((doc) => ({ id: doc.id, ...doc.data() })) as (Record<string, unknown> & { id: string })[];
+    },
+    { ttlMs: 60_000 },
+  );
   const current = announcements
     .filter((item) => (!item.startsAt || String(item.startsAt) <= now) && (!item.endsAt || String(item.endsAt) > now))
     .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')))[0];

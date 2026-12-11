@@ -135,19 +135,36 @@ export async function unsubscribeFromPush(): Promise<boolean> {
 
 export function clearPresentedNotifications(): void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-  navigator.serviceWorker
-    .getRegistration('/')
-    .then(async (reg) => {
-      if (!reg) return;
-      try {
-        const list = await reg.getNotifications();
-        for (const n of list) n.close();
-      } catch {}
-      try {
-        reg.active?.postMessage({ type: 'CLEAR_NOTIFICATIONS' });
-      } catch {}
-    })
+
+  const clearReg = async (reg: ServiceWorkerRegistration) => {
+    try {
+      const list = await reg.getNotifications();
+      for (const n of list) n.close();
+    } catch {}
+    try {
+      reg.active?.postMessage({ type: 'CLEAR_NOTIFICATIONS' });
+    } catch {}
+  };
+
+  try {
+    navigator.serviceWorker.controller?.postMessage({ type: 'CLEAR_NOTIFICATIONS' });
+  } catch {}
+
+  navigator.serviceWorker.ready
+    .then((reg) => clearReg(reg))
     .catch(() => {});
+
+  if (typeof navigator.serviceWorker.getRegistrations === 'function') {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => Promise.all(regs.map((reg) => clearReg(reg))))
+      .catch(() => {});
+  } else {
+    navigator.serviceWorker
+      .getRegistration('/')
+      .then((reg) => (reg ? clearReg(reg) : undefined))
+      .catch(() => {});
+  }
 }
 
 export function clearAppBadge(): void {

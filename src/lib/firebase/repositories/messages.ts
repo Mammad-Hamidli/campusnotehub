@@ -91,7 +91,7 @@ export async function listInbox(userId: string, take = 50): Promise<InboxRow[]> 
 export async function inboxCounts(userId: string): Promise<{ unread: number; requests: number }> {
   const inbox = db().collection(SUBCOLLECTIONS.userInbox(userId));
   const [unreadRows, requests] = await Promise.all([
-    inbox.where('unread', '>', 0).limit(100).get(),
+    inbox.where('unread', '>', 0).select('state', 'unread').limit(100).get(),
     inbox.where('state', '==', 'REQUEST_IN').count().get(),
   ]);
   const unread = unreadRows.docs.reduce(

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { listUsers } from '@/lib/firebase/repositories/users';
-import { findUniversitiesByIds, findFacultyById } from '@/lib/firebase/repositories/reference';
+import { findUniversitiesByIds, findFacultiesByIds } from '@/lib/firebase/repositories/reference';
 import { freezeState } from '@/lib/auth/freeze';
 import { facultyLabel } from '@/lib/faculties';
 import { withAdmin } from '@/lib/auth/admin';
@@ -106,11 +106,7 @@ export async function GET(request: NextRequest) {
       rows.map((u) => u.universityId).filter((id): id is string => Boolean(id)),
     );
     const facultyIds = [...new Set(rows.map((u) => u.facultyId).filter(Boolean))] as string[];
-    const faculties = new Map(
-      (await Promise.all(facultyIds.map((id) => findFacultyById(id))))
-        .filter((f) => f !== null)
-        .map((f) => [f.id, f]),
-    );
+    const faculties = await findFacultiesByIds(facultyIds);
 
     return NextResponse.json(
       {

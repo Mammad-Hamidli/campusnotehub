@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
 import { PASSIVE_HEADER } from '@/components/auth/SessionKeeper';
+import { clearUserClientCache } from '@/lib/cache/client-swr';
 import type { SerializedNotification } from '@/lib/notifications/serialize';
 import { displayParams } from '@/lib/notifications/params';
 
@@ -85,6 +86,9 @@ export function LiveNotificationsProvider({ viewerId, children }: { viewerId: st
   }, [t, toast]);
 
   useEffect(() => {
+    if (owner.current !== viewerId) {
+      clearUserClientCache();
+    }
     owner.current = viewerId;
     since.current = new Date().toISOString();
     seen.current = new Set();
@@ -137,6 +141,8 @@ export function LiveNotificationsProvider({ viewerId, children }: { viewerId: st
         new CustomEvent<NotificationsEventDetail>(NOTIFICATIONS_EVENT, { detail: { latest: fresh } }),
       );
       // Oldest first, and at most three: a burst of likes is one glance, not a wall.
+      // Skip the top toast when already on /notifications so it doesn't cover the inbox.
+      if (typeof window !== 'undefined' && window.location.pathname === '/notifications') return;
       const locale = document.documentElement.lang || 'az';
       for (const row of fresh.filter((r) => TOASTED.has(r.type)).slice(0, 3).reverse()) {
         const actorName =

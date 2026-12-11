@@ -1,7 +1,7 @@
 import { adminDb } from '../admin.core';
 import { COLLECTIONS } from '../collections';
 import { docToObject, docsToObjects, forFirestore } from '../convert';
-import { findMentorByUserId, mentorCollections, replaceRulesInBatch } from './mentors';
+import { findMentorByUserId, invalidateMentorsCache, mentorCollections, replaceRulesInBatch } from './mentors';
 import type { WeeklyRule } from '@/lib/mentors/schedule';
 import type { UserRole } from '@/lib/enums';
 import { mentorActivationPending, roleAfterMentorApproval } from '@/lib/mentors/membership';
@@ -217,5 +217,6 @@ export async function approveMentorApplication(
   }
 
   await batch.commit();
+  invalidateMentorsCache();
   return { profileId: profileRef.id, promotedTo };
 }

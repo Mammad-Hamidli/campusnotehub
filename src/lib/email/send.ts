@@ -479,6 +479,7 @@ export async function retryQueuedEmails(
 
   let sent = 0;
   let failed = 0;
+  const sentRefs: FirebaseFirestore.DocumentReference[] = [];
   for (const doc of due.docs) {
     if (!(await leaseOutboxRow(doc.ref))) continue;
     const item = doc.data() as {
@@ -493,7 +494,7 @@ export async function retryQueuedEmails(
       replyTo: item.replyTo,
     });
     if (result.ok) {
-      await doc.ref.delete();
+      sentRefs.push(doc.ref);
       sent += 1;
       continue;
     }
@@ -504,6 +505,12 @@ export async function retryQueuedEmails(
         ? { attempts, lastError: result.error.slice(0, 500), nextAttemptAt: null, failedAt: new Date() }
         : { attempts, lastError: result.error.slice(0, 500), nextAttemptAt: new Date(Date.now() + backoffMs(attempts)) },
     );
+  }
+
+  for (let i = 0; i < sentRefs.length; i += 400) {
+    const batch = adminDb().batch();
+    for (const ref of sentRefs.slice(i, i + 400)) batch.delete(ref);
+    await batch.commit();
   }
 
   if (due.size) console.info('[email] outbox retry: ' + sent + ' sent, ' + failed + ' failed of ' + due.size);

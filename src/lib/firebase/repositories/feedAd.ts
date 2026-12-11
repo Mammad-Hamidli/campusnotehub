@@ -2,6 +2,7 @@ import type { DocumentData, Transaction } from 'firebase-admin/firestore';
 import { adminDb } from '../admin.core';
 import { COLLECTIONS } from '../collections';
 import { fromFirestore } from '../convert';
+import { getOrLoadServerCache, invalidateServerCache } from '@/lib/cache/server-ttl';
 
 /**
  * The feed's ad slot: which mentor profiles staff promote there, and until when.
@@ -53,8 +54,15 @@ function entriesOf(raw: DocumentData | undefined): FeedAdEntry[] {
   });
 }
 
+const FEED_AD_CACHE_KEY = 'siteConfig:feedAd';
+const FEED_AD_TTL_MS = 60_000;
+
 export async function getFeedAdEntries(): Promise<FeedAdEntry[]> {
-  return entriesOf((await slot().get()).data());
+  return getOrLoadServerCache(
+    FEED_AD_CACHE_KEY,
+    async () => entriesOf((await slot().get()).data()),
+    { ttlMs: FEED_AD_TTL_MS },
+  );
 }
 
 /**
@@ -71,7 +79,7 @@ export async function updateFeedAdEntries<T>(
   actorId: string,
   change: (current: FeedAdEntry[], tx: Transaction) => { entries: FeedAdEntry[] | null; result: T },
 ): Promise<T> {
-  return adminDb().runTransaction(async (tx) => {
+  const res = await adminDb().runTransaction(async (tx) => {
     const ref = slot();
     const { entries, result } = change(entriesOf((await tx.get(ref)).data()), tx);
     if (entries) {
@@ -88,4 +96,6 @@ export async function updateFeedAdEntries<T>(
     }
     return result;
   });
+  invalidateServerCache(FEED_AD_CACHE_KEY);
+  return res;
 }

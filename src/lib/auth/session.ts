@@ -578,9 +578,13 @@ async function loadSession(request?: NextRequest, passive = false): Promise<Sess
     }).catch(() => {});
   }
 
-  // Cheap liveness signal for the admin "active sessions" list. Not awaited:
-  // it must never add latency to an authenticated request.
-  if (!passive) void touchSession(session.id, now).catch(() => {});
+  // Cheap liveness signal for the admin "active sessions" list. Throttled to
+  // once every 5 minutes per session so active browsing does not issue a
+  // Firestore write on every 15s cache miss. Not awaited: it must never add
+  // latency to an authenticated request.
+  if (!passive && now.getTime() - session.lastSeenAt.getTime() >= TOUCH_SESSION_MIN_INTERVAL_MS) {
+    void touchSession(session.id, now).catch(() => {});
+  }
 
   /**
    * ---------------------------------------------------------------------------
@@ -640,7 +644,12 @@ async function loadSession(request?: NextRequest, passive = false): Promise<Sess
 
 const SESSION_CACHE_TTL_MS = 15_000;
 const SESSION_CACHE_MAX = 500;
-const sessionCache = new Map<string, { result: SessionResult; expiresAt: number }>();
+const TOUCH_SESSION_MIN_INTERVAL_MS = 5 * 60_000;
+
+const globalForSessionCache = globalThis as typeof globalThis & {
+  __campusnotehubSessionCache?: Map<string, { result: SessionResult; expiresAt: number }>;
+};
+const sessionCache = (globalForSessionCache.__campusnotehubSessionCache ??= new Map());
 
 export function invalidateSessionCache(sessionId?: string): void {
   if (sessionId) {

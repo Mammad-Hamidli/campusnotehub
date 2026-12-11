@@ -8,6 +8,7 @@ import { ArrowUp, Bell, Plus, X } from 'lucide-react';
 import { useLiveNotifications } from '@/components/notifications/LiveNotifications';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useToast } from '@/components/ui/Feedback';
+import { fetchWithSwr } from '@/lib/cache/client-swr';
 import { Sidebar, type DashboardTab } from './Sidebar';
 import { Composer } from './Composer';
 import { PostCard, type Post } from './PostCard';
@@ -141,20 +142,46 @@ export function DashboardShell({
    * Filter chips + university counts come from the database on every load.
    */
   useEffect(() => {
-    const controller = new AbortController();
-    fetch('/api/universities', { signal: controller.signal })
-      .then((response) => (response.ok ? response.json() : { universities: [] }))
-      .then((data: { universities: { id: string; code: string }[] }) =>
-        setUniversities(data.universities.map((u) => ({ id: u.id, code: u.code }))),
-      )
-      .catch(() => {});
-    fetch('/api/dashboard/rankings', { signal: controller.signal })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data: { allUniversityCounts?: Record<string, number> } | null) => {
-        if (data?.allUniversityCounts) setUniversityCounts(data.allUniversityCounts);
+    let active = true;
+    fetchWithSwr<{ universities: { id: string; code: string }[] }>({
+      key: 'universities:active',
+      scope: 'public',
+      ttlMs: 10 * 60_000,
+      swrMs: 30 * 60_000,
+      fetcher: async () => {
+        const response = await fetch('/api/universities');
+        if (!response.ok) throw new Error(String(response.status));
+        return (await response.json()) as { universities: { id: string; code: string }[] };
+      },
+      onUpdate: (data) => {
+        if (active) setUniversities(data.universities.map((u) => ({ id: u.id, code: u.code })));
+      },
+    })
+      .then((data) => {
+        if (active) setUniversities(data.universities.map((u) => ({ id: u.id, code: u.code })));
       })
       .catch(() => {});
-    return () => controller.abort();
+
+    fetchWithSwr<{ allUniversityCounts?: Record<string, number> }>({
+      key: 'dashboard:rankings',
+      scope: 'public',
+      ttlMs: 5 * 60_000,
+      swrMs: 15 * 60_000,
+      fetcher: async () => {
+        const response = await fetch('/api/dashboard/rankings', { cache: 'no-store' });
+        if (!response.ok) throw new Error(String(response.status));
+        return (await response.json()) as { allUniversityCounts?: Record<string, number> };
+      },
+      onUpdate: (data) => {
+        if (active && data?.allUniversityCounts) setUniversityCounts(data.allUniversityCounts);
+      },
+    })
+      .then((data) => {
+        if (active && data?.allUniversityCounts) setUniversityCounts(data.allUniversityCounts);
+      })
+      .catch(() => {});
+
+    return () => { active = false; };
   }, []);
 
   const buildFeedUrl = useCallback(

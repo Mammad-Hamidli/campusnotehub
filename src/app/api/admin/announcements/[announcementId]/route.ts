@@ -3,6 +3,7 @@ import { withAdmin, adminAudit } from '@/lib/auth/admin';
 import { adminDb } from '@/lib/firebase/admin';
 import { COLLECTIONS } from '@/lib/firebase/collections';
 import { ANNOUNCEMENT_ID, announcementSchema } from '@/lib/announcements';
+import { invalidateServerCache } from '@/lib/cache/server-ttl';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,6 +22,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const before = existing.data() ?? {};
     const after = { ...parsed.data, updatedAt: new Date().toISOString() };
     await ref.update(after);
+    invalidateServerCache('announcements:active');
     await adminAudit({ actorId: actor.id, action: 'ADMIN_ANNOUNCEMENT_UPDATED', entityType: 'announcement', entityId: announcementId, before, after, request });
     return NextResponse.json({ announcement: { id: announcementId, ...after } }, { headers: { 'Cache-Control': 'no-store' } });
   });
@@ -34,6 +36,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const existing = await ref.get();
     if (!existing.exists) return notFound();
     await ref.delete();
+    invalidateServerCache('announcements:active');
     await adminAudit({ actorId: actor.id, action: 'ADMIN_ANNOUNCEMENT_DELETED', entityType: 'announcement', entityId: announcementId, before: existing.data(), request });
     return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
   });

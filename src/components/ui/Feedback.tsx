@@ -128,6 +128,14 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }, []);
 
+  useEffect(() => {
+    const onNotificationsRead = () => {
+      setToasts((prev) => prev.filter((toast) => toast.tone !== 'info'));
+    };
+    window.addEventListener('campusnotehub:notifications-read', onNotificationsRead);
+    return () => window.removeEventListener('campusnotehub:notifications-read', onNotificationsRead);
+  }, []);
+
   const show = useCallback((message: string, tone: ToastTone = 'success', options: ToastOptions = {}) => {
     const id = nextId.current++;
     setToasts((prev) => {

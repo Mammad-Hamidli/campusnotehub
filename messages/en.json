@@ -468,6 +468,7 @@
     "comment": "Comment",
     "share": "Share",
     "attachImage": "Attach image",
+    "takePhoto": "Take photo",
     "addTag": "Add tag",
     "visibility": {
       "label": "Who can see this",

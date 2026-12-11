@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Bookmark, Hash, ImagePlus, Loader2, Send, X } from 'lucide-react';
+import { Bookmark, Camera, Hash, ImagePlus, Loader2, Send, X } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
 import { IMAGE_ACCEPT_ATTRIBUTE, MAX_SOURCE_IMAGE_BYTES, MAX_SOURCE_IMAGE_MB } from '@/lib/media/constants';
@@ -66,8 +66,23 @@ export function Composer({
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
   const [posting, setPosting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mention = useMentionAutocomplete({ value: body, setValue: setBody, inputRef: textareaRef });
+
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > MAX_SOURCE_IMAGE_BYTES) {
+        setError('feed.image.errors.tooLarge');
+        setImage(null);
+      } else {
+        setError(null);
+        setImage(file);
+      }
+    }
+    e.target.value = '';
+  };
 
   /**
    * Local preview, via an object URL.
@@ -403,6 +418,15 @@ export function Composer({
               </button>
               <button
                 type="button"
+                onClick={() => cameraRef.current?.click()}
+                aria-label={t('feed.takePhoto')}
+                title={t('feed.takePhoto')}
+                className="rounded-lg p-2 text-fg-subtle transition hover:bg-accent-soft hover:text-accent"
+              >
+                <Camera className="h-[1.15rem] w-[1.15rem]" />
+              </button>
+              <button
+                type="button"
                 onClick={() => setTagPickerOpen((v) => !v)}
                 aria-expanded={tagPickerOpen}
                 aria-label={t('feed.addTag')}
@@ -417,25 +441,15 @@ export function Composer({
                 type="file"
                 accept={IMAGE_ACCEPT_ATTRIBUTE}
                 className="sr-only"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  // The FILE is kept, not just its name. Keeping only the name
-                  // is why the previous version could never upload anything -
-                  // by submit time the bytes were gone.
-                  if (file) {
-                    // Instant feedback only. The browser shrinks the image
-                    // before upload and the server re-derives the type from
-                    // the bytes.
-                    if (file.size > MAX_SOURCE_IMAGE_BYTES) {
-                      setError('feed.image.errors.tooLarge');
-                      setImage(null);
-                    } else {
-                      setError(null);
-                      setImage(file);
-                    }
-                  }
-                  e.target.value = '';
-                }}
+                onChange={handleImageSelect}
+              />
+              <input
+                ref={cameraRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="sr-only"
+                onChange={handleImageSelect}
               />
             </div>
 

@@ -7,6 +7,7 @@ import { useT } from '@/lib/i18n/LocaleProvider';
 import { BackLink } from '@/components/ui/BackLink';
 import { HANDLE_FRAGMENT, Hit, SearchFollowButton, fetchUserPage, toFragment, type UniversityOption, type UserHit } from '@/components/dashboard/UserSearch';
 import { SearchRecommendations } from './SearchRecommendations';
+import { fetchWithSwr } from '@/lib/cache/client-swr';
 
 const PAGE_SIZE = 20;
 const DEBOUNCE_MS = 250;
@@ -39,12 +40,22 @@ export function UserSearchResults({
   const [state, setState] = useState<State>({ status: 'idle' });
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetch('/api/universities', { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : { universities: [] }))
-      .then((data: { universities: UniversityOption[] }) => setUniversities(data.universities ?? []))
+    let active = true;
+    fetchWithSwr<{ universities: UniversityOption[] }>({
+      key: 'universities:active',
+      scope: 'public',
+      ttlMs: 10 * 60_000,
+      swrMs: 30 * 60_000,
+      fetcher: async () => {
+        const res = await fetch('/api/universities');
+        if (!res.ok) throw new Error(String(res.status));
+        return (await res.json()) as { universities: UniversityOption[] };
+      },
+      onUpdate: (data) => { if (active) setUniversities(data.universities ?? []); },
+    })
+      .then((data) => { if (active) setUniversities(data.universities ?? []); })
       .catch(() => {});
-    return () => controller.abort();
+    return () => { active = false; };
   }, []);
 
   const fragment = toFragment(query);

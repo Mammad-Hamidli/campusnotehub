@@ -147,7 +147,14 @@ export function NotificationsView() {
     clearAppBadge();
     const controller = new AbortController();
     void load(controller.signal);
-    return () => controller.abort();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') clearAppBadge();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      controller.abort();
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [load]);
 
   /**
@@ -158,6 +165,7 @@ export function NotificationsView() {
   useEffect(() => {
     const onLive = (event: Event) => {
       const { latest } = (event as CustomEvent<NotificationsEventDetail>).detail;
+      clearAppBadge();
       const newUnreadIds = latest.filter((row) => !row.read).map((row) => row.id);
       if (newUnreadIds.length > 0) {
         setSessionNewIds((prev) => {

@@ -9,6 +9,7 @@ import { UserAvatar } from '@/components/ui/UserAvatar';
 import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
 import { SearchRecommendations } from '@/components/search/SearchRecommendations';
 import { useConfirmUnfollow } from '@/components/social/UnfollowConfirm';
+import { fetchWithSwr } from '@/lib/cache/client-swr';
 import type { ChatPeer } from '@/components/messages/MessagesPanel';
 
 export type UserHit = ChatPeer & {
@@ -89,12 +90,22 @@ export function UserSearch({
 
   useEffect(() => {
     if (onPick) return;
-    const controller = new AbortController();
-    fetch('/api/universities', { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : { universities: [] }))
-      .then((data: { universities: UniversityOption[] }) => setUniversities(data.universities ?? []))
+    let active = true;
+    fetchWithSwr<{ universities: UniversityOption[] }>({
+      key: 'universities:active',
+      scope: 'public',
+      ttlMs: 10 * 60_000,
+      swrMs: 30 * 60_000,
+      fetcher: async () => {
+        const res = await fetch('/api/universities');
+        if (!res.ok) throw new Error(String(res.status));
+        return (await res.json()) as { universities: UniversityOption[] };
+      },
+      onUpdate: (data) => { if (active) setUniversities(data.universities ?? []); },
+    })
+      .then((data) => { if (active) setUniversities(data.universities ?? []); })
       .catch(() => {});
-    return () => controller.abort();
+    return () => { active = false; };
   }, [onPick]);
 
   const ownUniversity = viewerUniversityCode

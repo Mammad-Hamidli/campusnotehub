@@ -9,6 +9,7 @@ import { SectionHeading } from '@/components/ui/SectionHeading';
 import { BackLink } from '@/components/ui/BackLink';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { MENTOR_INDUSTRIES, industryLabel } from '@/lib/mentors/display';
+import { fetchWithSwr } from '@/lib/cache/client-swr';
 import { MentorRate } from './MentorRate';
 
 /**
@@ -76,12 +77,22 @@ export function MentorsList({
 
   // Universities come from the database, so the filter tracks the admin panel.
   useEffect(() => {
-    const controller = new AbortController();
-    fetch('/api/universities', { signal: controller.signal })
-      .then((r) => (r.ok ? r.json() : { universities: [] }))
-      .then((d: { universities: { code: string }[] }) => setUniversities(d.universities.map((u) => u.code)))
+    let active = true;
+    fetchWithSwr<{ universities: { code: string }[] }>({
+      key: 'universities:active',
+      scope: 'public',
+      ttlMs: 10 * 60_000,
+      swrMs: 30 * 60_000,
+      fetcher: async () => {
+        const r = await fetch('/api/universities');
+        if (!r.ok) throw new Error(String(r.status));
+        return (await r.json()) as { universities: { code: string }[] };
+      },
+      onUpdate: (d) => { if (active) setUniversities(d.universities.map((u) => u.code)); },
+    })
+      .then((d) => { if (active) setUniversities(d.universities.map((u) => u.code)); })
       .catch(() => {});
-    return () => controller.abort();
+    return () => { active = false; };
   }, []);
 
   const load = useCallback(

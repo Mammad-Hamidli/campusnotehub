@@ -422,7 +422,7 @@ export async function findSavedNoteIds(userId: string, noteIds: string[]): Promi
 
 /** Newest first. Single-field order on a subcollection: no composite index. */
 export async function listSavedNoteIds(userId: string, take = 100): Promise<string[]> {
-  const snap = await saved(userId).orderBy('createdAt', 'desc').limit(take).get();
+  const snap = await saved(userId).orderBy('createdAt', 'desc').select().limit(take).get();
   return snap.docs.map((d) => d.id);
 }
 

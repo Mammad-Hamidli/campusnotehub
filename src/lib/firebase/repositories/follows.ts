@@ -52,12 +52,12 @@ export async function isMutualFollow(a: string, b: string): Promise<boolean> {
 }
 
 export async function listFollowerIds(userId: string, take = 50): Promise<string[]> {
-  const snap = await followers(userId).orderBy('createdAt', 'desc').limit(take).get();
+  const snap = await followers(userId).orderBy('createdAt', 'desc').select().limit(take).get();
   return snap.docs.map((doc) => doc.id);
 }
 
 export async function listFollowingIdsOrdered(userId: string, take = 50): Promise<string[]> {
-  const snap = await following(userId).orderBy('createdAt', 'desc').limit(take).get();
+  const snap = await following(userId).orderBy('createdAt', 'desc').select().limit(take).get();
   return snap.docs.map((doc) => doc.id);
 }
 

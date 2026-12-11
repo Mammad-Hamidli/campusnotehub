@@ -129,6 +129,7 @@ export async function markAllRead(userId: string): Promise<number> {
   const snap = await notifications()
     .where('userId', '==', userId)
     .where('readAt', '==', null)
+    .select()
     .get();
   if (snap.empty) return 0;
 

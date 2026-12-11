@@ -25,6 +25,7 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { Menu, MenuItem, MenuSeparator } from '@/components/ui/Menu';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useLocale, useT } from '@/lib/i18n/LocaleProvider';
+import { fetchWithSwr } from '@/lib/cache/client-swr';
 import { useLiveNotifications } from '@/components/notifications/LiveNotifications';
 import { UserRole } from '@/lib/enums';
 import { MENTOR_DASHBOARD_PATH } from '@/lib/site';
@@ -42,12 +43,22 @@ function CommunityRankings() {
   const [data, setData] = useState<RankingData | null>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetch('/api/dashboard/rankings', { signal: controller.signal, cache: 'no-store' })
-      .then((response) => response.ok ? response.json() : null)
-      .then((result: RankingData | null) => { if (result) setData(result); })
+    let active = true;
+    fetchWithSwr<RankingData>({
+      key: 'dashboard:rankings',
+      scope: 'public',
+      ttlMs: 5 * 60_000,
+      swrMs: 15 * 60_000,
+      fetcher: async () => {
+        const response = await fetch('/api/dashboard/rankings', { cache: 'no-store' });
+        if (!response.ok) throw new Error(String(response.status));
+        return (await response.json()) as RankingData;
+      },
+      onUpdate: (result) => { if (active) setData(result); },
+    })
+      .then((result) => { if (active && result) setData(result); })
       .catch(() => {});
-    return () => controller.abort();
+    return () => { active = false; };
   }, []);
 
   if (!data) return null;
