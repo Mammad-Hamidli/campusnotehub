@@ -141,6 +141,7 @@ export function channelsFor(
     'PROFILE_VIEW',
     'NEW_FOLLOWER',
     'FOLLOW_ACCEPTED',
+    'FRIEND_POST',
   ];
   if (enabled('EMAIL') && !SOCIAL.includes(type)) out.push('EMAIL');
   return out;
@@ -172,6 +173,7 @@ const SOCIAL: ReadonlySet<string> = new Set([
   'PROFILE_VIEW',
   'NEW_FOLLOWER',
   'FOLLOW_ACCEPTED',
+  'FRIEND_POST',
 ]);
 
 /** Fire-and-forget: a mail problem never fails the notification. */

@@ -99,6 +99,10 @@ export function checkEnvironment(env: Env = process.env): { missing: string[]; d
     degraded.push('NEXT_PUBLIC_VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY (web push notifications are disabled)');
   }
 
+  if (!has('NEXT_PUBLIC_RECAPTCHA_SITE_KEY') || !has('RECAPTCHA_SECRET_KEY')) {
+    degraded.push('NEXT_PUBLIC_RECAPTCHA_SITE_KEY / RECAPTCHA_SECRET_KEY (Google reCAPTCHA is disabled)');
+  }
+
   if (degraded.length) console.warn(`[env] Degraded configuration: ${degraded.join('; ')}`);
   if (missing.length) {
     const message = `[env] Missing required configuration: ${missing.join(', ')}`;

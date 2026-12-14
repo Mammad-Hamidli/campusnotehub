@@ -140,7 +140,7 @@ export function validateProfile(
   if (options.requirePhone) {
     const phone = form.phone.trim();
     if (!phone) errors.phone = 'errors.fieldRequired';
-    else if (!normalizePhone(phone, form.universityId === 'EXCHANGE')) errors.phone = 'auth.errors.phoneInvalid';
+    else if (!normalizePhone(phone, true)) errors.phone = 'auth.errors.phoneInvalid';
   }
 
   if (options.requirePassword) {

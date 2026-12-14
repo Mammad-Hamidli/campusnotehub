@@ -42,6 +42,21 @@ export async function followingIds(userId: string): Promise<string[]> {
   return snap.docs.map((doc) => doc.id);
 }
 
+export async function followerIds(userId: string): Promise<string[]> {
+  const snap = await followers(userId).select().limit(MAX_FOLLOWING_FOR_FEED).get();
+  return snap.docs.map((doc) => doc.id);
+}
+
+/** Mutual follows (follower AND following together = Friends). */
+export async function friendIds(userId: string): Promise<string[]> {
+  const [followingList, followerList] = await Promise.all([
+    followingIds(userId),
+    followerIds(userId),
+  ]);
+  const followerSet = new Set(followerList);
+  return followingList.filter((id) => followerSet.has(id));
+}
+
 export async function isFollowing(followerId: string, followeeId: string): Promise<boolean> {
   return (await following(followerId).doc(followeeId).get()).exists;
 }

@@ -112,10 +112,6 @@ export function SiteHeader() {
                 {link.label}
               </Link>
             ))}
-            <WindowsDownloadLink
-              onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2 rounded-full px-4 py-2.5 text-md text-fg-muted transition-colors hover:bg-fg/[0.05] hover:text-fg"
-            />
             <div className="grid grid-cols-2 gap-2 pt-2">
               <Link href="/login" onClick={() => setMenuOpen(false)} className="btn-secondary py-2.5">
                 {t('nav.login')}

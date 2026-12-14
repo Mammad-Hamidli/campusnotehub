@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { getViewer } from '@/lib/auth/session';
 import { contactSchema, isHoneypotFilled } from '@/server/validators/contact';
 import { clientIp, rateLimit } from '@/lib/security/ratelimit';
+import { verifyRecaptchaToken } from '@/lib/security/recaptcha';
 import { sendEmailAsync } from '@/lib/email/send';
 import { contactInbox } from '@/lib/email/identity';
 
@@ -43,7 +45,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const rate = await rateLimit('contact:send', { ip: clientIp(request.headers) });
+  const ip = clientIp(request.headers);
+  const viewer = await getViewer().catch(() => null);
+  if (!viewer) {
+    const captcha = await verifyRecaptchaToken(parsed.data.recaptchaToken, ip);
+    if (!captcha.ok) {
+      return NextResponse.json({ error: 'errors.captchaRequired' }, { status: 400 });
+    }
+  }
+
+  const rate = await rateLimit('contact:send', { ip });
   if (!rate.ok) {
     return NextResponse.json(
       { error: 'errors.rateLimited' },

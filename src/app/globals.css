@@ -133,6 +133,9 @@
 
   html {
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: pan-x pan-y;
+    overscroll-behavior-y: contain;
     /* Clears the 3.5rem sticky header when following an in-page anchor (the
        error summary's "jump to field" links most of all). */
     scroll-padding-top: 4.5rem;

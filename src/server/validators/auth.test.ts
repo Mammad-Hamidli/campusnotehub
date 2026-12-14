@@ -98,11 +98,20 @@ describe('registerSchema - the six-field student sign-up', () => {
   });
 
   it.each([
+    ['Turkey', '+90 555 123 45 67', '+905551234567'],
+    ['US', '+1 415 555 2671', '+14155552671'],
+    ['International', '+7 916 123 45 67', '+79161234567'],
+  ])('accepts global phone number (%s)', (_label, phone, expected) => {
+    const parsed = registerSchema.safeParse({ ...student, phone });
+    expect(parsed.success && parsed.data.phone).toBe(expected);
+  });
+
+  it.each([
     ['a landline', '+994 12 493 12 34'],
     ['an unknown operator code', '+994 33 123 45 67'],
     ['too few digits', '+994 50 123 45'],
     ['too many digits', '+994 50 123 45 678'],
-    ['a foreign number', '+7 916 123 45 67'],
+    ['short invalid', '+12345'],
     ['letters', 'not a phone'],
   ])('refuses %s', (_label, phone) => {
     expect(fieldErrors({ ...student, phone }).phone).toEqual(['auth.errors.phoneInvalid']);

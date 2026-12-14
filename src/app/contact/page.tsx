@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { getViewer } from '@/lib/auth/session';
 import { SiteHeader } from '@/components/marketing/SiteHeader';
 import { SiteFooter } from '@/components/marketing/SiteFooter';
 import { SitePageView } from '@/components/marketing/SitePageView';
@@ -15,13 +16,14 @@ export const metadata: Metadata = {
  * /contact - linked from the landing footer. Copy: src/content/site/contact.ts.
  * The form above the sections posts to /api/contact, which emails the team.
  */
-export default function Page() {
+export default async function Page() {
+  const viewer = await getViewer().catch(() => null);
   return (
     <>
       <SiteHeader />
       <main id="main">
         <SitePageView page={CONTACT} showContactCta={false}>
-          <ContactForm />
+          <ContactForm requireCaptcha={!viewer} />
         </SitePageView>
       </main>
       <SiteFooter />

@@ -89,6 +89,7 @@ export function ProfileView() {
   const [viewsCursor, setViewsCursor] = useState<string | null>(null);
   const [viewsLoadingMore, setViewsLoadingMore] = useState(false);
   const [privacyBusy, setPrivacyBusy] = useState(false);
+  const scrolledToViewsRef = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -119,6 +120,17 @@ export function ProfileView() {
       });
     return () => controller.abort();
   }, [me?.id]);
+
+  const meLoaded = Boolean(me);
+  useEffect(() => {
+    if (!meLoaded || scrolledToViewsRef.current || typeof window === 'undefined') return;
+    if (window.location.hash !== '#profile-views') return;
+    const el = document.getElementById('profile-views');
+    if (el) {
+      scrolledToViewsRef.current = true;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [meLoaded]);
 
   async function uploadCroppedCover(file: File) {
     setCoverCropFile(null);
@@ -409,7 +421,7 @@ export function ProfileView() {
       </section>
 
       {/* Who viewed your profile + privacy toggle */}
-      <section className="card mt-3 p-5">
+      <section id="profile-views" className="card mt-3 scroll-mt-20 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Eye className="h-4 w-4 text-accent" aria-hidden="true" />

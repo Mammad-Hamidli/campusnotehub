@@ -87,7 +87,7 @@ export function SupportWidget({ isAuthenticated = false }: { isAuthenticated?: b
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-            <ContactForm />
+            <ContactForm requireCaptcha={!isAuthenticated} />
           </section>
         </div>
       )}

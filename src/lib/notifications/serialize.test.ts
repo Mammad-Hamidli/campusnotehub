@@ -52,4 +52,21 @@ describe('serializeNotification', () => {
     expect(deleted.actor).toEqual({ nickname: 'flankes', avatarUrl: null });
     expect(deleted.post).toBeNull();
   });
+
+  it('routes PROFILE_VIEW notifications to /profile#profile-views without exposing actor', () => {
+    const viewRow: NotificationRecord = {
+      ...row('/u/someone'),
+      type: 'PROFILE_VIEW',
+      titleKey: 'notifications.profileView.title',
+      bodyKey: 'notifications.profileView.body',
+      params: { actorId: 'u2', actorNickname: 'someone', count: 1 },
+    };
+
+    const enriched = serializeNotification(viewRow, {
+      actors: new Map([['u2', { nickname: 'someone', avatarUrl: '/api/media/a1' }]]),
+    });
+
+    expect(enriched.linkUrl).toBe('/profile#profile-views');
+    expect(enriched.actor).toBeNull();
+  });
 });

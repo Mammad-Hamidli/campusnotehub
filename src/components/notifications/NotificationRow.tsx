@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   UserCheck,
   UserPlus,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import { formatDate } from '@/lib/i18n/dates';
@@ -61,6 +62,7 @@ const ICONS: Record<string, { icon: LucideIcon; tone: string }> = {
   NEW_FOLLOWER: { icon: UserPlus, tone: 'text-accent bg-accent-soft' },
   FOLLOW_REQUEST: { icon: UserPlus, tone: 'text-accent bg-accent-soft' },
   FOLLOW_ACCEPTED: { icon: UserCheck, tone: 'text-verified bg-verified-soft' },
+  FRIEND_POST: { icon: Users, tone: 'text-accent bg-accent-soft' },
   MENTION: { icon: MessageCircle, tone: 'text-accent bg-accent-soft' },
   SYSTEM: { icon: Bell, tone: 'text-fg-muted bg-surface-inset' },
 };
@@ -70,10 +72,10 @@ const ACTOR_TYPES = new Set([
   'POST_REPLY',
   'COMMENT_REPLY',
   'AVATAR_LIKE',
-  'PROFILE_VIEW',
   'NEW_FOLLOWER',
   'FOLLOW_REQUEST',
   'FOLLOW_ACCEPTED',
+  'FRIEND_POST',
   'MENTION',
 ]);
 
@@ -129,25 +131,31 @@ export const NotificationRow = memo(function NotificationRow({
   const resolvedParams = displayParams(
     {
       ...item.params,
+      ...(item.type === 'PROFILE_VIEW' ? { count: item.params.count ?? 1 } : {}),
       actorNickname: item.params.actorNickname || actorName || t('notifications.someone'),
       nickname: item.params.nickname || actorName || t('notifications.someone'),
     },
     locale,
   );
 
-  const isActorRow = Boolean(item.actor) || ACTOR_TYPES.has(item.type);
+  const isActorRow = item.type !== 'PROFILE_VIEW' && (Boolean(item.actor) || ACTOR_TYPES.has(item.type));
   const bodyText = t(item.bodyKey, resolvedParams);
   const titleText = t(item.titleKey, resolvedParams);
-
-  const rowHref = item.actor?.nickname
-    ? `/u/${encodeURIComponent(item.actor.nickname)}`
-    : item.linkUrl;
 
   const postHref = item.post
     ? item.linkUrl && item.linkUrl.startsWith('/dashboard')
       ? item.linkUrl
       : `/dashboard?post=${encodeURIComponent(item.post.id)}`
     : null;
+
+  const rowHref =
+    item.type === 'PROFILE_VIEW'
+      ? '/profile#profile-views'
+      : item.type === 'FRIEND_POST'
+        ? (postHref ?? item.linkUrl)
+        : item.actor?.nickname
+          ? `/u/${encodeURIComponent(item.actor.nickname)}`
+          : item.linkUrl;
 
   const mainContent = (
     <>

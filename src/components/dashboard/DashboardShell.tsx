@@ -25,7 +25,6 @@ import { SavedPosts } from './SavedPosts';
 import { can, type Viewer as PermissionViewer } from '@/lib/permissions';
 import { FEED_UPLOAD_MAX_SIDE, uploadImage } from '@/lib/media/browser-upload';
 import { DashboardAnnouncement } from './DashboardAnnouncement';
-import { PushPromptBanner } from '@/components/pwa/PushPromptBanner';
 import { ProfileModal } from '@/components/profile/ProfileModal';
 
 /** 'all' or a university code. The codes are loaded from /api/universities. */
@@ -187,7 +186,9 @@ export function DashboardShell({
   const buildFeedUrl = useCallback(
     (selectedFilter: UniversityFilter, cursor?: string | null) => {
       const params = new URLSearchParams({ limit: String(FEED_PAGE_SIZE) });
-      if (selectedFilter !== 'all') {
+      if (selectedFilter === 'friends' || selectedFilter === 'following') {
+        params.set('filter', selectedFilter);
+      } else if (selectedFilter !== 'all') {
         const match = universities.find((u) => u.code === selectedFilter);
         if (match) params.set('universityId', match.id);
       }
@@ -598,7 +599,6 @@ export function DashboardShell({
 
             <div className="relative px-4 md:px-0">
               <DashboardAnnouncement />
-              <PushPromptBanner />
             </div>
 
             {tab === 'feed' && focusPostId ? (
@@ -636,9 +636,18 @@ export function DashboardShell({
                   role="group"
                   aria-label={t('notes.filters.university')}
                 >
-                  {['all', ...universities.map((u) => u.code)].map((option) => {
+                  {['all', 'friends', 'following', ...universities.map((u) => u.code)].map((option) => {
                     const active = option === filter;
-                    const count = option !== 'all' ? universityCounts[option] : undefined;
+                    const isSpecial = option === 'all' || option === 'friends' || option === 'following';
+                    const count = !isSpecial ? universityCounts[option] : undefined;
+                    const label =
+                      option === 'all'
+                        ? t('feed.filters.all')
+                        : option === 'friends'
+                          ? t('feed.filters.onlyFriends')
+                          : option === 'following'
+                            ? t('feed.filters.onlyFollowings')
+                            : option;
                     return (
                       <button
                         key={option}
@@ -651,7 +660,9 @@ export function DashboardShell({
                             : 'border border-edge bg-surface text-fg-muted hover:bg-surface-muted hover:text-fg'
                         }`}
                       >
-                        {option === 'all' ? t('feed.filters.all') : (
+                        {isSpecial ? (
+                          label
+                        ) : (
                           <>
                             <span>{option}</span>
                             {typeof count === 'number' && (

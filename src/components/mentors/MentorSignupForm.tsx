@@ -117,7 +117,7 @@ export function MentorSignupForm() {
             : {}),
           email: (mentorType === 'COURSE' ? courseEmail : form.email).trim().toLowerCase(),
           // E.164; validateProfile() has already refused anything unparseable.
-          phone: normalizePhone(form.phone, form.universityId === 'EXCHANGE') ?? '',
+          phone: normalizePhone(form.phone, true) ?? '',
           password: form.password,
           locale: document.documentElement.lang || 'az',
           acceptTerms: form.acceptTerms,

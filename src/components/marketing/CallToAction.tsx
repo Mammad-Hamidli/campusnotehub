@@ -22,10 +22,10 @@ export function CallToAction() {
           </div>
 
           <div className="flex shrink-0 flex-wrap gap-3">
-            <Link href="/register" className="btn-primary h-12 px-7 text-md">
+            <Link href="/register" className="btn-primary hidden h-12 px-7 text-md md:inline-flex">
               {t('landing.cta.button')}
             </Link>
-            <InstallApp />
+            <InstallApp className="max-md:w-full max-md:border-0 max-md:bg-accent max-md:text-accent-fg max-md:hover:bg-accent-hover" />
           </div>
         </div>
       </div>

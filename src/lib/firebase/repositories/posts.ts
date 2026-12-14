@@ -127,6 +127,10 @@ export async function feedPage(query: FeedQuery): Promise<{
   rows: PostRecord[];
   hasMore: boolean;
 }> {
+  if (query.authorIds && query.authorIds.length === 0) {
+    return { rows: [], hasMore: false };
+  }
+
   const chunks = chunkViewerTokens(query.tokens);
 
   /**
@@ -162,7 +166,7 @@ export async function feedPage(query: FeedQuery): Promise<{
    * cursor stays correct either way. The same applies to a small author set
    * (a profile page's single author, or a light 'following' list).
    */
-  const narrowed = Boolean(query.tagSlug) || (query.authorIds?.length ?? Infinity) <= 30;
+  const narrowed = Boolean(query.tagSlug) || Boolean(query.authorIds);
   const fetchSize = narrowed ? Math.min(take * 10, 300) : take;
 
   const results = await Promise.all(

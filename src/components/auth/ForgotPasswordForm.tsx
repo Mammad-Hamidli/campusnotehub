@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { AlertCircle, Loader2, MailCheck } from 'lucide-react';
 import { Logo } from '@/components/ui/Logo';
 import { useT } from '@/lib/i18n/LocaleProvider';
+import { RecaptchaWidget, isRecaptchaClientEnabled } from '@/components/security/RecaptchaWidget';
 
 /**
  * /forgot-password
  *
  * The confirmation is the same sentence whether or not the address has an
  * account - the API answers identically too (see /api/auth/password/forgot).
- * Only a malformed address or the rate limit produce an error.
+ * Only a malformed address, captcha failure, or rate limit produce an error.
  */
 export function ForgotPasswordForm() {
   const t = useT();
@@ -19,21 +20,36 @@ export function ForgotPasswordForm() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [recaptchaToken, setRecaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
+  const showCaptcha = isRecaptchaClientEnabled();
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (showCaptcha && !recaptchaToken) {
+      setError('errors.captchaRequired');
+      return;
+    }
+
     setBusy(true);
     setError(null);
     try {
       const res = await fetch('/api/auth/password/forgot', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({
+          email,
+          ...(recaptchaToken ? { recaptchaToken } : {}),
+        }),
       });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) return setError(body.error ?? 'errors.generic');
+      if (!res.ok) {
+        if (showCaptcha) setCaptchaReset((n) => n + 1);
+        return setError(body.error ?? 'errors.generic');
+      }
       setSentTo(email.trim());
     } catch {
+      if (showCaptcha) setCaptchaReset((n) => n + 1);
       setError('errors.network');
     } finally {
       setBusy(false);
@@ -85,6 +101,17 @@ export function ForgotPasswordForm() {
                 className="input"
               />
             </div>
+
+            {showCaptcha && (
+              <RecaptchaWidget
+                resetSignal={captchaReset}
+                onTokenChange={(token) => {
+                  setRecaptchaToken(token);
+                  if (token && error === 'errors.captchaRequired') setError(null);
+                }}
+              />
+            )}
+
             <button type="submit" disabled={busy || email.trim() === ''} className="btn-primary w-full py-2.5">
               {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {t('auth.password.sendLink')}

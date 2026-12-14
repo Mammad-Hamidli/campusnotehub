@@ -200,6 +200,8 @@ export async function middleware(request: NextRequest) {
     // Post translation included: the browser only talks to /api/translate,
     // and the server calls LibreTranslate (src/lib/translate/libretranslate.ts).
     `'self'`,
+    `https://www.google.com`,
+    `https://www.gstatic.com`,
     // The dev server pushes hot updates over a plain-ws connection to
     // localhost, which 'self' does not cover once a scheme is involved.
     ...(isDev ? [`ws:`] : []),
@@ -215,7 +217,7 @@ export async function middleware(request: NextRequest) {
     `connect-src ${connectSrc}`,
     `worker-src 'self'`, // the PWA service worker (/sw.js)
     `manifest-src 'self'`,
-    `frame-src 'self' https://meet.campusnotehub.com`,
+    `frame-src 'self' https://meet.campusnotehub.com https://www.google.com https://recaptcha.google.com`,
     `frame-ancestors 'none'`,
     `form-action 'self'`,
     `base-uri 'none'`,

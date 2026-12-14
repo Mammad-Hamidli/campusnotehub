@@ -1,74 +1,61 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { Bell, Share, SquarePlus, X } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
-import {
-  getCurrentPushSubscription,
-  isIosNonStandalone,
-  isPushSupported,
-  subscribeToPush,
-} from '@/lib/push/client';
+import { usePushStatus } from '@/lib/push/usePushStatus';
 
-const DISMISS_KEY = 'cnh:push-banner-dismissed-until';
-const DISMISS_MS = 7 * 86_400_000;
+const SILENT_PREFIXES = [
+  '/login',
+  '/register',
+  '/logout',
+  '/onboarding',
+  '/admin',
+  '/forgot-password',
+  '/reset-password',
+];
 
 /**
- * Clean permission banner for signed-in users:
- * - On iOS Safari outside Home Screen standalone mode: shows the "Tap Share -> Add to Home Screen" guide.
- * - On supported browsers with permission === 'default' and no active subscription: offers a one-tap Enable button.
- * - Never renders in dev when SW is absent unless iOS install guide applies, or stays dismissible for 7 days.
+ * Persistent top activation bar for signed-in users whenever notifications
+ * are not yet enabled. Shows a prominent yellow button at the top until active.
  */
-export function PushPromptBanner() {
+export function PushPromptBanner({ signedIn = true }: { signedIn?: boolean }) {
   const t = useT();
   const toast = useToast();
-  const [mode, setMode] = useState<'none' | 'ios_install' | 'enable'>('none');
+  const pathname = usePathname();
+  const { status, enable } = usePushStatus(signedIn);
   const [busy, setBusy] = useState(false);
+  const [guideOpen, setGuideOpen] = useState<'ios' | 'denied' | null>(null);
 
-  useEffect(() => {
-    try {
-      const until = Number(localStorage.getItem(DISMISS_KEY) ?? 0);
-      if (until > Date.now()) return;
-    } catch {}
-
-    if (isIosNonStandalone()) {
-      setMode('ios_install');
-      return;
-    }
-    if (!isPushSupported() || !process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim()) return;
-    if (Notification.permission === 'denied') return;
-
-    let cancelled = false;
-    void getCurrentPushSubscription().then((sub) => {
-      if (cancelled) return;
-      if (!sub && Notification.permission !== 'granted') {
-        setMode('enable');
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  function dismiss() {
-    setMode('none');
-    try {
-      localStorage.setItem(DISMISS_KEY, String(Date.now() + DISMISS_MS));
-    } catch {}
+  if (!signedIn) return null;
+  if (SILENT_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
+    return null;
+  }
+  if (status === 'loading' || status === 'enabled' || status === 'unsupported') {
+    return null;
   }
 
-  async function enable() {
+  async function handleAction() {
+    if (status === 'ios_install') {
+      setGuideOpen('ios');
+      return;
+    }
+    if (status === 'denied') {
+      setGuideOpen('denied');
+      return;
+    }
+    if (busy) return;
     setBusy(true);
     try {
-      const res = await subscribeToPush();
+      const res = await enable();
       if (res.ok) {
         toast.success(t('push.enabled'));
-        setMode('none');
       } else if (res.reason === 'denied') {
         toast.error(t('push.denied'));
-        setMode('none');
-      } else if (res.reason === 'no_sw') {
+        setGuideOpen('denied');
+      } else if (res.reason === 'no_sw' || res.reason === 'no_vapid') {
         toast.info(t('push.prodOnly'));
       } else {
         toast.error(t('push.failed'));
@@ -78,52 +65,79 @@ export function PushPromptBanner() {
     }
   }
 
-  if (mode === 'none') return null;
-
   return (
-    <div className="card mb-5 flex items-start gap-3 border border-edge bg-surface p-4">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
-        {mode === 'ios_install' ? (
-          <Share className="h-4 w-4" aria-hidden="true" />
-        ) : (
-          <Bell className="h-4 w-4" aria-hidden="true" />
-        )}
-      </span>
-
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-fg">
-          {t(mode === 'ios_install' ? 'push.iosTitle' : 'push.bannerTitle')}
-        </p>
-        <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">
-          {mode === 'ios_install' ? (
-            <span className="inline-flex flex-wrap items-center gap-1">
-              <span>{t('push.iosGuide')}</span>
-              <SquarePlus className="inline h-3.5 w-3.5 text-accent" aria-hidden="true" />
+    <>
+      <div
+        role="region"
+        aria-label={t('push.bannerTitle')}
+        className="border-b border-mark/40 bg-mark/15"
+      >
+        <div className="mx-auto flex max-w-shell items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#FACC15] text-[#0F1419]">
+              <Bell className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
-          ) : (
-            t('push.bannerBody')
-          )}
-        </p>
-        {mode === 'enable' && (
+            <p className="min-w-0 truncate text-xs font-medium text-fg sm:text-sm">
+              {t(status === 'ios_install' ? 'push.iosTitle' : 'push.bannerTitle')}
+            </p>
+          </div>
+
           <button
             type="button"
-            onClick={() => void enable()}
+            onClick={() => void handleAction()}
             disabled={busy}
-            className="btn-primary mt-3 h-8 px-4 text-xs"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[#FACC15] px-4 text-xs font-semibold text-[#0F1419] shadow-xs transition hover:bg-[#EAB308] active:scale-[0.98] disabled:opacity-60"
           >
-            {t('push.enable')}
+            <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('push.activate')}
           </button>
-        )}
+        </div>
       </div>
 
-      <button
-        type="button"
-        onClick={dismiss}
-        aria-label={t('common.dismiss')}
-        className="shrink-0 rounded-full p-1 text-fg-subtle hover:bg-surface-muted hover:text-fg"
-      >
-        <X className="h-4 w-4" aria-hidden="true" />
-      </button>
-    </div>
+      {guideOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(guideOpen === 'ios' ? 'push.iosTitle' : 'push.bannerTitle')}
+          className="fixed inset-0 z-[95] flex items-end justify-center bg-black/50 p-4 sm:items-center"
+          onClick={() => setGuideOpen(null)}
+        >
+          <div
+            className="relative w-full max-w-sm rounded-3xl bg-canvas p-6 text-fg shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setGuideOpen(null)}
+              aria-label={t('common.close')}
+              className="absolute right-4 top-4 rounded-full p-1 text-fg-muted hover:bg-surface-muted hover:text-fg"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+            {guideOpen === 'ios' ? (
+              <>
+                <h3 className="pr-8 text-lg font-semibold">{t('push.iosTitle')}</h3>
+                <ol className="mt-4 space-y-4 text-sm text-fg-muted">
+                  <li className="flex items-start gap-3">
+                    <Share className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+                    <span>{t('pwa.iosStep1')}</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <SquarePlus className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+                    <span>{t('pwa.iosStep2')}</span>
+                  </li>
+                  <li className="text-xs text-fg-subtle">{t('push.iosGuide')}</li>
+                </ol>
+              </>
+            ) : (
+              <>
+                <h3 className="pr-8 text-lg font-semibold">{t('push.bannerTitle')}</h3>
+                <p className="mt-3 text-sm leading-relaxed text-fg-muted">{t('push.denied')}</p>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

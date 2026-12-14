@@ -5,6 +5,7 @@ import { LocaleProvider } from '@/lib/i18n/LocaleProvider';
 import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale } from '@/lib/i18n/dictionaries';
 import { ThemeProvider } from '@/lib/theme/ThemeProvider';
 import { PwaManager } from '@/components/pwa/PwaManager';
+import { PushPromptBanner } from '@/components/pwa/PushPromptBanner';
 import { AppSplash } from '@/components/pwa/AppSplash';
 import { BiometricGate } from '@/components/pwa/BiometricGate';
 import { SessionKeeper } from '@/components/auth/SessionKeeper';
@@ -103,6 +104,9 @@ export const viewport: Viewport = {
   ],
   width: 'device-width',
   initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  viewportFit: 'cover',
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -201,6 +205,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 at all; see IdentityPromptSlot for why the session read is free.
               */}
               <IdentityPromptSlot />
+              <PushPromptBanner signedIn={Boolean(viewer)} />
               <SupportWidget isAuthenticated={Boolean(viewer)} />
               {/* "Following" badges next to names, and the live notification
                   bell (likes, comments, follow requests), on every route. */}

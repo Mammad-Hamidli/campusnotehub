@@ -113,7 +113,7 @@
       "lastNamePlaceholder": "Soyadınız",
       "nicknamePlaceholder": "Ləqəbiniz",
       "emailPlaceholder": "example@gmail.com",
-      "phonePlaceholder": "+994 XX XXX XX XX",
+      "phonePlaceholder": "+994 XX XXX XX XX / +1 ...",
       "dateOfBirth": "Doğum tarixi",
       "documentNotice": "Şəxsiyyət vəsiqəsində olduğu kimi yazın — doğrulama zamanı sənədlə yoxlanılır.",
       "accountType": "Hesab növü",
@@ -232,7 +232,7 @@
       "nicknameReserved": "Bu istifadəçi adı istifadə edilə bilməz",
       "nicknameTaken": "Bu istifadəçi adı artıq tutulub",
       "emailInvalid": "Düzgün e-poçt ünvanı daxil edin",
-      "phoneInvalid": "Düzgün Azərbaycan nömrəsi daxil edin (+994 5X XXX XX XX)",
+      "phoneInvalid": "Düzgün telefon nömrəsi daxil edin (+994 5X XXX XX XX və ya beynəlxalq format)",
       "phoneTaken": "Bu nömrə artıq istifadə olunur",
       "consentRequired": "Sənədlərin emalına razılıq verməlisiniz",
       "credentialsUnavailable": "Bu məlumatlarla hesab yaratmaq mümkün deyil. Başqa e-poçt və ya nömrə yoxlayın.",
@@ -479,6 +479,8 @@
     },
     "filters": {
       "all": "Hamısı",
+      "onlyFriends": "Yalnız Dostlar",
+      "onlyFollowings": "Yalnız İzlədiklərim",
       "myUniversity": "Universitetim",
       "following": "İzlədiklərim",
       "tag": "#{tag}"
@@ -1123,7 +1125,11 @@
     },
     "profileView": {
       "title": "Profilə baxış",
-      "body": "{actorNickname} profilinizə baxdı"
+      "body": "{count} nəfər profilinizə baxdı"
+    },
+    "friendPost": {
+      "title": "Dostunuzdan yeni paylaşım",
+      "body": "{actorNickname} yeni paylaşım etdi"
     },
     "roleChanged": {
       "title": "Rolunuz dəyişdi",
@@ -1224,7 +1230,8 @@
     "methodNotAllowed": "Bu sorğu üsulu dəstəklənmir",
     "unsupportedMediaType": "Sorğunun formatı dəstəklənmir",
     "credentialsInQueryString": "Təhlükəsizlik səbəbindən sorğu ləğv edildi. Səhifəni yeniləyin və yenidən cəhd edin.",
-    "verificationRequired": "Mentor sifarişindən əvvəl şəxsiyyətinizi təsdiqləyin."
+    "verificationRequired": "Mentor sifarişindən əvvəl şəxsiyyətinizi təsdiqləyin.",
+    "captchaRequired": "Zəhmət olmasa captcha təsdiqini tamamlayın."
   },
   "a11y": {
     "openMenu": "Menyunu aç",
@@ -2550,6 +2557,7 @@
     "settingsTitle": "Push bildirişləri",
     "settingsDescription": "Tətbiq bağlı olduqda belə Android və iPhone (Ana ekran tətbiqi) cihazlarına anlıq bildiriş göndərir.",
     "enable": "Aktiv et",
+    "activate": "Aktivləşdir",
     "disable": "Söndür",
     "enabled": "Push bildirişləri aktiv edildi.",
     "disabled": "Push bildirişləri söndürüldü.",

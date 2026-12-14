@@ -55,6 +55,8 @@ export const contactSchema = z
     locale: z.enum(['az', 'en', 'ru']).optional(),
     /** Honeypot. Always empty from a person; the route checks it before this schema. */
     website: z.string().max(500).optional(),
+    /** Google reCAPTCHA response token (required for unauthenticated submissions). */
+    recaptchaToken: z.string().max(4096).optional(),
   })
   .strict();
 

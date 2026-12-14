@@ -102,7 +102,7 @@ export function RegisterForm({ providers }: { providers: string[] }) {
             ? { exchangeCountry: form.exchangeCountry }
             : {}),
           email: form.email.trim().toLowerCase(),
-          phone: normalizePhone(form.phone, form.universityId === 'EXCHANGE') ?? '',
+          phone: normalizePhone(form.phone, true) ?? '',
           password: form.password,
           locale: document.documentElement.lang || 'az',
           acceptTerms: form.acceptTerms,

@@ -113,7 +113,7 @@
       "lastNamePlaceholder": "Your last name",
       "nicknamePlaceholder": "Your nickname",
       "emailPlaceholder": "example@gmail.com",
-      "phonePlaceholder": "+994 XX XXX XX XX",
+      "phonePlaceholder": "+994 XX XXX XX XX / +1 ...",
       "dateOfBirth": "Date of birth",
       "documentNotice": "Write it exactly as it appears on your national ID — it is checked against the document when you verify.",
       "accountType": "Account type",
@@ -232,7 +232,7 @@
       "nicknameReserved": "That nickname is not available",
       "nicknameTaken": "That nickname is already taken",
       "emailInvalid": "Enter a valid email address",
-      "phoneInvalid": "Enter a valid Azerbaijani number (+994 5X XXX XX XX)",
+      "phoneInvalid": "Enter a valid phone number (e.g. +994 5X XXX XX XX or international format)",
       "phoneTaken": "That number is already in use",
       "consentRequired": "You must consent to document processing",
       "credentialsUnavailable": "An account cannot be created with these details. Try a different email or phone number.",
@@ -479,6 +479,8 @@
     },
     "filters": {
       "all": "All",
+      "onlyFriends": "Only Friends",
+      "onlyFollowings": "Only Followings",
       "myUniversity": "My university",
       "following": "Following",
       "tag": "#{tag}"
@@ -1123,7 +1125,11 @@
     },
     "profileView": {
       "title": "Profile view",
-      "body": "{actorNickname} viewed your profile"
+      "body": "{count} person viewed your profile"
+    },
+    "friendPost": {
+      "title": "New post from a friend",
+      "body": "{actorNickname} shared a new post"
     },
     "roleChanged": {
       "title": "Your role changed",
@@ -1224,7 +1230,8 @@
     "methodNotAllowed": "That request method is not supported",
     "unsupportedMediaType": "That request format is not supported",
     "credentialsInQueryString": "Request blocked for your security. Reload the page and try again.",
-    "verificationRequired": "Verify your identity before booking a mentor."
+    "verificationRequired": "Verify your identity before booking a mentor.",
+    "captchaRequired": "Please complete the captcha verification."
   },
   "a11y": {
     "openMenu": "Open menu",
@@ -2550,6 +2557,7 @@
     "settingsTitle": "Push notifications",
     "settingsDescription": "Receive WhatsApp-style alerts on Android and iPhone (Home Screen app) even when closed.",
     "enable": "Enable",
+    "activate": "Enable",
     "disable": "Turn off",
     "enabled": "Push notifications enabled.",
     "disabled": "Push notifications turned off.",

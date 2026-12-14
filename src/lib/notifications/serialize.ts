@@ -17,8 +17,11 @@ import { MENTOR_DASHBOARD_PATH } from '@/lib/site';
  */
 const LEGACY_BOOKINGS_LINK = /^\/bookings(?:[/?#]|$)/;
 
-function linkFor(linkUrl: string | null): string | null {
-  return linkUrl && LEGACY_BOOKINGS_LINK.test(linkUrl) ? `${MENTOR_DASHBOARD_PATH}#requests` : linkUrl;
+function linkFor(row: NotificationRecord): string | null {
+  if (row.type === 'PROFILE_VIEW') return '/profile#profile-views';
+  return row.linkUrl && LEGACY_BOOKINGS_LINK.test(row.linkUrl)
+    ? `${MENTOR_DASHBOARD_PATH}#requests`
+    : row.linkUrl;
 }
 
 export type SerializedNotificationActor = {
@@ -70,18 +73,20 @@ export function serializeNotification(
   const postId = extractPostId(row);
 
   let actor: SerializedNotificationActor | null = null;
-  if (actorId && context?.actors?.has(actorId)) {
-    actor = context.actors.get(actorId)!;
-  } else {
-    const fallbackNick =
-      typeof params.actorNickname === 'string' && params.actorNickname.trim()
-        ? params.actorNickname.trim()
-        : typeof params.nickname === 'string' && params.nickname.trim()
-          ? params.nickname.trim()
-          : null;
-    if (fallbackNick) {
-      const key = usernameKey(fallbackNick);
-      actor = (key && context?.actorsByKey?.get(key)) || { nickname: fallbackNick, avatarUrl: null };
+  if (row.type !== 'PROFILE_VIEW') {
+    if (actorId && context?.actors?.has(actorId)) {
+      actor = context.actors.get(actorId)!;
+    } else {
+      const fallbackNick =
+        typeof params.actorNickname === 'string' && params.actorNickname.trim()
+          ? params.actorNickname.trim()
+          : typeof params.nickname === 'string' && params.nickname.trim()
+            ? params.nickname.trim()
+            : null;
+      if (fallbackNick) {
+        const key = usernameKey(fallbackNick);
+        actor = (key && context?.actorsByKey?.get(key)) || { nickname: fallbackNick, avatarUrl: null };
+      }
     }
   }
 
@@ -96,7 +101,7 @@ export function serializeNotification(
     // Always an object, never null: the client interpolates into it, and a
     // null here would mean every consumer needs its own guard.
     params,
-    linkUrl: linkFor(row.linkUrl),
+    linkUrl: linkFor(row),
     read: row.readAt !== null,
     readAt: row.readAt ? row.readAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),

@@ -41,9 +41,9 @@ export async function notifyMentionedUsers(input: {
   commentId?: string;
   linkUrl: string;
   excludeUserIds?: Iterable<string>;
-}): Promise<void> {
+}): Promise<string[]> {
   const nicknames = extractMentionNicknames(input.text);
-  if (nicknames.length === 0) return;
+  if (nicknames.length === 0) return [];
 
   const excluded = new Set<string>(input.excludeUserIds ?? []);
   excluded.add(input.actorId);
@@ -60,9 +60,10 @@ export async function notifyMentionedUsers(input: {
     if (actorBlockedSet.has(u.id)) return false;
     return true;
   });
-  if (candidates.length === 0) return;
+  if (candidates.length === 0) return [];
 
   const uniqueCandidates = [...new Map(candidates.map((u) => [u.id, u])).values()];
+  const notifiedIds: string[] = [];
 
   await Promise.all(
     uniqueCandidates.map(async (target) => {
@@ -76,6 +77,7 @@ export async function notifyMentionedUsers(input: {
       const targetBlockedRows = await listBlocked(target.id).catch(() => []);
       if (targetBlockedRows.some((b) => b.blockedId === input.actorId)) return;
 
+      notifiedIds.push(target.id);
       await enqueueNotification({
         userId: target.id,
         type: NotificationType.MENTION,
@@ -94,4 +96,6 @@ export async function notifyMentionedUsers(input: {
       }).catch((err) => console.error('[mentions] notification failed', err));
     }),
   );
+
+  return notifiedIds;
 }

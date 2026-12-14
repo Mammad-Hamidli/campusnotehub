@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { USERNAME_PATTERN, isReservedUsername, parseLoginIdentifier } from '@/lib/auth/username';
-import { normalizeAzPhone, normalizePhone } from '@/lib/auth/phone';
+import { normalizePhone } from '@/lib/auth/phone';
 import { isValidCountryCode } from '@/lib/countries';
 import { UNIVERSITIES } from '@/lib/universities';
 
@@ -36,7 +36,10 @@ const password = passwordSchema;
  * would let anyone aim reset mail at an account knowing only its @name.
  */
 export const forgotPasswordSchema = z
-  .object({ email: z.string().trim().toLowerCase().email('auth.errors.emailInvalid').max(254) })
+  .object({
+    email: z.string().trim().toLowerCase().email('auth.errors.emailInvalid').max(254),
+    recaptchaToken: z.string().max(4096).optional(),
+  })
   .strict();
 
 /** The link's token plus the new password. Same strength rule as registration. */
@@ -107,7 +110,7 @@ export const phoneSchema = z
   .string()
   .trim()
   .max(20)
-  .transform((v) => normalizeAzPhone(v))
+  .transform((v) => normalizePhone(v, true))
   .refine((v): v is string => v !== null, 'auth.errors.phoneInvalid');
 
 export const exchangeCountrySchema = z
@@ -130,7 +133,7 @@ function validateExchangeAndPhone(
       message: 'errors.fieldRequired',
     });
   }
-  const normalized = normalizePhone(value.phone, isExchange);
+  const normalized = normalizePhone(value.phone, true);
   if (!normalized) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,

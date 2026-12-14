@@ -1,17 +1,14 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 
 /**
  * Auto-sliding meme strip for the landing page.
  *
- * Two rows scroll in opposite directions, endlessly (Tailwind `animate-marquee`:
- * translateX 0 -> -50% over a track holding every card twice). It pauses on
- * hover / touch-hold and stands still for visitors who asked for reduced motion
- * (the row then scrolls by hand).
- *
- * Cards are drawn, not photographed: a gradient, a big emoji and a caption per
- * language. To use real images later, add an `image` to a MEMES entry.
+ * Uses requestAnimationFrame-driven horizontal scrolling on a duplicated track
+ * so both rows glide continuously on desktop and mobile regardless of cursor
+ * position or OS animation flags, while still allowing touch/manual swiping.
  */
 interface Meme {
   id: string;
@@ -56,14 +53,68 @@ function MemeCard({ meme }: { meme: Meme }) {
 }
 
 function Row({ items, reverse }: { items: Meme[]; reverse?: boolean }) {
-  // The track holds the set twice; animating -50% loops without a jump.
-  const track = [...items, ...items];
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const interactingRef = useRef(false);
+  const track = [...items, ...items, ...items];
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+
+    const singleSetWidth = () => el.scrollWidth / 3;
+    if (reverse) {
+      el.scrollLeft = singleSetWidth();
+    }
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    // Fractional accumulator so sub-pixel speeds stay smooth on high-DPI screens.
+    let carry = 0;
+    const speedPxPerSec = 48;
+
+    const tick = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      if (!interactingRef.current) {
+        const half = singleSetWidth();
+        if (half > 0) {
+          carry += dt * speedPxPerSec * (reverse ? -1 : 1);
+          const step = carry >= 0 ? Math.floor(carry) : Math.ceil(carry);
+          if (step !== 0) {
+            carry -= step;
+            el.scrollLeft += step;
+            if (!reverse && el.scrollLeft >= half * 2) {
+              el.scrollLeft -= half;
+            } else if (reverse && el.scrollLeft <= 0) {
+              el.scrollLeft += half;
+            }
+          }
+        }
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [reverse]);
+
   return (
-    <div className="group relative overflow-hidden motion-reduce:overflow-x-auto">
-      <div
-        className="flex w-max gap-4 py-2 animate-marquee group-hover:[animation-play-state:paused] group-active:[animation-play-state:paused] motion-reduce:animate-none"
-        style={{ animationDirection: reverse ? 'reverse' : 'normal', animationDuration: '40s' }}
-      >
+    <div
+      ref={scrollerRef}
+      onPointerDown={() => {
+        interactingRef.current = true;
+      }}
+      onPointerUp={() => {
+        interactingRef.current = false;
+      }}
+      onPointerCancel={() => {
+        interactingRef.current = false;
+      }}
+      className="relative overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      <div className="flex w-max gap-4 py-2">
         {track.map((meme, i) => (
           <div key={`${meme.id}-${i}`} aria-hidden={i >= items.length ? 'true' : undefined}>
             <MemeCard meme={meme} />

@@ -63,7 +63,7 @@ export function SiteFooter() {
             </div>
             <WindowsDownloadLink
               label={t('landing.desktop.download')}
-              className="btn-secondary mt-4 h-8 rounded-full px-3 text-xs"
+              className="btn-secondary mt-4 hidden h-8 rounded-full px-3 text-xs md:inline-flex"
             />
           </div>
 

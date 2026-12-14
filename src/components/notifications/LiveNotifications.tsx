@@ -33,6 +33,7 @@ const TOASTED = new Set([
   'FOLLOW_REQUEST',
   'FOLLOW_ACCEPTED',
   'NEW_FOLLOWER',
+  'FRIEND_POST',
   'BOOKING_REQUESTED',
   'BOOKING_CONFIRMED',
   'BOOKING_REJECTED',
@@ -152,6 +153,7 @@ export function LiveNotificationsProvider({ viewerId, children }: { viewerId: st
           notify.current.t('notifications.someone');
         const enrichedParams = {
           ...row.params,
+          ...(row.type === 'PROFILE_VIEW' ? { count: row.params.count ?? 1 } : {}),
           actorNickname: row.params.actorNickname || actorName,
           nickname: row.params.nickname || actorName,
         };

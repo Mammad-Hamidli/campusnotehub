@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Send } from 'lucide-react';
 import { useLocale, useT } from '@/lib/i18n/LocaleProvider';
 import { CONTACT_LIMITS, CONTACT_MESSAGE_MIN, contactSchema } from '@/server/validators/contact';
+import { RecaptchaWidget, isRecaptchaClientEnabled } from '@/components/security/RecaptchaWidget';
 
 type FieldName = 'name' | 'email' | 'subject' | 'message';
 type Values = Record<FieldName, string>;
@@ -29,16 +30,19 @@ function firstErrors(fields: Record<string, string[] | undefined>): Errors {
  * is the one the server would return, under the same message key. The server
  * still validates everything; this only saves a round trip.
  */
-export function ContactForm() {
+export function ContactForm({ requireCaptcha = true }: { requireCaptcha?: boolean }) {
   const t = useT();
   const { locale } = useLocale();
   const formRef = useRef<HTMLFormElement>(null);
 
   const [values, setValues] = useState<Values>(EMPTY);
   const [website, setWebsite] = useState(''); // honeypot - see the route
+  const [recaptchaToken, setRecaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent'>('idle');
   const [failure, setFailure] = useState<string | null>(null);
+  const showCaptcha = requireCaptcha && isRecaptchaClientEnabled();
 
   function update(field: FieldName, value: string) {
     setValues((prev) => ({ ...prev, [field]: value }));
@@ -66,27 +70,45 @@ export function ContactForm() {
       return;
     }
 
+    if (showCaptcha && !recaptchaToken) {
+      setFailure('errors.captchaRequired');
+      return;
+    }
+
     setStatus('sending');
     setFailure(null);
     try {
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...parsed.data, website }),
+        body: JSON.stringify({
+          ...parsed.data,
+          website,
+          ...(recaptchaToken ? { recaptchaToken } : {}),
+        }),
       });
       const body = await res.json().catch(() => ({}));
 
       if (res.ok) {
         setValues(EMPTY);
+        setRecaptchaToken(null);
+        setCaptchaReset((n) => n + 1);
         setStatus('sent');
         return;
       }
       setStatus('idle');
+      if (showCaptcha) setCaptchaReset((n) => n + 1);
       if (res.status === 400 && body.fields) {
         showErrors(firstErrors(body.fields));
         return;
       }
-      setFailure(res.status === 429 ? 'errors.rateLimited' : 'contact.form.failed');
+      setFailure(
+        res.status === 429
+          ? 'errors.rateLimited'
+          : typeof body.error === 'string' && body.error === 'errors.captchaRequired'
+            ? 'errors.captchaRequired'
+            : 'contact.form.failed',
+      );
     } catch {
       setStatus('idle');
       setFailure('errors.network');
@@ -208,6 +230,16 @@ export function ContactForm() {
               onChange={(e) => setWebsite(e.target.value)}
             />
           </div>
+
+          {showCaptcha && (
+            <RecaptchaWidget
+              resetSignal={captchaReset}
+              onTokenChange={(token) => {
+                setRecaptchaToken(token);
+                if (token && failure === 'errors.captchaRequired') setFailure(null);
+              }}
+            />
+          )}
 
           {failure && (
             <p role="alert" className="flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-fg">

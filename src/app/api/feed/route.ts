@@ -9,6 +9,7 @@ import { serializePost } from '@/lib/feed/serialize';
 import { resolveViewerAudience } from '@/lib/feed/visibility';
 import { createPost, feedPage, likedPostIds, findSavedPostIds, newPostId } from '@/lib/firebase/repositories/posts';
 import { findUserById, findUsersByIds } from '@/lib/firebase/repositories/users';
+import { followerIds } from '@/lib/firebase/repositories/follows';
 import { findUniversitiesByIds } from '@/lib/firebase/repositories/reference';
 import { claimMediaAssets } from '@/lib/firebase/repositories/media';
 import { upsertTags } from '@/lib/firebase/repositories/tags';
@@ -17,6 +18,8 @@ import { mediaIdFromKey } from '@/lib/media/images';
 import { isPubliclyVisible } from '@/lib/profile/visibility';
 import { visibilityRelationshipsFor } from '@/lib/profile/visibility.server';
 import { notifyMentionedUsers } from '@/lib/mentions/mentions';
+import { notifyFriendsAboutPost } from '@/lib/feed/friendPostNotifications';
+import { afterResponse } from '@/lib/after-response';
 
 export const runtime = 'nodejs';
 
@@ -24,7 +27,7 @@ const querySchema = z.object({
   /** Keyset cursor: "<iso timestamp>_<postId>". */
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
-  filter: z.enum(['all', 'university', 'following']).default('all'),
+  filter: z.enum(['all', 'university', 'following', 'friends']).default('all'),
   tag: z.string().max(50).optional(),
   universityId: z.string().min(1).max(64).optional(),
   /** One author's posts, for their profile page. A user id. */
@@ -73,12 +76,25 @@ export async function GET(request: NextRequest) {
    * its UNIVERSITY_ONLY posts.
    */
   const narrowUniversityId =
-    filter === 'university' && viewer ? audience.universityId : (universityId ?? null);
+    filter === 'following' || filter === 'friends'
+      ? null
+      : filter === 'university' && viewer
+        ? audience.universityId
+        : (universityId ?? null);
 
-  // The `following` tab is a presentation filter over posts the viewer may
-  // already see; it is not a security boundary (the tokens are). The list was
-  // already read for the tokens, so it is not read twice.
-  const followedAuthors = filter === 'following' && viewer ? audience.followingIds : null;
+  // The `following` and `friends` tabs are presentation filters over posts
+  // the viewer may already see, independent of university.
+  let filteredAuthors: string[] | null = null;
+  if (filter === 'following') {
+    filteredAuthors = viewer ? audience.followingIds : [];
+  } else if (filter === 'friends') {
+    if (!viewer || audience.followingIds.length === 0) {
+      filteredAuthors = [];
+    } else {
+      const followersSet = new Set(await followerIds(viewer.id));
+      filteredAuthors = audience.followingIds.filter((id) => followersSet.has(id));
+    }
+  }
 
   const { rows, hasMore } = await feedPage({
     tokens: audience.tokens,
@@ -87,7 +103,7 @@ export async function GET(request: NextRequest) {
     universityId: narrowUniversityId,
     // A profile's own list narrows the same way the 'following' tab does: a
     // presentation filter over posts the audience tokens already allow.
-    authorIds: authorId ? [authorId] : followedAuthors,
+    authorIds: authorId ? [authorId] : filteredAuthors,
     tagSlug: tag ? tag.toLowerCase() : null,
   });
 
@@ -331,13 +347,24 @@ export async function POST(request: NextRequest) {
     ? (await findUniversitiesByIds([author.universityId])).get(author.universityId) ?? null
     : null;
 
-  await notifyMentionedUsers({
+  const mentionedUserIds = await notifyMentionedUsers({
     actorId: userId,
     actorNickname: author.nickname,
     text: input.body,
     postId: post.id,
     linkUrl: `/dashboard?post=${encodeURIComponent(post.id)}`,
   });
+
+  afterResponse('friend-post-notifications', () =>
+    notifyFriendsAboutPost({
+      authorId: userId,
+      authorNickname: author.nickname,
+      postId: post.id,
+      visibility: post.visibility,
+      universityId: post.universityId,
+      excludeUserIds: mentionedUserIds,
+    }),
+  );
 
   return NextResponse.json(
     {

@@ -39,14 +39,14 @@ export function Hero({ installer }: { installer: WindowsInstaller | null }) {
           </p>
 
           <div className="mt-9 flex flex-wrap items-center gap-3">
-            <Link href="/register" className="btn-primary h-12 px-7 text-md">
+            <Link href="/register" className="btn-primary hidden h-12 px-7 text-md md:inline-flex">
               {t('landing.hero.ctaJoin')}
             </Link>
-            <InstallApp />
+            <InstallApp className="max-md:w-full max-md:border-0 max-md:bg-accent max-md:text-accent-fg max-md:hover:bg-accent-hover" />
           </div>
 
           {/* empty:hidden - the button renders nothing inside the desktop app. */}
-          <div className="mt-4 empty:hidden">
+          <div className="mt-4 hidden empty:hidden md:block">
             <WindowsDownloadButton installer={installer} />
           </div>
 

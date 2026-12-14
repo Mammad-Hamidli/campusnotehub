@@ -126,8 +126,8 @@ export async function recordProfileView(params: {
       type: NotificationType.PROFILE_VIEW,
       titleKey: 'notifications.profileView.title',
       bodyKey: 'notifications.profileView.body',
-      params: { actorId: viewer.id, actorNickname: viewer.nickname },
-      linkUrl: `/u/${encodeURIComponent(viewer.nickname)}`,
+      params: { count: 1 },
+      linkUrl: '/profile#profile-views',
     }).catch((err) => console.error('[profileView] notification failed', err));
   }
 

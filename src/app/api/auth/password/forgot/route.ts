@@ -2,6 +2,7 @@ import { after, type NextRequest } from 'next/server';
 import { forgotPasswordSchema } from '@/server/validators/auth';
 import { requestPasswordReset } from '@/lib/auth/password-reset';
 import { clientIp, rateLimit } from '@/lib/security/ratelimit';
+import { verifyRecaptchaToken } from '@/lib/security/recaptcha';
 import { mfaJson } from '@/lib/auth/mfa-http';
 
 export const runtime = 'nodejs';
@@ -30,6 +31,9 @@ export async function POST(request: NextRequest) {
 
   const parsed = forgotPasswordSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return mfaJson({ error: 'auth.errors.emailInvalid' }, 400);
+
+  const captcha = await verifyRecaptchaToken(parsed.data.recaptchaToken, ip);
+  if (!captcha.ok) return mfaJson({ error: 'errors.captchaRequired' }, 400);
 
   const userAgent = request.headers.get('user-agent');
   after(async () => {

@@ -115,8 +115,16 @@ export async function sendNotificationPush(input: {
   if (!channels.includes('WEB_PUSH')) return;
 
   const dictionary = DICTIONARIES[isLocale(user.locale) ? user.locale : DEFAULT_LOCALE];
-  const rawParams = { ...(input.params ?? {}) };
-  const activeActor = actor && !actor.deletedAt && actor.accountStatus !== 'DELETED' ? actor : null;
+  const rawParams: Record<string, string | number> = { ...(input.params ?? {}) };
+  if (input.type === 'PROFILE_VIEW' && rawParams.count === undefined) {
+    rawParams.count = 1;
+  }
+  const activeActor =
+    input.type === 'PROFILE_VIEW'
+      ? null
+      : actor && !actor.deletedAt && actor.accountStatus !== 'DELETED'
+        ? actor
+        : null;
   const resolvedNickname =
     (typeof rawParams.actorNickname === 'string' && rawParams.actorNickname.trim()) ||
     (typeof rawParams.nickname === 'string' && rawParams.nickname.trim()) ||

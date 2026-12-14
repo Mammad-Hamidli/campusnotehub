@@ -113,7 +113,7 @@
       "lastNamePlaceholder": "Ваша фамилия",
       "nicknamePlaceholder": "Ваш никнейм",
       "emailPlaceholder": "example@gmail.com",
-      "phonePlaceholder": "+994 XX XXX XX XX",
+      "phonePlaceholder": "+994 XX XXX XX XX / +1 ...",
       "dateOfBirth": "Дата рождения",
       "documentNotice": "Укажите точно так, как в удостоверении личности — при верификации данные сверяются с документом.",
       "accountType": "Тип аккаунта",
@@ -232,7 +232,7 @@
       "nicknameReserved": "Этот никнейм недоступен",
       "nicknameTaken": "Этот никнейм уже занят",
       "emailInvalid": "Введите корректный адрес почты",
-      "phoneInvalid": "Введите корректный номер (+994 5X XXX XX XX)",
+      "phoneInvalid": "Введите корректный номер телефона (+994 5X XXX XX XX или международный формат)",
       "phoneTaken": "Этот номер уже используется",
       "consentRequired": "Нужно согласие на обработку документов",
       "credentialsUnavailable": "Создать аккаунт с этими данными нельзя. Попробуйте другую почту или номер.",
@@ -479,6 +479,8 @@
     },
     "filters": {
       "all": "Все",
+      "onlyFriends": "Только друзья",
+      "onlyFollowings": "Только подписки",
       "myUniversity": "Мой университет",
       "following": "Подписки",
       "tag": "#{tag}"
@@ -1123,7 +1125,11 @@
     },
     "profileView": {
       "title": "Просмотр профиля",
-      "body": "{actorNickname} посмотрел(а) ваш профиль"
+      "body": "{count} человек посмотрел ваш профиль"
+    },
+    "friendPost": {
+      "title": "Новый пост от друга",
+      "body": "{actorNickname} опубликовал(а) новый пост"
     },
     "roleChanged": {
       "title": "Ваша роль изменилась",
@@ -1224,7 +1230,8 @@
     "methodNotAllowed": "Этот метод запроса не поддерживается",
     "unsupportedMediaType": "Этот формат запроса не поддерживается",
     "credentialsInQueryString": "Запрос заблокирован в целях безопасности. Обновите страницу и попробуйте снова.",
-    "verificationRequired": "Подтвердите личность, прежде чем записываться к ментору."
+    "verificationRequired": "Подтвердите личность, прежде чем записываться к ментору.",
+    "captchaRequired": "Пожалуйста, пройдите проверку captcha."
   },
   "a11y": {
     "openMenu": "Открыть меню",
@@ -2550,6 +2557,7 @@
     "settingsTitle": "Push-уведомления",
     "settingsDescription": "Мгновенные уведомления на Android и iPhone (через ярлык на экране Домой), даже когда приложение закрыто.",
     "enable": "Включить",
+    "activate": "Включить",
     "disable": "Выключить",
     "enabled": "Push-уведомления включены.",
     "disabled": "Push-уведомления выключены.",

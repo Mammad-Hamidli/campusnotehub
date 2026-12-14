@@ -1,16 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Bell, BellOff, Loader2, Share } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
-import {
-  getCurrentPushSubscription,
-  isIosNonStandalone,
-  isPushSupported,
-  subscribeToPush,
-  unsubscribeFromPush,
-} from '@/lib/push/client';
+import { usePushStatus } from '@/lib/push/usePushStatus';
 
 /**
  * Push notification toggle card for Settings.
@@ -19,48 +13,27 @@ import {
 export function PushSettingsCard() {
   const t = useT();
   const toast = useToast();
-  const [status, setStatus] = useState<'loading' | 'ios_install' | 'unsupported' | 'denied' | 'on' | 'off'>('loading');
+  const { status, setStatus, enable, disable } = usePushStatus(true);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (isIosNonStandalone()) {
-      setStatus('ios_install');
-      return;
-    }
-    if (!isPushSupported() || !process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim()) {
-      setStatus('unsupported');
-      return;
-    }
-    if (Notification.permission === 'denied') {
-      setStatus('denied');
-      return;
-    }
-    let cancelled = false;
-    void getCurrentPushSubscription().then((sub) => {
-      if (!cancelled) setStatus(sub ? 'on' : 'off');
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const isOn = status === 'enabled';
+  const canToggle = status === 'enabled' || status === 'enable';
 
   async function toggle() {
     if (busy) return;
     setBusy(true);
     try {
-      if (status === 'on') {
-        await unsubscribeFromPush();
-        setStatus('off');
+      if (isOn) {
+        await disable();
         toast.success(t('push.disabled'));
       } else {
-        const res = await subscribeToPush();
+        const res = await enable();
         if (res.ok) {
-          setStatus('on');
           toast.success(t('push.enabled'));
         } else if (res.reason === 'denied') {
           setStatus('denied');
           toast.error(t('push.denied'));
-        } else if (res.reason === 'no_sw') {
+        } else if (res.reason === 'no_sw' || res.reason === 'no_vapid') {
           toast.info(t('push.prodOnly'));
         } else {
           toast.error(t('push.failed'));
@@ -81,22 +54,22 @@ export function PushSettingsCard() {
 
         {status === 'loading' ? (
           <Loader2 className="h-4 w-4 animate-spin text-fg-subtle" aria-hidden="true" />
-        ) : status === 'on' || status === 'off' ? (
+        ) : canToggle ? (
           <button
             type="button"
             onClick={() => void toggle()}
             disabled={busy}
-            aria-pressed={status === 'on'}
-            className={status === 'on' ? 'btn-secondary text-xs' : 'btn-primary text-xs'}
+            aria-pressed={isOn}
+            className={isOn ? 'btn-secondary text-xs' : 'btn-primary text-xs'}
           >
             {busy ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            ) : status === 'on' ? (
+            ) : isOn ? (
               <BellOff className="h-3.5 w-3.5" aria-hidden="true" />
             ) : (
               <Bell className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            {t(status === 'on' ? 'push.disable' : 'push.enable')}
+            {t(isOn ? 'push.disable' : 'push.enable')}
           </button>
         ) : null}
       </div>
