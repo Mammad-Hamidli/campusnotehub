@@ -13,6 +13,7 @@ import { findUserById } from '@/lib/firebase/repositories/users';
 import { enqueueNotificationTx } from '@/lib/notifications/dispatch';
 import { sendEmail } from '@/lib/email/send';
 import { afterResponse } from '@/lib/after-response';
+import { emitRealtimeAsync } from '@/lib/realtime/emit';
 import { BookingError } from './availability';
 import { formatEmailTime } from './email-time';
 import { bookingIdFor } from './ids';
@@ -177,6 +178,13 @@ export async function createSessionRequest(
     return { booking: { id: bookingId, ...record }, replay: false };
   });
 
+  if (!result.replay && result.booking.mentorUserId) {
+    emitRealtimeAsync(result.booking.mentorUserId, {
+      type: 'notification:new',
+      payload: { refresh: true },
+    });
+  }
+
   // On a replay too: a submit retried because the first response never
   // arrived may also have lost that response's email. The dedupe key keeps
   // it to one message per request.
@@ -314,6 +322,10 @@ export async function respondToRequest(p: {
     };
   });
 
+  emitRealtimeAsync(result.booking.menteeId, {
+    type: 'notification:new',
+    payload: { refresh: true },
+  });
   sendOutcomeEmail(result, actor.nickname);
   return result;
 }
@@ -353,7 +365,13 @@ export async function expireRequest(bookingId: string): Promise<boolean> {
     expireInTx(tx, booking, nickname, now);
     return { ...booking, status: BookingStatus.EXPIRED };
   });
-  if (expired) sendOutcomeEmail({ outcome: 'EXPIRED', booking: expired }, nickname);
+  if (expired) {
+    emitRealtimeAsync(expired.menteeId, {
+      type: 'notification:new',
+      payload: { refresh: true },
+    });
+    sendOutcomeEmail({ outcome: 'EXPIRED', booking: expired }, nickname);
+  }
   return expired !== null;
 }
 

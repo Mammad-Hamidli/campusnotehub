@@ -8,6 +8,7 @@ import { deleteSentMessage, loadThread, MAX_MESSAGE_LENGTH, MAX_REQUEST_MESSAGES
 import { chatMessage, chatPeer, isMessageable, USER_ID } from '@/lib/messages/serialize';
 import { clientIp, rateLimit } from '@/lib/security/ratelimit';
 import { visibilityRelationshipsFor } from '@/lib/profile/visibility.server';
+import { emitRealtimeAsync } from '@/lib/realtime/emit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -72,6 +73,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   // Read once the reader has the messages: on open, and when a poll brings theirs.
   if (!before && thread.conversation && (!after || messages.some((m) => m.senderId === peerId))) {
     await markInboxRead(auth.userId, peerId);
+    const readAt = new Date().toISOString();
+    emitRealtimeAsync(peerId, { type: 'dm:read', payload: { peerId: auth.userId, readAt } });
+    emitRealtimeAsync(auth.userId, { type: 'dm:read', payload: { peerId, readAt } });
   }
 
   const pending = thread.conversation?.request;
@@ -154,6 +158,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: failure.error }, { status: failure.status });
   }
 
+  const myMessage = chatMessage(result.message, auth.userId);
+  const peerMessage = chatMessage(result.message, peerId);
+  emitRealtimeAsync(peerId, {
+    type: 'dm:new',
+    payload: { peerId: auth.userId, message: peerMessage as unknown as Record<string, unknown> },
+  });
+  emitRealtimeAsync(auth.userId, {
+    type: 'dm:new',
+    payload: { peerId, message: myMessage as unknown as Record<string, unknown> },
+  });
+
   // Fire-and-forget Web Push for the new direct message.
   void (async () => {
     const [sender, { sendPushToUser }] = await Promise.all([
@@ -169,7 +184,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   })().catch(() => {});
 
   return NextResponse.json(
-    { message: chatMessage(result.message, auth.userId), state: result.state },
+    { message: myMessage, state: result.state },
     { status: 201, headers: { 'Cache-Control': 'no-store' } },
   );
 }
@@ -194,5 +209,15 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const peer = await findUserById(peerId);
   if (!isMessageable(peer, auth.userId)) return unavailable();
   const deleted = await deleteSentMessage({ senderId: auth.userId, recipientId: peerId, messageId: parsed.data.messageId });
+  if (deleted) {
+    emitRealtimeAsync(peerId, {
+      type: 'dm:delete',
+      payload: { peerId: auth.userId, messageId: parsed.data.messageId },
+    });
+    emitRealtimeAsync(auth.userId, {
+      type: 'dm:delete',
+      payload: { peerId, messageId: parsed.data.messageId },
+    });
+  }
   return deleted ? NextResponse.json({ ok: true }) : NextResponse.json({ error: 'messages.errors.messageNotFound' }, { status: 404 });
 }

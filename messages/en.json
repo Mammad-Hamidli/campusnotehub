@@ -2465,6 +2465,7 @@
       "body": "It will be removed for everyone in this conversation."
     },
     "sending": "Sending…",
+    "typing": "@{nickname} is typing…",
     "placeholder": "Write a message…",
     "send": "Send",
     "counter": "{count} / {max}",

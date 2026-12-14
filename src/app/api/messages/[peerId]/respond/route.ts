@@ -4,6 +4,7 @@ import { requireSession, UnauthorizedError } from '@/lib/auth/session';
 import { can, denialKey } from '@/lib/permissions';
 import { blockUser, respondToRequest } from '@/lib/messages/service';
 import { USER_ID } from '@/lib/messages/serialize';
+import { emitRealtimeAsync } from '@/lib/realtime/emit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -43,6 +44,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   if (action === 'block') {
     await blockUser({ userId: auth.userId, peerId });
+    emitRealtimeAsync(peerId, { type: 'dm:edit', payload: { peerId: auth.userId } });
+    emitRealtimeAsync(auth.userId, { type: 'dm:edit', payload: { peerId } });
     return NextResponse.json({ ok: true, action });
   }
   if (action === 'accept' && !can(auth.viewer, 'messages:send')) {
@@ -53,5 +56,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (result === 'missing') {
     return NextResponse.json({ error: 'messages.errors.requestGone' }, { status: 404 });
   }
+  emitRealtimeAsync(peerId, { type: 'dm:edit', payload: { peerId: auth.userId } });
+  emitRealtimeAsync(auth.userId, { type: 'dm:edit', payload: { peerId } });
   return NextResponse.json({ ok: true, action });
 }

@@ -11,6 +11,7 @@ import {
 import { followerCount, isFollowing } from '@/lib/firebase/repositories/follows';
 import { createNotification } from '@/lib/firebase/repositories/notifications';
 import { findUserById } from '@/lib/firebase/repositories/users';
+import { emitRealtimeAsync } from '@/lib/realtime/emit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -54,11 +55,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (parsed.data.action === 'reject') {
     const result = await rejectFollowRequest(userId, requesterId);
     if (result === 'missing') return NextResponse.json({ error: 'social.requests.gone' }, { status: 404 });
+    emitRealtimeAsync(userId, { type: 'follow_requests:changed', payload: { action: 'rejected' } });
     return NextResponse.json({ ok: true, action: 'reject' });
   }
 
   const result = await acceptFollowRequest(userId, requesterId);
   if (result === 'missing') return NextResponse.json({ error: 'social.requests.gone' }, { status: 404 });
+  emitRealtimeAsync(userId, { type: 'follow_requests:changed', payload: { action: 'accepted' } });
 
   const me = await findUserById(userId);
   if (me) {

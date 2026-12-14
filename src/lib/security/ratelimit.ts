@@ -250,15 +250,78 @@ function prune(hits: number[], now: number, windowMs: number): number[] {
   return hits.filter((at) => at > now - windowMs);
 }
 
+const RATELIMIT_TIMEOUT_MS = 1200;
+
+function getCloudflareRateLimitConfig(): { baseUrl: string; secret: string } | null {
+  if (process.env.VITEST === 'true' && process.env.CLOUDFLARE_RATELIMIT_IN_TEST !== '1') {
+    return null;
+  }
+  const baseUrl =
+    process.env.CLOUDFLARE_RATELIMIT_URL?.trim() || process.env.CLOUDFLARE_REALTIME_URL?.trim();
+  const secret = process.env.CLOUDFLARE_REALTIME_SECRET?.trim();
+  if (!baseUrl || !secret) return null;
+  return { baseUrl: baseUrl.replace(/\/+$/, ''), secret };
+}
+
+/**
+ * True when rate limiting is offloaded to the Cloudflare Durable Object Worker
+ * instead of executing per-request Firestore transactions.
+ */
+export function isCloudflareRateLimitConfigured(): boolean {
+  return getCloudflareRateLimitConfig() !== null;
+}
+
+async function callCloudflareRateLimit(
+  body:
+    | { op: 'consume' | 'peek'; bucket: string; limit: number; windowMs: number }
+    | { op: 'reset'; bucket: string },
+): Promise<RateLimitResult | null> {
+  const cfg = getCloudflareRateLimitConfig();
+  if (!cfg) return null;
+  try {
+    const res = await fetch(`${cfg.baseUrl}/ratelimit`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${cfg.secret}`,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(RATELIMIT_TIMEOUT_MS),
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as Partial<RateLimitResult> | null;
+    if (!data || typeof data.ok !== 'boolean') return null;
+    if (body.op === 'reset') {
+      return { ok: true, remaining: 0, retryAfterSeconds: 0 };
+    }
+    if (typeof data.remaining !== 'number' || typeof data.retryAfterSeconds !== 'number') {
+      return null;
+    }
+    return {
+      ok: data.ok,
+      remaining: data.remaining,
+      retryAfterSeconds: data.retryAfterSeconds,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function rateLimit(
   key: LimitKey,
   identity: RateLimitIdentity,
 ): Promise<RateLimitResult> {
   const { limit, windowMs } = LIMITS[key];
+  const bucket = bucketKey(key, identity);
+
+  const edge = await callCloudflareRateLimit({ op: 'consume', bucket, limit, windowMs });
+  if (edge) return edge;
+
   // Authenticated traffic is limited per user; anonymous traffic per hashed IP.
   // Both are needed: per-IP alone punishes a whole NAT'd campus, per-user alone
   // is defeated by registering more accounts.
-  const ref = adminDb().collection(COLLECTION).doc(bucketKey(key, identity));
+  const ref = adminDb().collection(COLLECTION).doc(bucket);
 
   return adminDb().runTransaction(async (tx) => {
     const now = Date.now();
@@ -298,7 +361,12 @@ export async function peekRateLimit(
   identity: RateLimitIdentity,
 ): Promise<RateLimitResult> {
   const { limit, windowMs } = LIMITS[key];
-  const snap = await adminDb().collection(COLLECTION).doc(bucketKey(key, identity)).get();
+  const bucket = bucketKey(key, identity);
+
+  const edge = await callCloudflareRateLimit({ op: 'peek', bucket, limit, windowMs });
+  if (edge) return edge;
+
+  const snap = await adminDb().collection(COLLECTION).doc(bucket).get();
 
   const now = Date.now();
   const hits = prune((snap.data()?.hits as number[] | undefined) ?? [], now, windowMs);
@@ -325,7 +393,10 @@ export async function resetRateLimit(
   key: LimitKey,
   identity: RateLimitIdentity,
 ): Promise<void> {
-  await adminDb().collection(COLLECTION).doc(bucketKey(key, identity)).delete();
+  const bucket = bucketKey(key, identity);
+  const edge = await callCloudflareRateLimit({ op: 'reset', bucket });
+  if (edge) return;
+  await adminDb().collection(COLLECTION).doc(bucket).delete();
 }
 
 /**

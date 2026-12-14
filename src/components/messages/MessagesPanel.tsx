@@ -24,6 +24,7 @@ import { UserAvatar } from '@/components/ui/UserAvatar';
 import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
 import { PASSIVE_HEADER } from '@/components/auth/SessionKeeper';
 import { useLiveNotifications } from '@/components/notifications/LiveNotifications';
+import { realtimeClient } from '@/lib/realtime/client';
 import { UserSearch } from '@/components/dashboard/UserSearch';
 
 /** The other person in a conversation, as the API returns them. */
@@ -93,7 +94,22 @@ export function MessagesPanel({
   const [inbox, setInbox] = useState<InboxItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [composing, setComposing] = useState(false);
+  const [realtimeTick, setRealtimeTick] = useState(0);
   const loadedOnce = useRef(false);
+
+  useEffect(() => {
+    if (openPeer) return;
+    return realtimeClient.subscribe((event) => {
+      if (
+        event.type === 'dm:new' ||
+        event.type === 'dm:edit' ||
+        event.type === 'dm:delete' ||
+        event.type === 'dm:read'
+      ) {
+        setRealtimeTick((n) => n + 1);
+      }
+    });
+  }, [openPeer]);
 
   // On mount, whenever the heartbeat's counts move, and on coming back from a thread.
   useEffect(() => {
@@ -114,7 +130,7 @@ export function MessagesPanel({
         if (error.name !== 'AbortError') setFailed(true);
       });
     return () => controller.abort();
-  }, [openPeer, live.messages]);
+  }, [openPeer, live.messages, realtimeTick]);
 
   const chats = inbox?.filter((item) => item.state !== 'REQUEST_IN') ?? [];
   const requests = inbox?.filter((item) => item.state === 'REQUEST_IN') ?? [];
@@ -331,6 +347,7 @@ function merge(current: ChatMessage[], incoming: ChatMessage[], replacing?: stri
 
 function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; onBack: () => void }) {
   const { locale, t } = useLocale();
+  const live = useLiveNotifications();
   const toast = useToast();
   const confirm = useConfirm();
   const [meta, setMeta] = useState<ThreadMeta | null>(null);
@@ -344,12 +361,16 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingBody, setEditingBody] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [peerTyping, setPeerTyping] = useState(false);
 
   const scroller = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   /** Set before prepending an earlier page, to keep the reader's place. */
   const anchor = useRef<number | null>(null);
   const latest = useRef<string | null>(null);
+  const typingClearTimer = useRef<number | null>(null);
+  const typingStopTimer = useRef<number | null>(null);
+  const lastTypingEmit = useRef(0);
   const url = `/api/messages/${encodeURIComponent(peer.id)}`;
 
   useEffect(() => {
@@ -390,7 +411,7 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
     };
   }, [refresh]);
 
-  // Polls only once the thread has loaded, and only while the tab is visible.
+  // Polls every 4s as automatic fallback when the realtime WebSocket is offline.
   const loaded = meta !== null;
   useEffect(() => {
     if (!loaded) return;
@@ -404,13 +425,107 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
           inFlight = false;
         });
     };
-    const timer = window.setInterval(tick, THREAD_POLL_MS);
+    const timer = live.realtimeConnected ? null : window.setInterval(tick, THREAD_POLL_MS);
     document.addEventListener('visibilitychange', tick);
     return () => {
-      window.clearInterval(timer);
+      if (timer !== null) window.clearInterval(timer);
       document.removeEventListener('visibilitychange', tick);
     };
-  }, [loaded, refresh]);
+  }, [loaded, refresh, live.realtimeConnected]);
+
+  // Apply real-time DM updates and ephemeral typing status for the active thread.
+  useEffect(() => {
+    setPeerTyping(false);
+    const unsub = realtimeClient.subscribe((event) => {
+      if (event.type === 'dm:new' && event.payload.peerId === peer.id) {
+        const incoming = event.payload.message as ChatMessage | undefined;
+        if (incoming && typeof incoming.id === 'string') {
+          setMessages((current) => merge(current, [incoming]));
+          setPeerTyping(false);
+          if (!incoming.fromMe) {
+            void refresh(true).catch(() => {});
+          }
+        } else {
+          void refresh(true).catch(() => {});
+        }
+        return;
+      }
+
+      if (event.type === 'dm:delete' && event.payload.peerId === peer.id) {
+        const messageId = event.payload.messageId;
+        if (typeof messageId === 'string') {
+          setMessages((items) =>
+            items.map((item) =>
+              item.id === messageId ? { ...item, body: '', deleted: true, editedAt: null } : item,
+            ),
+          );
+        }
+        return;
+      }
+
+      if (event.type === 'dm:edit' && event.payload.peerId === peer.id) {
+        void refresh(true).catch(() => {});
+        return;
+      }
+
+      if (event.type === 'dm:typing' && event.payload.peerId === peer.id) {
+        if (typingClearTimer.current !== null) {
+          window.clearTimeout(typingClearTimer.current);
+          typingClearTimer.current = null;
+        }
+        const active = Boolean(event.payload.typing);
+        setPeerTyping(active);
+        if (active) {
+          typingClearTimer.current = window.setTimeout(() => {
+            typingClearTimer.current = null;
+            setPeerTyping(false);
+          }, 4000);
+        }
+      }
+    });
+
+    return () => {
+      unsub();
+      if (typingClearTimer.current !== null) {
+        window.clearTimeout(typingClearTimer.current);
+        typingClearTimer.current = null;
+      }
+      if (typingStopTimer.current !== null) {
+        window.clearTimeout(typingStopTimer.current);
+        typingStopTimer.current = null;
+      }
+      realtimeClient.sendTyping(peer.id, false);
+    };
+  }, [peer.id, refresh]);
+
+  const notifyTyping = useCallback(
+    (active: boolean) => {
+      if (!active) {
+        if (typingStopTimer.current !== null) {
+          window.clearTimeout(typingStopTimer.current);
+          typingStopTimer.current = null;
+        }
+        lastTypingEmit.current = 0;
+        realtimeClient.sendTyping(peer.id, false);
+        return;
+      }
+      if (!meta?.canSend) return;
+      const now = Date.now();
+      if (now - lastTypingEmit.current >= 1500) {
+        lastTypingEmit.current = now;
+        realtimeClient.sendTyping(peer.id, true);
+      }
+      if (typingStopTimer.current !== null) {
+        window.clearTimeout(typingStopTimer.current);
+      }
+      typingStopTimer.current = window.setTimeout(() => {
+        typingStopTimer.current = null;
+        lastTypingEmit.current = 0;
+        realtimeClient.sendTyping(peer.id, false);
+      }, 2500);
+    },
+    [meta?.canSend, peer.id],
+  );
 
   // Keeps the newest message in view - unless the reader scrolled up to read.
   useLayoutEffect(() => {
@@ -754,6 +869,11 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
                     : t('messages.requestHint', { nickname: shown.nickname })}
                 </p>
               )}
+              {peerTyping && (
+                <p className="mb-1 text-2xs text-fg-muted" aria-live="polite">
+                  {t('messages.typing', { nickname: shown.nickname })}
+                </p>
+              )}
               <div className="flex items-end gap-1.5">
                 <label htmlFor={`dm-${peer.id}`} className="sr-only">
                   {t('messages.placeholder')}
@@ -761,11 +881,17 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
                 <textarea
                   id={`dm-${peer.id}`}
                   value={draft}
-                  onChange={(event) => setDraft(event.target.value.slice(0, MAX_LENGTH))}
+                  onChange={(event) => {
+                    const next = event.target.value.slice(0, MAX_LENGTH);
+                    setDraft(next);
+                    notifyTyping(next.trim().length > 0);
+                  }}
+                  onBlur={() => notifyTyping(false)}
                   onKeyDown={(event) => {
                     // Enter sends; Shift+Enter is a new line; an IME composing a word keeps Enter.
                     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                       event.preventDefault();
+                      notifyTyping(false);
                       void send();
                     }
                   }}

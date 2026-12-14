@@ -3,7 +3,7 @@ import { PostVisibility } from '@/lib/enums';
 import { z } from 'zod';
 import { getViewer, requireSession, UnauthorizedError } from '@/lib/auth/session';
 import { can, ForbiddenError } from '@/lib/permissions';
-import { rateLimit, clientIp } from '@/lib/security/ratelimit';
+import { rateLimit, clientIp, isCloudflareRateLimitConfigured } from '@/lib/security/ratelimit';
 import { toPlainText } from '@/lib/security/plainText';
 import { serializePost } from '@/lib/feed/serialize';
 import { resolveViewerAudience } from '@/lib/feed/visibility';
@@ -60,8 +60,11 @@ export async function GET(request: NextRequest) {
    * university's private feed by editing the URL. They are the audience tokens
    * that replace the old SQL `OR` - see src/lib/feed/audience.ts.
    */
+  const shouldRateLimitFeed = !viewer || isCloudflareRateLimitConfigured();
   const [rate, audience] = await Promise.all([
-    rateLimit('search', { userId: viewer?.id, ip: clientIp(request.headers) }),
+    shouldRateLimitFeed
+      ? rateLimit('search', { userId: viewer?.id, ip: clientIp(request.headers) })
+      : Promise.resolve({ ok: true, remaining: 1, retryAfterSeconds: 0 }),
     resolveViewerAudience(viewer),
   ]);
   if (!rate.ok) return NextResponse.json({ error: 'errors.rateLimited' }, { status: 429 });

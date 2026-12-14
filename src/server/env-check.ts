@@ -103,6 +103,12 @@ export function checkEnvironment(env: Env = process.env): { missing: string[]; d
     degraded.push('NEXT_PUBLIC_RECAPTCHA_SITE_KEY / RECAPTCHA_SECRET_KEY (Google reCAPTCHA is disabled)');
   }
 
+  if (!has('NEXT_PUBLIC_REALTIME_WS_URL') || !has('CLOUDFLARE_REALTIME_URL') || !has('CLOUDFLARE_REALTIME_SECRET')) {
+    degraded.push(
+      'NEXT_PUBLIC_REALTIME_WS_URL / CLOUDFLARE_REALTIME_URL / CLOUDFLARE_REALTIME_SECRET (Cloudflare realtime WebSockets & edge rate limiting are disabled; falling back to polling & Firestore)',
+    );
+  }
+
   if (degraded.length) console.warn(`[env] Degraded configuration: ${degraded.join('; ')}`);
   if (missing.length) {
     const message = `[env] Missing required configuration: ${missing.join(', ')}`;

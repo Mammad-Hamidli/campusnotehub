@@ -7,6 +7,7 @@ import { PASSIVE_HEADER } from '@/components/auth/SessionKeeper';
 import { clearUserClientCache } from '@/lib/cache/client-swr';
 import type { SerializedNotification } from '@/lib/notifications/serialize';
 import { displayParams } from '@/lib/notifications/params';
+import { realtimeClient } from '@/lib/realtime/client';
 
 /** Fired on window with the new rows, for screens that list notifications. */
 export const NOTIFICATIONS_EVENT = 'campusnotehub:notifications';
@@ -51,13 +52,53 @@ type LiveState = {
   followRequests: number;
   /** The direct-message badge; the messages panel also reloads when it moves. */
   messages: MessageCounts;
+  /** True when the Cloudflare WebSocket channel is actively connected. */
+  realtimeConnected: boolean;
   /** Re-poll now, e.g. after answering a request. */
   refresh: () => void;
 };
 
 const NO_MESSAGES: MessageCounts = { unread: 0, requests: 0 };
 
-const LiveContext = createContext<LiveState>({ unread: 0, followRequests: 0, messages: NO_MESSAGES, refresh: () => {} });
+const LiveContext = createContext<LiveState>({
+  unread: 0,
+  followRequests: 0,
+  messages: NO_MESSAGES,
+  realtimeConnected: false,
+  refresh: () => {},
+});
+
+function emitNotificationRows(
+  fresh: SerializedNotification[],
+  notifier: { t: ReturnType<typeof useT>; toast: ReturnType<typeof useToast> },
+): void {
+  if (fresh.length === 0) return;
+  window.dispatchEvent(
+    new CustomEvent<NotificationsEventDetail>(NOTIFICATIONS_EVENT, { detail: { latest: fresh } }),
+  );
+  // Skip the top toast when already on /notifications so it doesn't cover the inbox.
+  if (typeof window !== 'undefined' && window.location.pathname === '/notifications') return;
+  const locale = document.documentElement.lang || 'az';
+  // Oldest first, and at most three: a burst of likes is one glance, not a wall.
+  for (const row of fresh.filter((r) => TOASTED.has(r.type)).slice(0, 3).reverse()) {
+    const paramsObj = row.params ?? {};
+    const actorName =
+      (typeof paramsObj.actorNickname === 'string' && paramsObj.actorNickname) ||
+      (typeof paramsObj.nickname === 'string' && paramsObj.nickname) ||
+      row.actor?.nickname ||
+      notifier.t('notifications.someone');
+    const enrichedParams = {
+      ...paramsObj,
+      ...(row.type === 'PROFILE_VIEW' ? { count: paramsObj.count ?? 1 } : {}),
+      actorNickname: paramsObj.actorNickname || actorName,
+      nickname: paramsObj.nickname || actorName,
+    };
+    const params = displayParams(enrichedParams, locale);
+    notifier.toast.info(notifier.t(row.bodyKey, params), {
+      title: notifier.t(row.titleKey, params),
+    });
+  }
+}
 
 /**
  * In-app notifications, live: likes, comments, replies, profile views and
@@ -73,6 +114,7 @@ export function LiveNotificationsProvider({ viewerId, children }: { viewerId: st
   const [unread, setUnread] = useState(0);
   const [followRequests, setFollowRequests] = useState(0);
   const [messages, setMessages] = useState<MessageCounts>(NO_MESSAGES);
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
   const since = useRef<string>(new Date().toISOString());
   const seen = useRef<Set<string>>(new Set());
   const inFlight = useRef(false);
@@ -138,30 +180,7 @@ export function LiveNotificationsProvider({ viewerId, children }: { viewerId: st
       if (fresh.length === 0) return;
 
       lastActivity.current = Date.now();
-      window.dispatchEvent(
-        new CustomEvent<NotificationsEventDetail>(NOTIFICATIONS_EVENT, { detail: { latest: fresh } }),
-      );
-      // Oldest first, and at most three: a burst of likes is one glance, not a wall.
-      // Skip the top toast when already on /notifications so it doesn't cover the inbox.
-      if (typeof window !== 'undefined' && window.location.pathname === '/notifications') return;
-      const locale = document.documentElement.lang || 'az';
-      for (const row of fresh.filter((r) => TOASTED.has(r.type)).slice(0, 3).reverse()) {
-        const actorName =
-          (typeof row.params.actorNickname === 'string' && row.params.actorNickname) ||
-          (typeof row.params.nickname === 'string' && row.params.nickname) ||
-          row.actor?.nickname ||
-          notify.current.t('notifications.someone');
-        const enrichedParams = {
-          ...row.params,
-          ...(row.type === 'PROFILE_VIEW' ? { count: row.params.count ?? 1 } : {}),
-          actorNickname: row.params.actorNickname || actorName,
-          nickname: row.params.nickname || actorName,
-        };
-        const params = displayParams(enrichedParams, locale);
-        notify.current.toast.info(notify.current.t(row.bodyKey, params), {
-          title: notify.current.t(row.titleKey, params),
-        });
-      }
+      emitNotificationRows(fresh, notify.current);
     } catch {
       // Offline or navigating away: back off before retrying.
       errorStreak.current = Math.min(errorStreak.current + 1, 5);
@@ -169,6 +188,79 @@ export function LiveNotificationsProvider({ viewerId, children }: { viewerId: st
       inFlight.current = false;
     }
   }, [viewerId]);
+
+  useEffect(() => {
+    if (!viewerId) {
+      realtimeClient.stop();
+      setRealtimeConnected(false);
+      return;
+    }
+
+    let wasConnected = false;
+    let connectedBefore = false;
+    const unsubStatus = realtimeClient.subscribeStatus((connected) => {
+      setRealtimeConnected(connected);
+      // Catch up once whenever the WebSocket reconnects after an outage.
+      if (connected && !wasConnected && connectedBefore) {
+        void poll();
+      }
+      if (connected) connectedBefore = true;
+      wasConnected = connected;
+    });
+
+    const unsubEvents = realtimeClient.subscribe((event) => {
+      if (owner.current !== viewerId) return;
+      if (event.type === 'notification:new') {
+        const raw = event.payload?.notification as SerializedNotification | undefined;
+        if (
+          raw &&
+          typeof raw.id === 'string' &&
+          typeof raw.type === 'string' &&
+          typeof raw.titleKey === 'string' &&
+          typeof raw.bodyKey === 'string'
+        ) {
+          if (seen.current.has(raw.id)) return;
+          seen.current.add(raw.id);
+          setUnread((prev) => prev + 1);
+          lastActivity.current = Date.now();
+          emitNotificationRows([raw], notify.current);
+          return;
+        }
+        void poll();
+        return;
+      }
+
+      if (event.type === 'notification:read') {
+        if (event.payload?.all) {
+          setUnread(0);
+          window.dispatchEvent(new Event(NOTIFICATIONS_READ_EVENT));
+          return;
+        }
+        if (Array.isArray(event.payload?.ids) && event.payload.ids.length > 0) {
+          const count = event.payload.ids.length;
+          setUnread((prev) => Math.max(0, prev - count));
+        }
+        return;
+      }
+
+      if (
+        event.type === 'dm:new' ||
+        event.type === 'dm:edit' ||
+        event.type === 'dm:delete' ||
+        event.type === 'dm:read' ||
+        event.type === 'follow_requests:changed'
+      ) {
+        void poll();
+      }
+    });
+
+    realtimeClient.start(viewerId);
+    return () => {
+      unsubEvents();
+      unsubStatus();
+      realtimeClient.stop();
+    };
+  }, [viewerId, poll]);
 
   useEffect(() => {
     if (!viewerId) return;
@@ -186,7 +278,7 @@ export function LiveNotificationsProvider({ viewerId, children }: { viewerId: st
     };
 
     const schedule = () => {
-      if (cancelled) return;
+      if (cancelled || realtimeConnected) return;
       if (timer !== null) window.clearTimeout(timer);
       if (document.visibilityState !== 'visible') return;
       timer = window.setTimeout(async () => {
@@ -224,12 +316,12 @@ export function LiveNotificationsProvider({ viewerId, children }: { viewerId: st
       window.removeEventListener('pointerdown', bumpActivity);
       window.removeEventListener('keydown', bumpActivity);
     };
-  }, [viewerId, poll]);
+  }, [viewerId, poll, realtimeConnected]);
 
   const refresh = useCallback(() => void poll(), [poll]);
   const value = useMemo(
-    () => ({ unread, followRequests, messages, refresh }),
-    [unread, followRequests, messages, refresh],
+    () => ({ unread, followRequests, messages, realtimeConnected, refresh }),
+    [unread, followRequests, messages, realtimeConnected, refresh],
   );
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
 }

@@ -2,6 +2,8 @@ import { adminDb } from '../admin.core';
 import { COLLECTIONS, SUBCOLLECTIONS } from '../collections';
 import { docsToObjects, forFirestore } from '../convert';
 import type { NotificationType } from '@/lib/enums';
+import { afterResponse } from '@/lib/after-response';
+import { emitRealtimeAsync, emitRealtimeEvent, isRealtimeServerConfigured } from '@/lib/realtime/emit';
 
 /**
  * Notifications.
@@ -52,12 +54,33 @@ export async function createNotification(input: {
   };
   await ref.set(forFirestore(record));
 
+  const created: NotificationRecord = { id: ref.id, ...record };
+  if (isRealtimeServerConfigured()) {
+    afterResponse('realtime:notification', async () => {
+      try {
+        const { enrichNotifications } = await import('@/lib/notifications/serialize');
+        const [serialized] = await enrichNotifications([created]);
+        await emitRealtimeEvent(input.userId, {
+          type: 'notification:new',
+          payload: serialized
+            ? { notification: serialized as unknown as Record<string, unknown> }
+            : { refresh: true },
+        });
+      } catch {
+        await emitRealtimeEvent(input.userId, {
+          type: 'notification:new',
+          payload: { refresh: true },
+        });
+      }
+    });
+  }
+
   // Fire-and-forget Web Push delivery; never blocks or fails the caller.
   void import('@/lib/push/send')
     .then(({ sendNotificationPush }) => sendNotificationPush({ id: ref.id, ...input }))
     .catch((error) => console.error('[notifications] web push failed', error));
 
-  return { id: ref.id, ...record };
+  return created;
 }
 
 /**
@@ -112,15 +135,20 @@ export async function markRead(userId: string, ids: string[]): Promise<number> {
   const now = new Date();
   const batch = adminDb().batch();
   let marked = 0;
+  const markedIds: string[] = [];
 
   for (const snap of snaps) {
     const data = snap.data();
     if (!snap.exists || data?.userId !== userId || data?.readAt) continue;
     batch.update(snap.ref, forFirestore({ readAt: now }));
     marked++;
+    markedIds.push(snap.id);
   }
 
-  if (marked > 0) await batch.commit();
+  if (marked > 0) {
+    await batch.commit();
+    emitRealtimeAsync(userId, { type: 'notification:read', payload: { ids: markedIds } });
+  }
   return marked;
 }
 
@@ -142,6 +170,9 @@ export async function markAllRead(userId: string): Promise<number> {
     }
     await batch.commit();
     written += Math.min(400, snap.docs.length - i);
+  }
+  if (written > 0) {
+    emitRealtimeAsync(userId, { type: 'notification:read', payload: { all: true } });
   }
   return written;
 }

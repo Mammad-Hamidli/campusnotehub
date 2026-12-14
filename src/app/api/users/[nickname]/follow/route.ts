@@ -10,6 +10,7 @@ import { createNotification } from '@/lib/firebase/repositories/notifications';
 import { sendEmailAsync } from '@/lib/email/send';
 import { appUrl } from '@/lib/email/urls';
 import { rateLimit } from '@/lib/security/ratelimit';
+import { emitRealtimeAsync } from '@/lib/realtime/emit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -67,11 +68,23 @@ async function handle(request: NextRequest, nicknameParam: string, following: bo
 
   if (!following) {
     await Promise.all([already ? unfollow(userId, target.id) : null, cancelFollowRequest(userId, target.id)]);
+    if (!already) {
+      emitRealtimeAsync(target.id, {
+        type: 'follow_requests:changed',
+        payload: { action: 'canceled' },
+      });
+    }
   } else if (!already) {
     requested = true;
     const outcome = await createFollowRequest(userId, target.id);
     // An identical pending request is not re-announced; a NEW one always is.
-    if (outcome === 'created') await announceRequest(userId, target);
+    if (outcome === 'created') {
+      await announceRequest(userId, target);
+      emitRealtimeAsync(target.id, {
+        type: 'follow_requests:changed',
+        payload: { action: 'created' },
+      });
+    }
   }
 
   const followers = await followerCount(target.id);

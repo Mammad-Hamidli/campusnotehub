@@ -12,6 +12,7 @@ import {
   type FeedAdEntry,
 } from '@/lib/firebase/repositories/feedAd';
 import { isPubliclyVisible } from '@/lib/profile/visibility';
+import { emitRealtimeAsync } from '@/lib/realtime/emit';
 import { feedAdExpiry, type FeedAdDuration } from './ad-duration';
 import { isPromotable } from './ad';
 
@@ -117,7 +118,7 @@ export async function updateFeedAds(params: {
   const ineligible = promote.filter((id) => !eligible(id));
   if (ineligible.length > 0) return { ok: false, reason: 'not_eligible', ineligible };
 
-  return updateFeedAdEntries<FeedAdUpdate>(params.actorId, (current, tx) => {
+  const outcome = await updateFeedAdEntries<FeedAdUpdate>(params.actorId, (current, tx) => {
     const live = current.filter((entry) => isLiveEntry(entry, now));
     const liveIds = new Set(live.map((entry) => entry.mentorId));
     const promoting = new Set(promote);
@@ -159,6 +160,20 @@ export async function updateFeedAds(params: {
     for (const id of expired) if (visible(id)) notify(tx, mentors.get(id)!, 'ended');
     return { entries, result };
   });
+
+  if (outcome.ok) {
+    const notifyTargets = [...outcome.added, ...outcome.removed, ...outcome.expired]
+      .map((id) => mentors.get(id)?.userId)
+      .filter((uid): uid is string => Boolean(uid));
+    if (notifyTargets.length > 0) {
+      emitRealtimeAsync(notifyTargets, {
+        type: 'notification:new',
+        payload: { refresh: true },
+      });
+    }
+  }
+
+  return outcome;
 }
 
 /**
@@ -194,6 +209,16 @@ export async function sweepExpiredFeedAds(now = new Date()): Promise<string[]> {
   });
 
   if (removed.length > 0) {
+    const notifyTargets = removed
+      .map((id) => mentors.get(id)?.userId)
+      .filter((uid): uid is string => Boolean(uid));
+    if (notifyTargets.length > 0) {
+      emitRealtimeAsync(notifyTargets, {
+        type: 'notification:new',
+        payload: { refresh: true },
+      });
+    }
+
     // After the commit, and best effort: the change itself is already safe.
     await writeAuditLog({
       actorId: null,

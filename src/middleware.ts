@@ -196,12 +196,27 @@ export async function middleware(request: NextRequest) {
     ...(isDev ? [`'unsafe-eval'`] : []),
   ].join(' ');
 
+  const realtimeOrigin = (() => {
+    const raw = process.env.NEXT_PUBLIC_REALTIME_WS_URL?.trim();
+    if (!raw) return null;
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol === 'https:') return `wss://${parsed.host}`;
+      if (parsed.protocol === 'http:') return `ws://${parsed.host}`;
+      if (parsed.protocol === 'wss:' || parsed.protocol === 'ws:') return `${parsed.protocol}//${parsed.host}`;
+      return null;
+    } catch {
+      return null;
+    }
+  })();
+
   const connectSrc = [
     // Post translation included: the browser only talks to /api/translate,
     // and the server calls LibreTranslate (src/lib/translate/libretranslate.ts).
     `'self'`,
     `https://www.google.com`,
     `https://www.gstatic.com`,
+    ...(realtimeOrigin ? [realtimeOrigin] : []),
     // The dev server pushes hot updates over a plain-ws connection to
     // localhost, which 'self' does not cover once a scheme is involved.
     ...(isDev ? [`ws:`] : []),
