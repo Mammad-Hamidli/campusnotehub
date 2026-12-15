@@ -92,7 +92,7 @@ export async function GET(request: NextRequest) {
     );
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'UniPath Admin';
+    workbook.creator = 'CampusNoteHub Admin';
     workbook.created = new Date();
 
     const sheet = workbook.addWorksheet('Audit log', {
@@ -168,7 +168,7 @@ export async function GET(request: NextRequest) {
       status: 200,
       headers: {
         'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'Content-Disposition': `attachment; filename="unipath-audit-log-${stamp}.xlsx"`,
+        'Content-Disposition': `attachment; filename="campusnotehub-audit-log-${stamp}.xlsx"`,
         'Content-Length': String((buffer as ArrayBuffer).byteLength),
         // The file lists real accounts and staff actions. It must not be held
         // by an intermediary or replayed from a browser cache.

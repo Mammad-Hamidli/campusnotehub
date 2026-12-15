@@ -290,7 +290,7 @@ export function MentorProfile({ mentorId }: { mentorId: string }) {
               href={mentor.linkedinUrl}
               target="_blank"
               // noreferrer as well as noopener: an outbound profile link should
-              // not tell LinkedIn which UniPath page the click came from.
+              // not tell LinkedIn which CampusNoteHub page the click came from.
               rel="noopener noreferrer nofollow"
               className="btn-ghost px-3 py-1.5 text-sm"
             >

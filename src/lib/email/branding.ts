@@ -7,7 +7,7 @@
  * WHY THIS IS A MODULE AND NOT LITERALS IN THE LAYOUT
  * ---------------------------------------------------------------------------
  * The company name used to be hardcoded in three places in layout.ts, and it
- * had already drifted: the layout signed every message "UniPath" while
+ * had already drifted: the layout signed every message "CampusNoteHub" while
  * EMAIL_FROM introduced them as "campusnotehub", so a recipient saw two different
  * brands in one email. One resolved object removes the possibility.
  *

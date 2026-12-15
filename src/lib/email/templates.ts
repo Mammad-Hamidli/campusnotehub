@@ -105,7 +105,7 @@ const PROFILE_FIELD_LABELS: Record<string, string> = {
 
 export const TEMPLATES = {
   welcome: (p: { nickname: string; university?: string | null; faculty?: string | null }): EmailContent => ({
-    subject: 'Welcome to UniPath',
+    subject: 'Welcome to CampusNoteHub',
     heading: 'Your account is ready',
     preheader: 'Verify your student status to unlock mentoring and your verified badge.',
     blocks: [
@@ -116,7 +116,7 @@ export const TEMPLATES = {
       { kind: 'paragraph', text: hi(p.nickname) },
       {
         kind: 'paragraph',
-        text: 'Your UniPath account has been created. You can already post in the feed, browse UniNotes and explore mentors.',
+        text: 'Your CampusNoteHub account has been created. You can already post in the feed, browse UniNotes and explore mentors.',
       },
       {
         kind: 'facts',
@@ -231,7 +231,7 @@ export const TEMPLATES = {
   }),
 
   verificationApproved: (p: { nickname: string }): EmailContent => ({
-    subject: 'You are verified on UniPath',
+    subject: 'You are verified on CampusNoteHub',
     heading: 'Verification approved',
     preheader: 'Mentoring is now unlocked, and your verified badge is live.',
     blocks: [
@@ -278,7 +278,7 @@ export const TEMPLATES = {
   }),
 
   accountFrozen: (p: { nickname: string; until?: string | null; reason?: string | null }): EmailContent => ({
-    subject: 'Your UniPath account has been temporarily frozen',
+    subject: 'Your CampusNoteHub account has been temporarily frozen',
     heading: 'Account temporarily frozen',
     preheader: 'You can still sign in and read, but posting and transactions are paused.',
     blocks: [
@@ -304,7 +304,7 @@ export const TEMPLATES = {
   }),
 
   accountUnfrozen: (p: { nickname: string }): EmailContent => ({
-    subject: 'Your UniPath account is active again',
+    subject: 'Your CampusNoteHub account is active again',
     heading: 'Account restored',
     preheader: 'The freeze on your account has been lifted.',
     blocks: [
@@ -316,7 +316,7 @@ export const TEMPLATES = {
   }),
 
   roleAssigned: (p: { nickname: string; role: string }): EmailContent => ({
-    subject: `Your UniPath role is now ${p.role}`,
+    subject: `Your CampusNoteHub role is now ${p.role}`,
     heading: 'Your role has changed',
     preheader: `An administrator set your role to ${p.role}.`,
     blocks: [
@@ -346,7 +346,7 @@ export const TEMPLATES = {
   }),
 
   newDeviceLogin: (p: { nickname: string; device: string; when: string }): EmailContent => ({
-    subject: 'New sign-in to your UniPath account',
+    subject: 'New sign-in to your CampusNoteHub account',
     heading: 'New device signed in',
     preheader: 'Your account was just signed in to from a device we have not seen before.',
     blocks: [
@@ -372,7 +372,7 @@ export const TEMPLATES = {
   profileUpdated: (p: { nickname: string; fields: string[] }): EmailContent => {
     const changed = [...new Set(p.fields.map((f) => PROFILE_FIELD_LABELS[f] ?? f))];
     return {
-      subject: 'Your UniPath profile was updated',
+      subject: 'Your CampusNoteHub profile was updated',
       heading: 'Profile updated',
       preheader: 'Changes were saved to your profile.',
       blocks: [
@@ -391,7 +391,7 @@ export const TEMPLATES = {
   },
 
   passwordChanged: (p: { nickname: string; viaReset?: boolean }): EmailContent => ({
-    subject: 'Your UniPath password was changed',
+    subject: 'Your CampusNoteHub password was changed',
     heading: 'Password changed',
     preheader: 'The password on your account was just changed.',
     blocks: [
@@ -399,8 +399,8 @@ export const TEMPLATES = {
       {
         kind: 'paragraph',
         text: p.viaReset
-          ? 'The password on your UniPath account was just reset with a link sent to this address. Every session was signed out.'
-          : 'The password on your UniPath account was just changed. Every other session was signed out.',
+          ? 'The password on your CampusNoteHub account was just reset with a link sent to this address. Every session was signed out.'
+          : 'The password on your CampusNoteHub account was just changed. Every other session was signed out.',
       },
       {
         kind: 'callout',
@@ -412,7 +412,7 @@ export const TEMPLATES = {
   }),
 
   oauthLinked: (p: { nickname: string; provider: string; automatic: boolean }): EmailContent => ({
-    subject: `${p.provider} can now sign in to your UniPath account`,
+    subject: `${p.provider} can now sign in to your CampusNoteHub account`,
     heading: `${p.provider} connected`,
     preheader: `Your account can now be opened with ${p.provider}.`,
     blocks: [
@@ -421,7 +421,7 @@ export const TEMPLATES = {
         kind: 'paragraph',
         text: p.automatic
           ? `You signed in with ${p.provider} using the same verified email address as your account, so it was connected automatically. From now on you can sign in with ${p.provider}.`
-          : `A ${p.provider} account was just connected to your UniPath account. From now on it can be used to sign in.`,
+          : `A ${p.provider} account was just connected to your CampusNoteHub account. From now on it can be used to sign in.`,
       },
       {
         kind: 'callout',
@@ -434,7 +434,7 @@ export const TEMPLATES = {
   }),
 
   emailVerification: (p: { nickname: string; url: string }): EmailContent => ({
-    subject: 'Confirm your email address for UniPath',
+    subject: 'Confirm your email address for CampusNoteHub',
     heading: 'Confirm your email',
     preheader: 'One click, while signed in, confirms this address belongs to you.',
     blocks: [
@@ -454,14 +454,14 @@ export const TEMPLATES = {
   }),
 
   passwordResetLink: (p: { nickname: string; url: string; minutes: number }): EmailContent => ({
-    subject: 'Reset your UniPath password',
+    subject: 'Reset your CampusNoteHub password',
     heading: 'Reset your password',
     preheader: `Someone asked to reset the password on your account. The link works for ${p.minutes} minutes.`,
     blocks: [
       { kind: 'paragraph', text: hi(p.nickname) },
       {
         kind: 'paragraph',
-        text: `We received a request to reset the password on your UniPath account. The link below works once, for ${p.minutes} minutes. Opening it signs out every device that is signed in to your account once the new password is saved.`,
+        text: `We received a request to reset the password on your CampusNoteHub account. The link below works once, for ${p.minutes} minutes. Opening it signs out every device that is signed in to your account once the new password is saved.`,
       },
       { kind: 'button', label: 'Choose a new password', href: p.url },
       {
@@ -474,7 +474,7 @@ export const TEMPLATES = {
   }),
 
   oauthUnlinked: (p: { nickname: string; provider: string }): EmailContent => ({
-    subject: `${p.provider} was disconnected from your UniPath account`,
+    subject: `${p.provider} was disconnected from your CampusNoteHub account`,
     heading: `${p.provider} disconnected`,
     preheader: `Your account can no longer be opened with ${p.provider}.`,
     blocks: [
@@ -492,8 +492,8 @@ export const TEMPLATES = {
 
   mfaEnabled: (p: { nickname: string; replaced: boolean }): EmailContent => ({
     subject: p.replaced
-      ? 'Your UniPath authenticator was replaced'
-      : 'Two-factor authentication is on for your UniPath account',
+      ? 'Your CampusNoteHub authenticator was replaced'
+      : 'Two-factor authentication is on for your CampusNoteHub account',
     heading: p.replaced ? 'Authenticator replaced' : 'Two-factor authentication enabled',
     preheader: 'A new authenticator app now protects your account.',
     blocks: [
@@ -515,7 +515,7 @@ export const TEMPLATES = {
   }),
 
   mfaDisabled: (p: { nickname: string; byAdmin: boolean }): EmailContent => ({
-    subject: 'Two-factor authentication was turned off for your UniPath account',
+    subject: 'Two-factor authentication was turned off for your CampusNoteHub account',
     heading: 'Two-factor authentication disabled',
     preheader: 'Your account is now protected by your password alone.',
     blocks: [
@@ -537,7 +537,7 @@ export const TEMPLATES = {
   }),
 
   mfaRecoveryCodeUsed: (p: { nickname: string; remaining: number }): EmailContent => ({
-    subject: 'A recovery code was used to sign in to UniPath',
+    subject: 'A recovery code was used to sign in to CampusNoteHub',
     heading: 'Recovery code used',
     preheader: 'One of your recovery codes was just used instead of your authenticator.',
     blocks: [
@@ -558,7 +558,7 @@ export const TEMPLATES = {
   }),
 
   mfaRecoveryCodesRegenerated: (p: { nickname: string }): EmailContent => ({
-    subject: 'New UniPath recovery codes were generated',
+    subject: 'New CampusNoteHub recovery codes were generated',
     heading: 'Recovery codes replaced',
     preheader: 'Your previous recovery codes no longer work.',
     blocks: [
@@ -577,14 +577,14 @@ export const TEMPLATES = {
   }),
 
   passwordReset: (p: { nickname: string }): EmailContent => ({
-    subject: 'Your UniPath password was reset',
+    subject: 'Your CampusNoteHub password was reset',
     heading: 'Password reset',
     preheader: 'An administrator reset the password on your account.',
     blocks: [
       { kind: 'paragraph', text: hi(p.nickname) },
       {
         kind: 'paragraph',
-        text: 'The password on your UniPath account was reset by an administrator, and every active session was signed out. Sign in with the new password you were given.',
+        text: 'The password on your CampusNoteHub account was reset by an administrator, and every active session was signed out. Sign in with the new password you were given.',
       },
       {
         kind: 'callout',
@@ -603,10 +603,10 @@ export const TEMPLATES = {
   }): EmailContent => ({
     subject:
       p.level === 'banned'
-        ? 'Your UniPath account has been suspended'
+        ? 'Your CampusNoteHub account has been suspended'
         : p.level === 'restricted'
-          ? 'Your UniPath account has been restricted'
-          : 'Your UniPath account has been suspended',
+          ? 'Your CampusNoteHub account has been restricted'
+          : 'Your CampusNoteHub account has been suspended',
     heading: p.level === 'restricted' ? 'Account restricted' : 'Account suspended',
     preheader: 'A moderator changed the status of your account.',
     blocks: [
@@ -631,25 +631,25 @@ export const TEMPLATES = {
   }),
 
   accountReactivated: (p: { nickname: string }): EmailContent => ({
-    subject: 'Your UniPath account is active again',
+    subject: 'Your CampusNoteHub account is active again',
     heading: 'Account reactivated',
     preheader: 'Your account has been restored.',
     blocks: [
       { kind: 'paragraph', text: hi(p.nickname) },
       { kind: 'paragraph', text: 'Your account has been reactivated. Everything is available again.' },
-      { kind: 'button', label: 'Open UniPath', href: appUrl('/dashboard') },
+      { kind: 'button', label: 'Open CampusNoteHub', href: appUrl('/dashboard') },
     ],
   }),
 
   accountDeleted: (p: { nickname: string }): EmailContent => ({
-    subject: 'Your UniPath account was deleted',
+    subject: 'Your CampusNoteHub account was deleted',
     heading: 'Account deleted',
     preheader: 'Your account has been deleted.',
     blocks: [
       { kind: 'paragraph', text: hi(p.nickname) },
       {
         kind: 'paragraph',
-        text: 'Your UniPath account has been deleted and every session was signed out. You will not receive further emails about it.',
+        text: 'Your CampusNoteHub account has been deleted and every session was signed out. You will not receive further emails about it.',
       },
       {
         kind: 'paragraph',
@@ -672,7 +672,7 @@ export const TEMPLATES = {
       { kind: 'paragraph', text: hi(p.nickname) },
       {
         kind: 'paragraph',
-        text: 'We received your request to delete your UniPath account. An administrator will review it, and we will email you when it has been processed. Your account keeps working until then.',
+        text: 'We received your request to delete your CampusNoteHub account. An administrator will review it, and we will email you when it has been processed. Your account keeps working until then.',
       },
       {
         kind: 'callout',
@@ -692,7 +692,7 @@ export const TEMPLATES = {
       { kind: 'paragraph', text: hi(p.nickname) },
       {
         kind: 'paragraph',
-        text: 'An administrator reviewed your request to delete your UniPath account and could not process it yet. Your account is still active.',
+        text: 'An administrator reviewed your request to delete your CampusNoteHub account and could not process it yet. Your account is still active.',
       },
       { kind: 'facts', rows: [{ label: 'Reason', value: p.reason }] },
       {
@@ -708,7 +708,7 @@ export const TEMPLATES = {
   newNotification: (p: { nickname: string; title: string; body?: string | null; linkUrl?: string | null }): EmailContent => ({
     subject: p.title,
     heading: p.title,
-    preheader: p.body || 'You have a new notification on UniPath.',
+    preheader: p.body || 'You have a new notification on CampusNoteHub.',
     blocks: [
       { kind: 'paragraph', text: hi(p.nickname) },
       ...(p.body ? [{ kind: 'paragraph' as const, text: p.body }] : []),
@@ -779,7 +779,7 @@ export const TEMPLATES = {
   }),
 
   followRequest: (p: { nickname: string; requester: string; url: string }): EmailContent => ({
-    subject: `@${p.requester} wants to follow you on UniPath`,
+    subject: `@${p.requester} wants to follow you on CampusNoteHub`,
     heading: 'New follow request',
     preheader: `@${p.requester} asked to follow you. Accept or decline in the app.`,
     blocks: [
@@ -832,7 +832,7 @@ export const TEMPLATES = {
       // links. The answer is given on the session page, signed in.
       {
         kind: 'paragraph',
-        text: 'Accepting or declining happens in UniPath. You will be asked to sign in first if you are not already.',
+        text: 'Accepting or declining happens in CampusNoteHub. You will be asked to sign in first if you are not already.',
       },
       { kind: 'button', label: 'Review the request', href: appUrl(p.path) },
     ],
@@ -938,14 +938,14 @@ export const TEMPLATES = {
   }),
 
   emailChangeConfirm: (p: { nickname: string; url: string; minutes: number }): EmailContent => ({
-    subject: 'Confirm your new email address for UniPath',
+    subject: 'Confirm your new email address for CampusNoteHub',
     heading: 'Confirm your new email',
     preheader: `Confirm this address to finish moving your account to it. The link works for ${p.minutes} minutes.`,
     blocks: [
       { kind: 'paragraph', text: hi(p.nickname) },
       {
         kind: 'paragraph',
-        text: `You asked to move your UniPath account to this address. Open the link in the browser where you are signed in - it only works there, once, for ${p.minutes} minutes.`,
+        text: `You asked to move your CampusNoteHub account to this address. Open the link in the browser where you are signed in - it only works there, once, for ${p.minutes} minutes.`,
       },
       { kind: 'button', label: 'Confirm new email', href: p.url },
       {
@@ -958,7 +958,7 @@ export const TEMPLATES = {
   }),
 
   emailChangeRequested: (p: { nickname: string; newEmail: string }): EmailContent => ({
-    subject: 'An email change was requested on your UniPath account',
+    subject: 'An email change was requested on your CampusNoteHub account',
     heading: 'Email change requested',
     preheader: 'Someone signed in to your account asked to move it to a new address.',
     blocks: [
@@ -974,7 +974,7 @@ export const TEMPLATES = {
   }),
 
   emailChanged: (p: { nickname: string; newEmail: string }): EmailContent => ({
-    subject: 'Your UniPath email address was changed',
+    subject: 'Your CampusNoteHub email address was changed',
     heading: 'Email address changed',
     preheader: 'Your account now signs in and receives mail at a new address.',
     blocks: [

@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
     name: 'CampusNoteHub',
-    short_name: 'CampusHub',
+    short_name: 'CampusNoteHub',
     description: 'Meet students, share memes, notes and have fun on campus.',
     start_url: '/?mode=app',
     scope: '/',

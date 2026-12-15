@@ -342,7 +342,7 @@ function seedReceipt(id: string, receivedDaysAgo = 0) {
 describe('runAiVerificationBatch - payment receipts', () => {
   beforeEach(() => {
     vi.stubEnv('MENTOR_PAYMENT_CARD_NUMBER', '4169 7388 1111 1234');
-    vi.stubEnv('MENTOR_PAYMENT_CARDHOLDER', 'Campus Hub');
+    vi.stubEnv('MENTOR_PAYMENT_CARDHOLDER', 'CampusNoteHub');
   });
 
   it('approves a complete match: receipt approved by the AI, account activated, image destroyed, mentor emailed', async () => {

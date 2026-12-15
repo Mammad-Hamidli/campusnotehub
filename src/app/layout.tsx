@@ -50,7 +50,7 @@ export const metadata: Metadata = {
   metadataBase: SITE_URL,
   applicationName: SITE_NAME,
   // iPhone "Add to Home Screen": launch full-screen like a native app.
-  appleWebApp: { capable: true, title: 'CampusHub', statusBarStyle: 'black-translucent' },
+  appleWebApp: { capable: true, title: 'CampusNoteHub', statusBarStyle: 'black-translucent' },
   title: {
     default: SITE_TITLE,
     template: `%s · ${SITE_NAME}`,

@@ -117,7 +117,7 @@
       "dateOfBirth": "Date of birth",
       "documentNotice": "Write it exactly as it appears on your national ID — it is checked against the document when you verify.",
       "accountType": "Account type",
-      "accountTypeHint": "This decides what you can do on UniPath and which documents we ask for.",
+      "accountTypeHint": "This decides what you can do on CampusNoteHub and which documents we ask for.",
       "detailsTitle": "Your details",
       "detailsStudentHint": "Tell us where you study.",
       "detailsTeacherHint": "Tell us where you teach.",
@@ -144,7 +144,7 @@
         },
         "mentor": {
           "title": "Mentor",
-          "body": "For professionals who will guide students on UniPath.",
+          "body": "For professionals who will guide students on CampusNoteHub.",
           "point1": "Offer mentoring sessions once verified and approved",
           "point2": "Verify later with your national ID alone"
         }

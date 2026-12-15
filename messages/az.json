@@ -117,7 +117,7 @@
       "dateOfBirth": "Doğum tarixi",
       "documentNotice": "Şəxsiyyət vəsiqəsində olduğu kimi yazın — doğrulama zamanı sənədlə yoxlanılır.",
       "accountType": "Hesab növü",
-      "accountTypeHint": "Bu, UniPath-də nə edə biləcəyinizi və hansı sənədləri istəyəcəyimizi müəyyən edir.",
+      "accountTypeHint": "Bu, CampusNoteHub-də nə edə biləcəyinizi və hansı sənədləri istəyəcəyimizi müəyyən edir.",
       "detailsTitle": "Məlumatlarınız",
       "detailsStudentHint": "Harada təhsil aldığınızı bildirin.",
       "detailsTeacherHint": "Harada dərs dediyinizi bildirin.",
@@ -144,7 +144,7 @@
         },
         "mentor": {
           "title": "Mentor",
-          "body": "UniPath-də tələbələrə yol göstərəcək peşəkarlar üçün.",
+          "body": "CampusNoteHub-də tələbələrə yol göstərəcək peşəkarlar üçün.",
           "point1": "Doğrulama və moderator təsdiqindən sonra mentorluq sessiyaları təklif edin",
           "point2": "Sonra yalnız şəxsiyyət vəsiqəsi ilə doğrulayın"
         }

@@ -142,7 +142,7 @@ export async function reverseGeocodeLocation(lat: number, lng: number): Promise<
       `&zoom=14&addressdetails=1&accept-language=az`;
     const res = await fetch(url, {
       headers: {
-        'User-Agent': 'UniPath/1.0 (student-social-app)',
+        'User-Agent': 'CampusNoteHub/1.0 (student-social-app)',
         Accept: 'application/json',
       },
       signal: AbortSignal.timeout(3500),
