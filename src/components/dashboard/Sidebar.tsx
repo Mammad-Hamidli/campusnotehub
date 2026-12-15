@@ -260,53 +260,71 @@ export function Sidebar({
   );
 
   /**
-   * Mobile tab bar. Six equal cells (grid, not flex) so no label can push an
-   * icon off-screen; each label truncates inside its own cell, and the icon is
-   * a fixed 20px box centred above it. The Messages badge hangs off the icon's
-   * corner instead of sitting in the text flow, where it widened its cell.
+   * Mobile tab bar. Five equal cells (grid, not flex):
+   * Feed, Notes, Search (centered, slightly larger), Mentors, and Profile avatar
+   * (links directly to /profile without opening a dropdown). No text labels.
    */
+  const MOBILE_TABS: { tab: DashboardTab; icon: LucideIcon; labelKey: string; center?: boolean }[] = [
+    { tab: 'feed', icon: MessagesSquare, labelKey: 'nav.feed' },
+    { tab: 'notes', icon: BookOpen, labelKey: 'nav.notes' },
+    { tab: 'search', icon: Search, labelKey: 'nav.search', center: true },
+    { tab: 'mentors', icon: UserRoundSearch, labelKey: 'nav.mentors' },
+  ];
+
   const tabBar = (
     <nav
       aria-label="Dashboard"
       data-tab-bar
       className="fixed inset-x-0 bottom-0 z-40 border-t border-edge bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_8px_rgba(0,0,0,0.04)] backdrop-blur-xl lg:hidden"
     >
-      <ul className="mx-auto grid max-w-lg grid-cols-6 gap-0.5 px-1.5 py-1">
-        {TABS.map(({ tab, icon: Icon, shortKey }) => {
+      <ul className="mx-auto grid max-w-lg grid-cols-5 items-center gap-1 px-2 py-1.5">
+        {MOBILE_TABS.map(({ tab, icon: Icon, labelKey, center }) => {
           const isActive = tab === active;
-          const badge = tab === 'messages' ? messageBadge : 0;
           return (
             <li key={tab} className="min-w-0">
               <button
                 type="button"
                 onClick={() => select(tab)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`group relative flex h-14 w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 transition-all duration-150 active:scale-95 ${
+                aria-label={t(labelKey)}
+                title={t(labelKey)}
+                className={`group relative flex h-12 w-full min-w-0 items-center justify-center rounded-2xl transition-all duration-150 active:scale-95 ${
                   isActive ? 'text-fg' : 'text-fg-muted hover:text-fg'
                 }`}
               >
                 <span
-                  className={`relative flex h-8 w-12 shrink-0 items-center justify-center rounded-full transition-all duration-150 ${
+                  className={`relative flex shrink-0 items-center justify-center rounded-full transition-all duration-150 ${
+                    center ? 'h-10 w-14' : 'h-9 w-12'
+                  } ${
                     isActive ? 'bg-mark text-mark-fg shadow-xs' : 'group-hover:bg-surface-muted'
                   }`}
                 >
-                  <Icon className="h-[1.35rem] w-[1.35rem]" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
-                  {badge > 0 && (
-                    <span
-                      className="absolute right-0.5 top-0 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg ring-2 ring-surface"
-                      aria-label={t('messages.badge', { count: badge })}
-                    >
-                      {badge > 9 ? '9+' : badge}
-                    </span>
-                  )}
-                </span>
-                <span className={`block max-w-full truncate text-[0.65rem] leading-tight tracking-tight ${isActive ? 'font-semibold text-fg' : 'font-medium text-fg-muted'}`}>
-                  {t(shortKey)}
+                  <Icon
+                    className={center ? 'h-[1.65rem] w-[1.65rem]' : 'h-[1.45rem] w-[1.45rem]'}
+                    strokeWidth={isActive ? 2.25 : 1.75}
+                    aria-hidden="true"
+                  />
                 </span>
               </button>
             </li>
           );
         })}
+        <li className="min-w-0">
+          <Link
+            href="/profile"
+            aria-label={t('nav.profile')}
+            title={t('nav.profile')}
+            className="group relative flex h-12 w-full min-w-0 items-center justify-center rounded-2xl transition-all duration-150 hover:bg-surface-muted active:scale-95"
+          >
+            <UserAvatar
+              nickname={user.nickname}
+              src={user.avatarUrl}
+              verified={user.verified}
+              size="sm"
+              verifiedLabel={t('profile.verified')}
+            />
+          </Link>
+        </li>
       </ul>
     </nav>
   );
@@ -404,21 +422,19 @@ export function Sidebar({
 
   return (
     <>
-      {/* Mobile top bar: logo on left; language, theme, bell + profile avatar on right. */}
+      {/* Mobile top bar: logo on left; notifications bell + messages envelope on right. */}
       <div className="sticky top-0 z-40 flex h-14 w-full max-w-full items-center justify-between gap-2 border-b border-edge bg-surface/90 px-3 backdrop-blur-xl sm:px-4 lg:hidden">
         <div className="min-w-0 shrink">
           <Logo href="/dashboard" />
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <LanguageToggle />
-          <ThemeToggle />
           <Link
             href="/notifications"
             aria-label={pending > 0 ? t('notifications.unreadCount', { count: pending }) : t('nav.notifications')}
             title={t('nav.notifications')}
             className="btn-ghost relative h-9 w-9 p-0"
           >
-            <Bell className="h-4 w-4" aria-hidden="true" />
+            <Bell className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
             {pending > 0 && (
               <span
                 className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg ring-2 ring-surface"
@@ -428,7 +444,26 @@ export function Sidebar({
               </span>
             )}
           </Link>
-          {renderAccount(true, 'bottom', 'end')}
+          <button
+            type="button"
+            onClick={() => select('messages')}
+            aria-current={active === 'messages' ? 'page' : undefined}
+            aria-label={messageBadge > 0 ? t('messages.badge', { count: messageBadge }) : t('nav.messages')}
+            title={t('nav.messages')}
+            className={`btn-ghost relative h-9 w-9 p-0 ${
+              active === 'messages' ? 'bg-mark text-mark-fg' : ''
+            }`}
+          >
+            <Mail className="h-[1.125rem] w-[1.125rem]" strokeWidth={active === 'messages' ? 2.25 : 1.75} aria-hidden="true" />
+            {messageBadge > 0 && (
+              <span
+                className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg ring-2 ring-surface"
+                aria-hidden="true"
+              >
+                {messageBadge > 99 ? '99+' : messageBadge}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 

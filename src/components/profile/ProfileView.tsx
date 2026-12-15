@@ -5,19 +5,32 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   BadgeCheck,
+  Bookmark,
   Camera,
+  Check,
   ExternalLink,
   Eye,
+  LayoutDashboard,
   Loader2,
+  LogOut,
+  Monitor,
+  Moon,
+  MoreVertical,
   Pencil,
+  Settings,
   ShieldAlert,
+  Sun,
   Trash2,
 } from 'lucide-react';
 import { useLocale, useT } from '@/lib/i18n/LocaleProvider';
+import { LOCALES, LOCALE_META, type Locale } from '@/lib/i18n/dictionaries';
+import { useTheme, type ThemePreference } from '@/lib/theme/ThemeProvider';
 import { formatAge } from '@/lib/i18n/dates';
 import { BackLink } from '@/components/ui/BackLink';
 import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
+import { Menu, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/Menu';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import { UserRole } from '@/lib/enums';
 import { useToast } from '@/components/ui/Feedback';
 import { CreatorHandle, type CreatorStats } from '@/components/notes/CreatorHandle';
 import { cleanProfilePart, joinProfileParts } from '@/lib/profile/format';
@@ -71,6 +84,107 @@ type ProfileViewerItem = {
 };
 
 const COVER_UPLOAD_MAX_SIDE = 1500;
+
+const THEME_OPTIONS: { value: ThemePreference; icon: typeof Sun; labelKey: string }[] = [
+  { value: 'light', icon: Sun, labelKey: 'settings.theme.light' },
+  { value: 'dark', icon: Moon, labelKey: 'settings.theme.dark' },
+  { value: 'system', icon: Monitor, labelKey: 'settings.theme.system' },
+];
+
+function ProfileMoreMenu({ role }: { role: string }) {
+  const { locale, setLocale, t } = useLocale();
+  const { preference, setPreference } = useTheme();
+  const isStaff = role === UserRole.ADMIN || role === UserRole.MODERATOR;
+
+  return (
+    <Menu
+      label={t('a11y.openMenu')}
+      align="end"
+      placement="bottom"
+      width="w-60"
+      trigger={({ open, toggle, id }) => (
+        <button
+          type="button"
+          data-menu-trigger
+          onClick={toggle}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          aria-label={t('a11y.openMenu')}
+          title={t('a11y.openMenu')}
+          className="btn-ghost h-9 w-9 p-0"
+        >
+          <MoreVertical className="h-5 w-5" aria-hidden="true" />
+        </button>
+      )}
+    >
+      {({ close }) => (
+        <>
+          <MenuItem href="/dashboard?tab=saved" icon={<Bookmark className="h-4 w-4" />} onSelect={close}>
+            {t('nav.saved')}
+          </MenuItem>
+          <MenuItem href="/settings" icon={<Settings className="h-4 w-4" />} onSelect={close}>
+            {t('nav.settings')}
+          </MenuItem>
+          {isStaff && (
+            <MenuItem href="/admin" icon={<LayoutDashboard className="h-4 w-4" />} onSelect={close}>
+              {t('nav.backToAdmin')}
+            </MenuItem>
+          )}
+          <MenuSeparator />
+          <MenuLabel>{t('settings.theme.label')}</MenuLabel>
+          {THEME_OPTIONS.map(({ value, icon: Icon, labelKey }) => (
+            <MenuItem
+              key={value}
+              selected={preference === value}
+              icon={<Icon className="h-4 w-4" />}
+              onSelect={() => {
+                setPreference(value);
+                close();
+              }}
+              trailing={
+                preference === value ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                ) : null
+              }
+            >
+              {t(labelKey)}
+            </MenuItem>
+          ))}
+          <MenuSeparator />
+          <MenuLabel>{t('nav.language')}</MenuLabel>
+          {LOCALES.map((code: Locale) => (
+            <MenuItem
+              key={code}
+              selected={code === locale}
+              onSelect={() => {
+                setLocale(code);
+                close();
+              }}
+              trailing={
+                code === locale ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                ) : null
+              }
+            >
+              <span lang={code}>{LOCALE_META[code].native}</span>
+            </MenuItem>
+          ))}
+          <MenuSeparator />
+          <MenuItem
+            href="/logout"
+            reloadDocument
+            icon={<LogOut className="h-4 w-4" />}
+            onSelect={close}
+            tone="danger"
+          >
+            {t('nav.logout')}
+          </MenuItem>
+        </>
+      )}
+    </Menu>
+  );
+}
 
 export function ProfileView() {
   const t = useT();
@@ -238,7 +352,10 @@ export function ProfileView() {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
-      <BackLink fallbackHref="/dashboard" className="mb-3" />
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <BackLink fallbackHref="/dashboard" />
+        <ProfileMoreMenu role={me.role} />
+      </div>
 
       <header className="card overflow-hidden">
         {/* Cover banner with fallback gradient and owner controls */}
