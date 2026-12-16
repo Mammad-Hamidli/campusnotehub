@@ -22,13 +22,16 @@ type MarkedFetch = typeof fetch & { __sessionKeeper?: true };
 
 /** Marks a background request that must not renew the session. */
 export const PASSIVE_HEADER = 'x-session-passive';
+/** Web Lock name shared with PwaManager so update reloads wait for in-flight refreshes. */
+export const SESSION_REFRESH_LOCK = 'session-refresh';
 
 type Outcome = 'ok' | 'denied' | 'transient';
 
 const RETRY_DELAYS_MS = [400, 1200, 3000];
-const PROACTIVE_AFTER_MS = 5 * 60_000;
+// ACCESS_TTL is 6 hours, so proactive background rotation only needs ~4 hour cadence.
+const PROACTIVE_AFTER_MS = 4 * 60 * 60_000;
 const PERIODIC_CHECK_MS = 30 * 60_000;
-const PERIODIC_REFRESH_AFTER_MS = 2 * 60 * 60_000;
+const PERIODIC_REFRESH_AFTER_MS = 4 * 60 * 60_000;
 const REFRESH_TS_KEY = 'ch_session_refreshed_at';
 
 let refreshing: Promise<Outcome> | null = null;
@@ -78,7 +81,7 @@ function refreshOnce(originalFetch: typeof fetch): Promise<Outcome> {
     const locks = (navigator as Navigator & { locks?: LockManager }).locks;
     const started = Date.now();
     const result = locks
-      ? await locks.request('session-refresh', async () => {
+      ? await locks.request(SESSION_REFRESH_LOCK, async () => {
           // Another tab may have refreshed while we waited for the lock.
           if (getLastRefreshAt() > started) return 'ok' as Outcome;
           return run();

@@ -4,9 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useT } from '@/lib/i18n/LocaleProvider';
-import { ArrowUp, Bell, Plus, X } from 'lucide-react';
+import { ArrowUp, Bell, Plus, Settings, X } from 'lucide-react';
 import { useLiveNotifications } from '@/components/notifications/LiveNotifications';
-import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useToast } from '@/components/ui/Feedback';
 import { fetchWithSwr } from '@/lib/cache/client-swr';
 import { Sidebar, type DashboardTab } from './Sidebar';
@@ -526,8 +525,8 @@ export function DashboardShell({
 
       {/* Bottom padding below lg clears the Sidebar's fixed tab bar (h-16 + safe area). */}
       <main id="main" className="w-full min-w-0 max-w-full flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-        {/* Slim desktop top header with visible notification bell + unread badge and profile shortcut */}
-        <header className="sticky top-0 z-30 hidden h-14 items-center justify-end gap-2 border-b border-edge bg-canvas/85 px-6 backdrop-blur-xl lg:flex lg:px-10">
+        {/* Slim desktop top header with visible notification bell + unread badge and settings shortcut */}
+        <header className="sticky top-0 z-30 hidden h-16 items-center justify-end gap-2 border-b border-edge bg-canvas/85 px-6 pt-2 backdrop-blur-xl lg:flex lg:px-10">
           <Link
             href="/notifications"
             aria-label={
@@ -549,23 +548,23 @@ export function DashboardShell({
             )}
           </Link>
           <Link
-            href="/profile"
-            aria-label={t('nav.profile')}
-            title={`@${viewer.nickname}`}
-            className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2.5 transition-colors hover:bg-surface-muted"
+            href="/settings"
+            aria-label={t('nav.settings')}
+            title={t('nav.settings')}
+            className="btn-ghost flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium"
           >
-            <UserAvatar
-              nickname={viewer.nickname}
-              src={viewer.avatarUrl}
-              verified={viewer.verified}
-              size="sm"
-              verifiedLabel={t('profile.verified')}
-            />
-            <span className="text-xs font-medium text-fg">@{viewer.nickname}</span>
+            <Settings className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
+            <span>{t('nav.settings')}</span>
           </Link>
         </header>
 
-        <div className="mx-auto flex w-full max-w-6xl gap-10 px-0 py-4 md:px-6 md:py-8 lg:px-10 lg:py-8">
+        <div
+          className={
+            tab === 'messages'
+              ? 'flex w-full max-w-none gap-0 px-0 py-0'
+              : 'mx-auto flex w-full max-w-6xl gap-10 px-0 py-4 md:px-6 md:py-8 lg:px-10 lg:py-8'
+          }
+        >
           <div className="min-w-0 flex-1">
             {mentorTodo && (
               <div className="mb-6 px-4 md:px-0">
@@ -597,9 +596,11 @@ export function DashboardShell({
               </div>
             )}
 
-            <div className="relative px-4 md:px-0">
-              <DashboardAnnouncement />
-            </div>
+            {!(tab === 'messages' && chatPeer) && (
+              <div className="relative px-4 md:px-0">
+                <DashboardAnnouncement />
+              </div>
+            )}
 
             {tab === 'feed' && focusPostId ? (
               <div className="px-4 md:px-0">
@@ -733,7 +734,7 @@ export function DashboardShell({
                 <NotesList embedded source="saved" />
               </div>
             ) : tab === 'messages' ? (
-              <div className="space-y-4 px-4 md:px-0">
+              <div className="w-full">
                 <MessagesPanel openPeer={chatPeer} onOpenPeer={setChatPeer} tall />
               </div>
             ) : (
@@ -743,21 +744,17 @@ export function DashboardShell({
             )}
           </div>
 
-          {/* Right rail. Hidden below xl rather than stacked underneath: on a
-              tablet these widgets would sit 4+ screens below the composer,
-              where nobody scrolls to. Search and full-screen Messages have
-              dedicated navigation tabs; the quick DM remains available here. */}
-          <aside className="hidden w-80 shrink-0 space-y-5 xl:block">
-            {/* Keep Quick DM in the rail except while its full-screen tab is open. */}
-            {tab !== 'messages' && (
+          {/* Right rail. Hidden below xl and hidden on full-width Messages tab. */}
+          {tab !== 'messages' && (
+            <aside className="hidden w-80 shrink-0 space-y-5 xl:block">
               <MessagesPanel openPeer={chatPeer} onOpenPeer={setChatPeer} />
-            )}
-            {viewer.graduationYear && viewer.graduationMonth && (
-              <GraduationCountdown year={viewer.graduationYear} month={viewer.graduationMonth} />
-            )}
-            {feedAd && <FeedAdCard ad={feedAd} />}
-            <TrendingNotes notes={trending} />
-          </aside>
+              {viewer.graduationYear && viewer.graduationMonth && (
+                <GraduationCountdown year={viewer.graduationYear} month={viewer.graduationMonth} />
+              )}
+              {feedAd && <FeedAdCard ad={feedAd} />}
+              <TrendingNotes notes={trending} />
+            </aside>
+          )}
         </div>
       </main>
       {tab === 'feed' && (

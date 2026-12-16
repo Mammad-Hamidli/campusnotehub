@@ -12,6 +12,7 @@ import {
   Download,
   KeyRound,
   Loader2,
+  LogOut,
   MapPin,
   Monitor,
   Moon,
@@ -1087,6 +1088,16 @@ function AccountSection() {
               </Link>
             </li>
           ))}
+          <li>
+            <a
+              href="/logout"
+              className="flex items-center gap-3 py-3.5 text-danger transition-opacity hover:opacity-80"
+            >
+              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1 text-sm font-medium">{t('nav.logout')}</span>
+              <ChevronRight className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
+            </a>
+          </li>
         </ul>
       </Card>
 

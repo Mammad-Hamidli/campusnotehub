@@ -422,48 +422,58 @@ export function Sidebar({
 
   return (
     <>
-      {/* Mobile top bar: logo on left; notifications bell + messages envelope on right. */}
-      <div className="sticky top-0 z-40 flex h-14 w-full max-w-full items-center justify-between gap-2 border-b border-edge bg-surface/90 px-3 backdrop-blur-xl sm:px-4 lg:hidden">
-        <div className="min-w-0 shrink">
-          <Logo href="/dashboard" />
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <Link
-            href="/notifications"
-            aria-label={pending > 0 ? t('notifications.unreadCount', { count: pending }) : t('nav.notifications')}
-            title={t('nav.notifications')}
-            className="btn-ghost relative h-9 w-9 p-0"
-          >
-            <Bell className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
-            {pending > 0 && (
-              <span
-                className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg ring-2 ring-surface"
-                aria-hidden="true"
-              >
-                {pending > 99 ? '99+' : pending}
-              </span>
-            )}
-          </Link>
-          <button
-            type="button"
-            onClick={() => select('messages')}
-            aria-current={active === 'messages' ? 'page' : undefined}
-            aria-label={messageBadge > 0 ? t('messages.badge', { count: messageBadge }) : t('nav.messages')}
-            title={t('nav.messages')}
-            className={`btn-ghost relative h-9 w-9 p-0 ${
-              active === 'messages' ? 'bg-mark text-mark-fg' : ''
-            }`}
-          >
-            <Mail className="h-[1.125rem] w-[1.125rem]" strokeWidth={active === 'messages' ? 2.25 : 1.75} aria-hidden="true" />
-            {messageBadge > 0 && (
-              <span
-                className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg ring-2 ring-surface"
-                aria-hidden="true"
-              >
-                {messageBadge > 99 ? '99+' : messageBadge}
-              </span>
-            )}
-          </button>
+      {/* Mobile top bar: safe-area top padding; logo on left; notifications bell, messages + settings on right. */}
+      <div className="sticky top-0 z-40 w-full max-w-full border-b border-edge bg-surface/90 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] backdrop-blur-xl lg:hidden">
+        <div className="flex h-14 w-full items-center justify-between gap-2 px-3 sm:px-4">
+          <div className="min-w-0 shrink">
+            <Logo href="/dashboard" />
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <Link
+              href="/notifications"
+              aria-label={pending > 0 ? t('notifications.unreadCount', { count: pending }) : t('nav.notifications')}
+              title={t('nav.notifications')}
+              className="btn-ghost relative h-9 w-9 p-0"
+            >
+              <Bell className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
+              {pending > 0 && (
+                <span
+                  className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg ring-2 ring-surface"
+                  aria-hidden="true"
+                >
+                  {pending > 99 ? '99+' : pending}
+                </span>
+              )}
+            </Link>
+            <button
+              type="button"
+              onClick={() => select('messages')}
+              aria-current={active === 'messages' ? 'page' : undefined}
+              aria-label={messageBadge > 0 ? t('messages.badge', { count: messageBadge }) : t('nav.messages')}
+              title={t('nav.messages')}
+              className={`btn-ghost relative h-9 w-9 p-0 ${
+                active === 'messages' ? 'bg-mark text-mark-fg' : ''
+              }`}
+            >
+              <Mail className="h-[1.125rem] w-[1.125rem]" strokeWidth={active === 'messages' ? 2.25 : 1.75} aria-hidden="true" />
+              {messageBadge > 0 && (
+                <span
+                  className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg ring-2 ring-surface"
+                  aria-hidden="true"
+                >
+                  {messageBadge > 99 ? '99+' : messageBadge}
+                </span>
+              )}
+            </button>
+            <Link
+              href="/settings"
+              aria-label={t('nav.settings')}
+              title={t('nav.settings')}
+              className="btn-ghost relative h-9 w-9 p-0"
+            >
+              <Settings className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </div>
 

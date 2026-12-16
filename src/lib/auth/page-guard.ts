@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { COOKIE_ACCESS, requireSession, UnauthorizedError } from '@/lib/auth/session';
+import { COOKIE_ACCESS, COOKIE_REFRESHED, requireSession, UnauthorizedError } from '@/lib/auth/session';
 import type { Viewer } from '@/lib/permissions';
 
 export const SET_PASSWORD_PATH = '/set-password';
@@ -60,7 +60,16 @@ export async function requirePageSession(next: string): Promise<Viewer> {
    * component cannot write cookies, so the clearing is delegated to /logout,
    * which is a route handler and can.
    */
-  const hasStaleCookie = (await cookies()).has(COOKIE_ACCESS);
+  const jar = await cookies();
+  const hasStaleCookie = jar.has(COOKIE_ACCESS);
+  const alreadyRefreshed = jar.has(COOKIE_REFRESHED);
+
+  // Give /api/auth/refresh (CH_RT) a chance to renew an expired/rotated CH_AT
+  // before sending a stale cookie through /logout and wiping CH_RT.
+  if (!alreadyRefreshed) {
+    redirect(`/api/auth/refresh?next=${encodeURIComponent(next)}`);
+  }
+
   const login = `/login?next=${encodeURIComponent(next)}`;
 
   redirect(hasStaleCookie ? `/logout?next=${encodeURIComponent(login)}` : login);

@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Bell, Share, SquarePlus, X } from 'lucide-react';
+import { Bell, X } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
 import { usePushStatus } from '@/lib/push/usePushStatus';
+import { IosInstallGuideModal } from './IosInstallGuideModal';
 
 const SILENT_PREFIXES = [
   '/login',
@@ -70,7 +71,7 @@ export function PushPromptBanner({ signedIn = true }: { signedIn?: boolean }) {
       <div
         role="region"
         aria-label={t('push.bannerTitle')}
-        className="border-b border-mark/40 bg-mark/15"
+        className="border-b border-mark/40 bg-mark/15 pt-[env(safe-area-inset-top,0px)]"
       >
         <div className="mx-auto flex max-w-shell items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -94,11 +95,18 @@ export function PushPromptBanner({ signedIn = true }: { signedIn?: boolean }) {
         </div>
       </div>
 
-      {guideOpen && (
+      <IosInstallGuideModal
+        open={guideOpen === 'ios'}
+        title={t('push.iosTitle')}
+        note={t('push.iosGuide')}
+        onClose={() => setGuideOpen(null)}
+      />
+
+      {guideOpen === 'denied' && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={t(guideOpen === 'ios' ? 'push.iosTitle' : 'push.bannerTitle')}
+          aria-label={t('push.bannerTitle')}
           className="fixed inset-0 z-[95] flex items-end justify-center bg-black/50 p-4 sm:items-center"
           onClick={() => setGuideOpen(null)}
         >
@@ -114,27 +122,8 @@ export function PushPromptBanner({ signedIn = true }: { signedIn?: boolean }) {
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
-            {guideOpen === 'ios' ? (
-              <>
-                <h3 className="pr-8 text-lg font-semibold">{t('push.iosTitle')}</h3>
-                <ol className="mt-4 space-y-4 text-sm text-fg-muted">
-                  <li className="flex items-start gap-3">
-                    <Share className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
-                    <span>{t('pwa.iosStep1')}</span>
-                  </li>
-                  <li className="flex items-start gap-3">
-                    <SquarePlus className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
-                    <span>{t('pwa.iosStep2')}</span>
-                  </li>
-                  <li className="text-xs text-fg-subtle">{t('push.iosGuide')}</li>
-                </ol>
-              </>
-            ) : (
-              <>
-                <h3 className="pr-8 text-lg font-semibold">{t('push.bannerTitle')}</h3>
-                <p className="mt-3 text-sm leading-relaxed text-fg-muted">{t('push.denied')}</p>
-              </>
-            )}
+            <h3 className="pr-8 text-lg font-semibold">{t('push.bannerTitle')}</h3>
+            <p className="mt-3 text-sm leading-relaxed text-fg-muted">{t('push.denied')}</p>
           </div>
         </div>
       )}

@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Download, Share, SquarePlus, X } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
+import { IosInstallGuideModal } from './IosInstallGuideModal';
 
 /** Chrome/Android fires this once the app is installable. Not typed in lib.dom. */
 interface InstallPromptEvent extends Event {
@@ -77,7 +78,14 @@ export function InstallApp({ className = '' }: { className?: string }) {
         {t('pwa.install')}
       </button>
 
-      {help && (
+      <IosInstallGuideModal
+        open={help && platform === 'ios'}
+        title={t('pwa.install')}
+        note={t('pwa.iosNote')}
+        onClose={() => setHelp(false)}
+      />
+
+      {help && platform !== 'ios' && (
         <div
           role="dialog"
           aria-modal="true"
@@ -98,21 +106,7 @@ export function InstallApp({ className = '' }: { className?: string }) {
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
             <h3 className="pr-8 text-lg font-semibold">{t('pwa.install')}</h3>
-            {platform === 'ios' ? (
-              <ol className="mt-4 space-y-4 text-sm text-fg-muted">
-                <li className="flex items-start gap-3">
-                  <Share className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
-                  <span>{t('pwa.iosStep1')}</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <SquarePlus className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
-                  <span>{t('pwa.iosStep2')}</span>
-                </li>
-                <li className="text-xs text-fg-subtle">{t('pwa.iosNote')}</li>
-              </ol>
-            ) : (
-              <p className="mt-4 text-sm text-fg-muted">{t('pwa.otherSteps')}</p>
-            )}
+            <p className="mt-4 text-sm text-fg-muted">{t('pwa.otherSteps')}</p>
           </div>
         </div>
       )}

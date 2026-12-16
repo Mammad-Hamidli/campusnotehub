@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
+import { SESSION_REFRESH_LOCK } from '@/components/auth/SessionKeeper';
 
 /**
  * Registers the service worker and keeps an installed app current.
@@ -20,6 +21,23 @@ import { useT } from '@/lib/i18n/LocaleProvider';
 const BUILD = process.env.NEXT_PUBLIC_BUILD_ID ?? 'dev';
 const RECHECK_MS = 30 * 60 * 1000;
 const RELOAD_DELAY_MS = 2500;
+
+/** Waits briefly for any active SessionKeeper refresh before reloading the page. */
+async function waitForRefreshLock(timeoutMs = 1500): Promise<void> {
+  const locks = (navigator as Navigator & { locks?: LockManager }).locks;
+  if (!locks) return;
+  let timer: number | undefined;
+  try {
+    await Promise.race([
+      locks.request(SESSION_REFRESH_LOCK, () => undefined).catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = window.setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) window.clearTimeout(timer);
+  }
+}
 
 export function PwaManager() {
   const t = useT();
@@ -56,12 +74,15 @@ export function PwaManager() {
     const reload = () => {
       if (reloading.current) return;
       reloading.current = true;
+      const runReload = () => {
+        void waitForRefreshLock().finally(() => window.location.reload());
+      };
       if (document.visibilityState === 'hidden') {
-        window.location.reload();
+        runReload();
         return;
       }
       setUpdating(true);
-      window.setTimeout(() => window.location.reload(), RELOAD_DELAY_MS);
+      window.setTimeout(runReload, RELOAD_DELAY_MS);
     };
 
     const checkVersion = async () => {

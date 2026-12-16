@@ -138,7 +138,14 @@ export function MessagesPanel({
 
   if (openPeer) {
     return (
-      <section className={`card flex flex-col overflow-hidden ${className}`} aria-label={t('messages.title')}>
+      <section
+        className={
+          tall
+            ? `flex h-[calc(100dvh-8.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full flex-col overflow-hidden bg-canvas lg:h-[calc(100dvh-4rem)] ${className}`
+            : `card flex flex-col overflow-hidden ${className}`
+        }
+        aria-label={t('messages.title')}
+      >
         <Conversation
           key={openPeer.id}
           peer={openPeer}
@@ -160,10 +167,21 @@ export function MessagesPanel({
   const rows = view === 'chats' ? chats : requests;
 
   return (
-    <section className={`card overflow-hidden ${className}`} aria-labelledby="messages-title">
-      <header className="flex items-center justify-between gap-2 border-b border-edge px-4 py-3">
-        <h2 id="messages-title" className="flex items-center gap-1.5 text-sm font-semibold text-fg">
-          <Mail className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+    <section
+      className={
+        tall
+          ? `flex min-h-[calc(100dvh-8.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full flex-col overflow-hidden bg-canvas lg:min-h-[calc(100dvh-4rem)] ${className}`
+          : `card overflow-hidden ${className}`
+      }
+      aria-labelledby="messages-title"
+    >
+      <header
+        className={`flex items-center justify-between gap-2 border-b border-edge px-4 ${
+          tall ? 'min-h-[56px] py-3' : 'py-3'
+        }`}
+      >
+        <h2 id="messages-title" className={`flex items-center gap-2 font-semibold text-fg ${tall ? 'text-base font-bold' : 'text-sm'}`}>
+          <Mail className={`${tall ? 'h-5 w-5' : 'h-4 w-4'} shrink-0 text-accent`} aria-hidden="true" />
           {t('messages.title')}
         </h2>
         <button
@@ -174,7 +192,7 @@ export function MessagesPanel({
           aria-label={t(composing ? 'common.close' : 'messages.newMessage.title')}
           className="rounded-lg p-1.5 text-fg-muted transition hover:bg-surface-inset hover:text-fg"
         >
-          {composing ? <X className="h-4 w-4" aria-hidden="true" /> : <PenSquare className="h-4 w-4" aria-hidden="true" />}
+          {composing ? <X className={tall ? 'h-5 w-5' : 'h-4 w-4'} aria-hidden="true" /> : <PenSquare className={tall ? 'h-5 w-5' : 'h-4 w-4'} aria-hidden="true" />}
         </button>
       </header>
 
@@ -189,7 +207,7 @@ export function MessagesPanel({
         />
       ) : (
         <>
-          <div className="flex gap-1 border-b border-edge px-2 py-1.5" role="tablist" aria-label={t('messages.title')}>
+          <div className={`flex border-b border-edge ${tall ? 'gap-2 px-4 py-2' : 'gap-1 px-2 py-1.5'}`} role="tablist" aria-label={t('messages.title')}>
             {tabs.map((tab) => (
               <button
                 key={tab.id}
@@ -197,13 +215,15 @@ export function MessagesPanel({
                 role="tab"
                 aria-selected={view === tab.id}
                 onClick={() => setView(tab.id)}
-                className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
+                className={`flex items-center gap-1.5 rounded-lg font-medium transition ${
+                  tall ? 'px-3 py-1.5 text-sm font-semibold' : 'px-2 py-1 text-xs'
+                } ${
                   view === tab.id ? 'bg-surface-inset text-fg' : 'text-fg-muted hover:bg-surface-muted hover:text-fg'
                 }`}
               >
                 {tab.label}
                 {tab.count > 0 && (
-                  <span className="min-w-4 rounded-full bg-accent px-1 text-center text-2xs font-semibold leading-4 text-accent-fg">
+                  <span className={`min-w-4 rounded-full bg-accent px-1 text-center font-semibold text-accent-fg ${tall ? 'min-w-5 px-1.5 text-xs leading-5' : 'text-2xs leading-4'}`}>
                     {tab.count > 99 ? '99+' : tab.count}
                   </span>
                 )}
@@ -212,37 +232,39 @@ export function MessagesPanel({
           </div>
 
           {view === 'blocked' ? (
-            <BlockedList />
+            <BlockedList tall={tall} />
           ) : failed && !inbox ? (
             <p className="p-4 text-xs text-danger">{t('messages.loadFailed')}</p>
           ) : !inbox ? (
             <div className="space-y-2 p-4" aria-busy="true">
-              <div className="h-10 animate-pulse rounded-lg bg-surface-inset" />
-              <div className="h-10 animate-pulse rounded-lg bg-surface-inset" />
+              <div className={`${tall ? 'h-16' : 'h-10'} animate-pulse rounded-xl bg-surface-inset`} />
+              <div className={`${tall ? 'h-16' : 'h-10'} animate-pulse rounded-xl bg-surface-inset`} />
             </div>
           ) : rows.length === 0 ? (
-            <p className="p-4 text-xs leading-relaxed text-fg-muted">
+            <p className={`p-4 leading-relaxed text-fg-muted ${tall ? 'text-sm' : 'text-xs'}`}>
               {t(view === 'chats' ? 'messages.empty.chats' : 'messages.empty.requests')}
             </p>
           ) : (
-            <ul className={`divide-y divide-edge overflow-y-auto ${tall ? 'max-h-[60vh]' : 'max-h-96'}`}>
+            <ul className={`divide-y divide-edge overflow-y-auto ${tall ? 'flex-1' : 'max-h-96'}`}>
               {rows.map((item) => (
                 <li key={item.peer.id}>
                   <button
                     type="button"
                     onClick={() => onOpenPeer(item.peer)}
-                    className="flex w-full items-start gap-2.5 px-4 py-2.5 text-left transition hover:bg-surface-muted"
+                    className={`flex w-full text-left transition hover:bg-surface-muted active:bg-surface-inset ${
+                      tall ? 'items-center gap-3.5 px-4 py-3' : 'items-start gap-2.5 px-4 py-2.5'
+                    }`}
                   >
                     <UserAvatar
                       nickname={item.peer.nickname}
                       src={item.peer.avatarUrl}
                       verified={item.peer.isVerified}
                       verifiedLabel={t('profile.verified')}
-                      size="sm"
+                      size={tall ? 'chat' : 'sm'}
                     />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">
-                        <span className={`truncate text-sm ${item.unread > 0 ? 'font-semibold text-fg' : 'font-medium text-fg'}`}>
+                        <span className={`truncate ${tall ? 'text-[15px] leading-snug' : 'text-sm'} ${item.unread > 0 ? 'font-semibold text-fg' : 'font-medium text-fg'}`}>
                           @{item.peer.nickname}
                         </span>
                         <ExchangeBadge countryCode={item.peer.exchangeCountry} />
@@ -254,18 +276,18 @@ export function MessagesPanel({
                         <time
                           dateTime={item.lastMessage.createdAt}
                           title={formatDate(item.lastMessage.createdAt, locale, 'dateTime')}
-                          className="ml-auto shrink-0 text-2xs text-fg-subtle"
+                          className={`ml-auto shrink-0 text-fg-subtle ${tall ? 'text-xs' : 'text-2xs'}`}
                         >
                           {formatAge(item.lastMessage.createdAt, locale, t, { absoluteAfterDays: 7 })}
                         </time>
                       </span>
                       <span className="mt-0.5 flex items-center gap-2">
-                        <span className={`min-w-0 flex-1 truncate text-xs ${item.unread > 0 ? 'text-fg' : 'text-fg-muted'}`}>
+                        <span className={`min-w-0 flex-1 truncate ${tall ? 'text-[13.5px] leading-snug' : 'text-xs'} ${item.unread > 0 ? 'font-medium text-fg' : 'text-fg-muted'}`}>
                           {item.lastMessage.fromMe ? t('messages.you', { body: item.lastMessage.body }) : item.lastMessage.body}
                         </span>
                         {item.unread > 0 && (
                           <span
-                            className="min-w-4 shrink-0 rounded-full bg-accent px-1 text-center text-2xs font-semibold leading-4 text-accent-fg"
+                            className={`shrink-0 rounded-full bg-accent text-center font-semibold text-accent-fg ${tall ? 'min-w-5 px-1.5 text-xs leading-5' : 'min-w-4 px-1 text-2xs leading-4'}`}
                             aria-label={t('messages.unreadCount', { count: item.unread })}
                           >
                             {item.unread > 99 ? '99+' : item.unread}
@@ -285,7 +307,7 @@ export function MessagesPanel({
 }
 
 /** The people this viewer blocked, each with a way back. */
-function BlockedList() {
+function BlockedList({ tall = false }: { tall?: boolean }) {
   const { t } = useLocale();
   const toast = useToast();
   const [people, setPeople] = useState<ChatPeer[] | null>(null);
@@ -315,13 +337,13 @@ function BlockedList() {
   }
 
   if (!people) return <div className="m-4 h-10 animate-pulse rounded-lg bg-surface-inset" aria-busy="true" />;
-  if (people.length === 0) return <p className="p-4 text-xs text-fg-muted">{t('messages.empty.blocked')}</p>;
+  if (people.length === 0) return <p className={`p-4 text-fg-muted ${tall ? 'text-sm' : 'text-xs'}`}>{t('messages.empty.blocked')}</p>;
   return (
-    <ul className="max-h-96 divide-y divide-edge overflow-y-auto">
+    <ul className={`divide-y divide-edge overflow-y-auto ${tall ? 'flex-1' : 'max-h-96'}`}>
       {people.map((person) => (
-        <li key={person.id} className="flex items-center gap-2.5 px-4 py-2">
-          <UserAvatar nickname={person.nickname} src={person.avatarUrl} verified={person.isVerified} size="sm" />
-          <span className="min-w-0 flex-1 truncate text-sm text-fg">@{person.nickname}</span>
+        <li key={person.id} className={`flex items-center gap-3 px-4 ${tall ? 'py-3' : 'py-2'}`}>
+          <UserAvatar nickname={person.nickname} src={person.avatarUrl} verified={person.isVerified} size={tall ? 'md' : 'sm'} />
+          <span className={`min-w-0 flex-1 truncate font-medium text-fg ${tall ? 'text-[15px]' : 'text-sm'}`}>@{person.nickname}</span>
           <button
             type="button"
             onClick={() => void unblock(person)}
@@ -695,19 +717,33 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
 
   return (
     <>
-      <header className="flex items-center gap-2 border-b border-edge px-2 py-2">
+      <header
+        className={
+          tall
+            ? 'flex min-h-[60px] shrink-0 items-center gap-2.5 border-b border-edge bg-surface/90 px-3 py-2 backdrop-blur-sm'
+            : 'flex items-center gap-2 border-b border-edge px-2 py-2'
+        }
+      >
         <button
           type="button"
           onClick={onBack}
           aria-label={t('messages.back')}
           title={t('messages.back')}
-          className="rounded-lg p-1.5 text-fg-muted transition hover:bg-surface-inset hover:text-fg"
+          className={`flex items-center justify-center rounded-full text-fg-muted transition hover:bg-surface-inset hover:text-fg ${
+            tall ? 'h-10 w-10 shrink-0' : 'rounded-lg p-1.5'
+          }`}
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <ArrowLeft className={tall ? 'h-5 w-5' : 'h-4 w-4'} aria-hidden="true" />
         </button>
-        <Link href={`/u/${encodeURIComponent(shown.nickname)}`} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-0.5">
-          <UserAvatar nickname={shown.nickname} src={shown.avatarUrl} verified={shown.isVerified} verifiedLabel={t('profile.verified')} size="sm" />
-          <span className="truncate text-sm font-semibold text-fg">@{shown.nickname}</span>
+        <Link href={`/u/${encodeURIComponent(shown.nickname)}`} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-0.5">
+          <UserAvatar
+            nickname={shown.nickname}
+            src={shown.avatarUrl}
+            verified={shown.isVerified}
+            verifiedLabel={t('profile.verified')}
+            size={tall ? 'md' : 'sm'}
+          />
+          <span className={`truncate font-semibold text-fg ${tall ? 'text-[15px]' : 'text-sm'}`}>@{shown.nickname}</span>
           <ExchangeBadge countryCode={shown.exchangeCountry} />
         </Link>
         {meta && meta.state !== 'REQUEST_IN' && !meta.blockedByMe && (
@@ -723,9 +759,11 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
                 aria-controls={id}
                 aria-label={t('messages.menu')}
                 onClick={toggle}
-                className="rounded-lg p-1.5 text-fg-subtle transition hover:bg-surface-inset hover:text-fg"
+                className={`flex items-center justify-center rounded-full text-fg-subtle transition hover:bg-surface-inset hover:text-fg ${
+                  tall ? 'h-10 w-10 shrink-0' : 'rounded-lg p-1.5'
+                }`}
               >
-                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                <MoreHorizontal className={tall ? 'h-5 w-5' : 'h-4 w-4'} aria-hidden="true" />
               </button>
             )}
           >
@@ -751,9 +789,7 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
           const box = event.currentTarget;
           atBottom.current = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
         }}
-        // A fixed height, not flex-1: in an auto-height column a zero flex
-        // basis collapses the thread to its content.
-        className={`space-y-1.5 overflow-y-auto px-3 py-3 ${tall ? 'h-[55vh]' : 'h-80'}`}
+        className={`overflow-y-auto ${tall ? 'flex-1 space-y-2 px-4 py-4' : 'h-80 space-y-1.5 px-3 py-3'}`}
         aria-live="polite"
         aria-relevant="additions"
       >
@@ -782,8 +818,14 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
             {messages.map((message) => (
               <div key={message.id} className={`flex ${message.fromMe ? 'justify-end' : 'justify-start'}`}>
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3 py-1.5 text-sm ${
-                    message.fromMe ? 'rounded-br-md bg-accent text-accent-fg' : 'rounded-bl-md bg-surface-inset text-fg'
+                  className={`${
+                    tall
+                      ? `max-w-[75%] sm:max-w-[65%] rounded-[22px] px-3.5 py-2 text-[15px] leading-[1.35] ${
+                          message.fromMe ? 'rounded-br-[6px] bg-accent text-accent-fg' : 'rounded-bl-[6px] bg-surface-inset text-fg'
+                        }`
+                      : `max-w-[85%] rounded-2xl px-3 py-1.5 text-sm ${
+                          message.fromMe ? 'rounded-br-md bg-accent text-accent-fg' : 'rounded-bl-md bg-surface-inset text-fg'
+                        }`
                   } ${message.pending ? 'opacity-60' : ''}`}
                 >
                   {editingId === message.id ? (
@@ -804,7 +846,7 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
                   <time
                     dateTime={message.createdAt}
                     title={formatDate(message.createdAt, locale, 'dateTime')}
-                    className={`mt-0.5 block text-right text-[0.625rem] ${message.fromMe ? 'opacity-75' : 'text-fg-subtle'}`}
+                    className={`block text-right ${tall ? 'mt-1 text-[11px]' : 'mt-0.5 text-[0.625rem]'} ${message.fromMe ? 'opacity-75' : 'text-fg-subtle'}`}
                   >
                     {message.pending ? t('messages.sending') : `${timeOf(message.createdAt)}${message.editedAt && !message.deleted ? ` · ${t('messages.edited')}` : ''}`}
                   </time>
@@ -816,7 +858,7 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
       </div>
 
       {meta && (
-        <footer className="border-t border-edge p-2.5">
+        <footer className={tall ? 'shrink-0 border-t border-edge bg-canvas px-3 py-2.5' : 'border-t border-edge p-2.5'}>
           {meta.state === 'REQUEST_IN' ? (
             <div className="space-y-2">
               <p className="text-xs leading-relaxed text-fg">
@@ -870,11 +912,17 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
                 </p>
               )}
               {peerTyping && (
-                <p className="mb-1 text-2xs text-fg-muted" aria-live="polite">
+                <p className="mb-1 px-1 text-2xs text-fg-muted" aria-live="polite">
                   {t('messages.typing', { nickname: shown.nickname })}
                 </p>
               )}
-              <div className="flex items-end gap-1.5">
+              <div
+                className={
+                  tall
+                    ? 'flex items-end gap-2 rounded-[24px] border border-edge bg-surface px-3.5 py-1.5'
+                    : 'flex items-end gap-1.5'
+                }
+              >
                 <label htmlFor={`dm-${peer.id}`} className="sr-only">
                   {t('messages.placeholder')}
                 </label>
@@ -897,14 +945,22 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
                   }}
                   rows={1}
                   placeholder={t('messages.placeholder')}
-                  className="input max-h-28 min-h-9 flex-1 resize-none py-1.5 text-sm"
+                  className={
+                    tall
+                      ? 'min-h-[30px] max-h-32 flex-1 resize-none bg-transparent py-1 text-[15px] leading-snug text-fg placeholder:text-fg-subtle focus:outline-none'
+                      : 'input max-h-28 min-h-9 flex-1 resize-none py-1.5 text-sm'
+                  }
                 />
                 <button
                   type="submit"
                   disabled={sending || draft.trim().length === 0}
                   aria-label={t('messages.send')}
                   title={t('messages.send')}
-                  className="btn-primary h-9 w-9 shrink-0 p-0"
+                  className={
+                    tall
+                      ? 'btn-primary h-8 w-8 shrink-0 rounded-full p-0'
+                      : 'btn-primary h-9 w-9 shrink-0 p-0'
+                  }
                 >
                   {sending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
                 </button>

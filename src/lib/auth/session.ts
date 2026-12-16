@@ -12,7 +12,6 @@ import {
   findSessionByRefreshHash,
   findSessionById,
   revokeSessionById as revokeSessionRecord,
-  revokeUserSessions,
   touchSession,
   type SessionClient,
 } from '@/lib/firebase/repositories/sessions';
@@ -68,8 +67,6 @@ const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS) || 365;
  */
 const ABSOLUTE_MAX_DAYS = Number(process.env.SESSION_ABSOLUTE_MAX_DAYS) || 365;
 const ABSOLUTE_MAX_MS = ABSOLUTE_MAX_DAYS * 86_400_000;
-/** See rotateSession(): concurrent refreshes inside this window are not treated as theft. */
-const REFRESH_REUSE_GRACE_MS = 60_000;
 
 /**
  * Idle ceiling on a session row, in minutes. 0 disables it.
@@ -679,40 +676,9 @@ export async function rotateSession(refreshToken: string, userAgent: string) {
 
   if (!existing) throw new UnauthorizedError();
 
-  /**
-   * Grace window for concurrent refreshes.
-   *
-   * Two tabs (or two parallel 401s) can present the same refresh token a few
-   * hundred milliseconds apart. The first rotates it; without this window the
-   * second would look like theft and revoke EVERY session the user holds. A
-   * replay inside the window still gets no new session - it just does not
-   * trigger the family-wide revocation.
-   */
-  if (existing.revokedAt && Date.now() - existing.revokedAt.getTime() < REFRESH_REUSE_GRACE_MS) {
-    throw new UnauthorizedError();
-  }
-
+  // A revoked refresh token (e.g. stale tab or reload race) simply rejects
+  // without wiping the user's other active sessions across devices.
   if (existing.revokedAt) {
-    /**
-     * Reuse of a rotated token: revoke every session this user holds.
-     *
-     * The audit row is written directly rather than through adminAudit(),
-     * which takes a NextRequest this function does not have. Same collection,
-     * same shape - see src/lib/auth/admin.ts.
-     */
-    await revokeUserSessions(existing.userId);
-    await adminDb()
-      .collection(COLLECTIONS.auditLogs)
-      .add(
-        forFirestore({
-          actorId: existing.userId,
-          action: 'REFRESH_TOKEN_REUSE_DETECTED',
-          entityType: 'session',
-          entityId: existing.id,
-          result: 'DENIED',
-          createdAt: new Date(),
-        }),
-      );
     throw new UnauthorizedError();
   }
 

@@ -47,7 +47,7 @@ export function SiteHeader() {
 
   return (
     <header
-      className={`sticky top-0 z-40 bg-canvas/85 backdrop-blur-xl transition-colors duration-200 ${
+      className={`sticky top-0 z-40 bg-canvas/85 pt-[calc(env(safe-area-inset-top,0px)+0.375rem)] backdrop-blur-xl transition-colors duration-200 ${
         scrolled ? 'border-b border-edge' : 'border-b border-transparent'
       }`}
     >

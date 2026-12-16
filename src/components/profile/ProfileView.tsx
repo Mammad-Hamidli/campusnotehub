@@ -351,7 +351,7 @@ export function ProfileView() {
   const resolvedUniversity = cleanProfilePart(me.university?.nameEn) ?? cleanProfilePart(me.university?.code) ?? '—';
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+    <div className="mx-auto w-full max-w-3xl px-4 pb-8 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] sm:px-6">
       <div className="mb-3 flex items-center justify-between gap-2">
         <BackLink fallbackHref="/dashboard" />
         <ProfileMoreMenu role={me.role} />
@@ -435,6 +435,10 @@ export function ProfileView() {
           </div>
 
           <div className="flex shrink-0 flex-col gap-2">
+            <Link href="/dashboard?tab=saved" className="btn-secondary">
+              <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('nav.saved')}
+            </Link>
             <Link href="/settings" className="btn-secondary">
               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
               {t('profile.edit')}

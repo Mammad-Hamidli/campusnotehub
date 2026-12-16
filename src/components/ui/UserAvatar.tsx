@@ -4,6 +4,7 @@ import { AvatarImage } from './AvatarImage';
 const SIZES = {
   sm: { box: 'h-8 w-8', text: 'text-2xs', badge: 'h-3 w-3', px: 32 },
   md: { box: 'h-10 w-10', text: 'text-xs', badge: 'h-3.5 w-3.5', px: 40 },
+  chat: { box: 'h-14 w-14', text: 'text-base', badge: 'h-4 w-4', px: 56 },
   lg: { box: 'h-16 w-16', text: 'text-lg', badge: 'h-5 w-5', px: 64 },
   xl: { box: 'h-24 w-24', text: 'text-2xl', badge: 'h-6 w-6', px: 96 },
 } as const;

@@ -65,7 +65,9 @@ export async function POST(request: NextRequest) {
     );
   }
   const response = NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
-  return markRefreshed(session.applyCookies(response));
+  // Background POST refreshes must not set the 15s CH_RF loop-breaker; otherwise
+  // a PWA update reload right after refreshing skips GET /api/auth/refresh.
+  return session.applyCookies(response);
 }
 
 export async function GET(request: NextRequest) {
