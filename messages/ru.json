@@ -1107,6 +1107,9 @@
     "someone": "Кто-то",
     "postThumbAlt": "Открыть пост",
     "newBadge": "Новое",
+    "sectionNew": "Новые",
+    "sectionEarlier": "Ранее",
+    "loadMoreSeen": "Загрузить ещё уведомления",
     "postReply": {
       "title": "Новый комментарий",
       "body": "{nickname} прокомментировал ваш пост"
@@ -2298,7 +2301,16 @@
     "message": "Написать",
     "connectionsMutualOnly": "Списки подписчиков и подписок видны только при взаимной подписке.",
     "noFollowers": "Пока нет подписчиков.",
-    "noFollowing": "Пока нет подписок."
+    "noFollowing": "Пока нет подписок.",
+    "tabs": {
+      "posts": "Посты",
+      "views": "Просмотры",
+      "about": "О себе"
+    },
+    "viewMode": {
+      "grid": "Сетка",
+      "list": "Лента"
+    }
   },
   "legal": {
     "onThisPage": "На этой странице",

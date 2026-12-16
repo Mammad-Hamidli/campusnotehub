@@ -1107,6 +1107,9 @@
     "someone": "Someone",
     "postThumbAlt": "View post",
     "newBadge": "New",
+    "sectionNew": "New",
+    "sectionEarlier": "Earlier",
+    "loadMoreSeen": "Load more notifications",
     "postReply": {
       "title": "New comment",
       "body": "{nickname} commented on your post"
@@ -2298,7 +2301,16 @@
     "message": "Message",
     "connectionsMutualOnly": "Followers and following lists are only visible when you follow each other.",
     "noFollowers": "No followers yet.",
-    "noFollowing": "Not following anyone yet."
+    "noFollowing": "Not following anyone yet.",
+    "tabs": {
+      "posts": "Posts",
+      "views": "Views",
+      "about": "About"
+    },
+    "viewMode": {
+      "grid": "Grid",
+      "list": "Feed"
+    }
   },
   "legal": {
     "onThisPage": "On this page",

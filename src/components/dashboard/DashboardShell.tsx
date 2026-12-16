@@ -1,18 +1,24 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useT } from '@/lib/i18n/LocaleProvider';
-import { ArrowUp, Bell, Plus, Settings, X } from 'lucide-react';
-import { useLiveNotifications } from '@/components/notifications/LiveNotifications';
+import { ArrowUp, Bell, Plus, X } from 'lucide-react';
+import {
+  NOTIFICATIONS_EVENT,
+  useLiveNotifications,
+  type NotificationsEventDetail,
+} from '@/components/notifications/LiveNotifications';
 import { useToast } from '@/components/ui/Feedback';
 import { fetchWithSwr } from '@/lib/cache/client-swr';
+import { useFollowing } from '@/components/social/Following';
 import { Sidebar, type DashboardTab } from './Sidebar';
 import { Composer } from './Composer';
 import { PostCard, type Post } from './PostCard';
 import { FocusedPost } from './FocusedPost';
 import { FollowingStoriesBar } from './FollowingStoriesBar';
+import { PullToRefresh } from './PullToRefresh';
 import { toPost, type ApiPost } from './postMapping';
 import { FeedAdCard, GraduationCountdown, TrendingNotes, type TrendingNote } from './RightPanel';
 import { UserSearch } from './UserSearch';
@@ -25,6 +31,7 @@ import { can, type Viewer as PermissionViewer } from '@/lib/permissions';
 import { FEED_UPLOAD_MAX_SIDE, uploadImage } from '@/lib/media/browser-upload';
 import { DashboardAnnouncement } from './DashboardAnnouncement';
 import { ProfileModal } from '@/components/profile/ProfileModal';
+import { ProfileView } from '@/components/profile/ProfileView';
 
 /** 'all' or a university code. The codes are loaded from /api/universities. */
 type UniversityFilter = string;
@@ -81,6 +88,40 @@ type ApiNote = {
 
 const FEED_PAGE_SIZE = 10;
 
+type FeedActivityItem = {
+  a: string;
+  u: string | null;
+  t: number;
+  f?: 1;
+  g?: 1;
+};
+
+function readTimestampMap(storageKey: string): Record<string, number> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeTimestampMap(storageKey: string, map: Record<string, number>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(map));
+  } catch {
+    // Ignore quota / private-mode storage failures
+  }
+}
+
 export function DashboardShell({
   initialTab = 'feed',
   focusPostId = null,
@@ -96,6 +137,7 @@ export function DashboardShell({
   const toast = useToast();
   const router = useRouter();
   const live = useLiveNotifications();
+  const following = useFollowing();
   const pendingNotifications = live.unread + live.followRequests;
   const [tab, setTab] = useState<DashboardTab>(initialTab);
   const [filter, setFilter] = useState<UniversityFilter>('all');
@@ -109,12 +151,15 @@ export function DashboardShell({
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [loading, setLoading] = useState(true);
   const [universities, setUniversities] = useState<{ id: string; code: string }[]>([]);
-  const [universityCounts, setUniversityCounts] = useState<Record<string, number>>({});
+  const [activity, setActivity] = useState<FeedActivityItem[]>([]);
+  const [seenFilterAt, setSeenFilterAt] = useState<Record<string, number>>({});
+  const [seenStoryAt, setSeenStoryAt] = useState<Record<string, number>>({});
   const [mobileComposerOpen, setMobileComposerOpen] = useState(false);
   const [profileModalNickname, setProfileModalNickname] = useState<string | null>(null);
   /** The conversation open in the messages panel; the search's "Message" button sets it. */
   const [chatPeer, setChatPeer] = useState<ChatPeer | null>(initialPeer);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [bottomBarHidden, setBottomBarHidden] = useState(false);
 
   const openProfile = useCallback(
     (nickname: string) => {
@@ -128,6 +173,10 @@ export function DashboardShell({
   );
   const sentinelRef = useRef<HTMLDivElement>(null);
   const didMountFilter = useRef(false);
+  const universitiesRef = useRef(universities);
+  universitiesRef.current = universities;
+  const loadingMoreRef = useRef(false);
+  const lastActivityFetchRef = useRef(0);
 
   useEffect(() => {
     const update = () => setShowScrollTop(window.scrollY > 300);
@@ -136,8 +185,34 @@ export function DashboardShell({
     return () => window.removeEventListener('scroll', update);
   }, []);
 
+  useEffect(() => {
+    if (tab !== 'feed') {
+      setBottomBarHidden(false);
+      return;
+    }
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const delta = y - lastY;
+      if (y <= 48) {
+        setBottomBarHidden(false);
+        lastY = y;
+        return;
+      }
+      if (Math.abs(delta) < 4) return;
+      if (delta > 8 && y > 72) {
+        setBottomBarHidden(true);
+      } else if (delta < -6) {
+        setBottomBarHidden(false);
+      }
+      lastY = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [tab]);
+
   /**
-   * Filter chips + university counts come from the database on every load.
+   * Filter chips come from the database on every load.
    */
   useEffect(() => {
     let active = true;
@@ -160,27 +235,127 @@ export function DashboardShell({
       })
       .catch(() => {});
 
-    fetchWithSwr<{ allUniversityCounts?: Record<string, number> }>({
-      key: 'dashboard:rankings',
-      scope: 'public',
-      ttlMs: 5 * 60_000,
-      swrMs: 15 * 60_000,
-      fetcher: async () => {
-        const response = await fetch('/api/dashboard/rankings', { cache: 'no-store' });
-        if (!response.ok) throw new Error(String(response.status));
-        return (await response.json()) as { allUniversityCounts?: Record<string, number> };
-      },
-      onUpdate: (data) => {
-        if (active && data?.allUniversityCounts) setUniversityCounts(data.allUniversityCounts);
-      },
-    })
-      .then((data) => {
-        if (active && data?.allUniversityCounts) setUniversityCounts(data.allUniversityCounts);
-      })
-      .catch(() => {});
-
     return () => { active = false; };
   }, []);
+
+  const refreshActivity = useCallback(async () => {
+    lastActivityFetchRef.current = Date.now();
+    try {
+      const response = await fetch('/api/feed/activity', { cache: 'no-store' });
+      if (!response.ok) return;
+      const body = (await response.json()) as { recent?: FeedActivityItem[] };
+      if (Array.isArray(body.recent)) setActivity(body.recent);
+    } catch {
+      // Best-effort badge refresh
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!viewer?.id) return;
+    const filterKey = `campusnotehub:feed-seen:${viewer.id}`;
+    const storyKey = `campusnotehub:story-seen:${viewer.id}`;
+    const storedFilter = readTimestampMap(filterKey);
+    if (!storedFilter.all) {
+      storedFilter.all = Date.now();
+      writeTimestampMap(filterKey, storedFilter);
+    }
+    setSeenFilterAt(storedFilter);
+    setSeenStoryAt(readTimestampMap(storyKey));
+    void refreshActivity();
+  }, [viewer?.id, refreshActivity]);
+
+  useEffect(() => {
+    if (!viewer?.id) return;
+    const onLive = (event: Event) => {
+      const { latest } = (event as CustomEvent<NotificationsEventDetail>).detail;
+      if (latest.some((n) => n.type === 'FRIEND_POST')) {
+        void refreshActivity();
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastActivityFetchRef.current >= 30_000) {
+        void refreshActivity();
+      }
+    };
+    window.addEventListener(NOTIFICATIONS_EVENT, onLive);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener(NOTIFICATIONS_EVENT, onLive);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [viewer?.id, refreshActivity]);
+
+  const selectFilter = useCallback(
+    (option: UniversityFilter) => {
+      const now = Date.now();
+      setFilter(option);
+      setSeenFilterAt((prev) => {
+        const next = { ...prev, [option]: now };
+        if (viewer?.id) writeTimestampMap(`campusnotehub:feed-seen:${viewer.id}`, next);
+        return next;
+      });
+    },
+    [viewer?.id],
+  );
+
+  const markAuthorSeen = useCallback(
+    (authorId: string, ts?: number) => {
+      const stamp = Math.max(ts ?? Date.now(), seenStoryAt[authorId] ?? 0);
+      setSeenStoryAt((prev) => {
+        if ((prev[authorId] ?? 0) >= stamp) return prev;
+        const next = { ...prev, [authorId]: stamp };
+        if (viewer?.id) writeTimestampMap(`campusnotehub:story-seen:${viewer.id}`, next);
+        return next;
+      });
+    },
+    [seenStoryAt, viewer?.id],
+  );
+
+  const filterBadgeCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    if (!viewer?.id || activity.length === 0) return counts;
+
+    const allSince = seenFilterAt.all ?? 0;
+    const friendsSince = seenFilterAt.friends ?? 0;
+    const followingSince = seenFilterAt.following ?? 0;
+
+    let allCount = 0;
+    let friendsCount = 0;
+    let followingCount = 0;
+
+    for (const item of activity) {
+      if (filter !== 'all' && item.a !== viewer.id && item.t > allSince) allCount++;
+      if (item.f === 1 && item.a !== viewer.id && item.t > friendsSince) friendsCount++;
+      if (item.g === 1 && item.a !== viewer.id && item.t > followingSince) followingCount++;
+      if (item.u) {
+        const uniSince = seenFilterAt[item.u] ?? 0;
+        const excludeSelf = filter === item.u && item.a === viewer.id;
+        if (!excludeSelf && item.t > uniSince) {
+          counts[item.u] = (counts[item.u] ?? 0) + 1;
+        }
+      }
+    }
+
+    if (allCount > 0) counts.all = allCount;
+    if (friendsCount > 0) counts.friends = friendsCount;
+    if (followingCount > 0) counts.following = followingCount;
+    return counts;
+  }, [activity, filter, seenFilterAt, viewer?.id]);
+
+  const unseenAuthorIds = useMemo(() => {
+    const set = new Set<string>();
+    if (!viewer?.id || activity.length === 0) return set;
+    const latestByAuthor = new Map<string, number>();
+    for (const item of activity) {
+      if (item.a === viewer.id) continue;
+      const prev = latestByAuthor.get(item.a) ?? 0;
+      if (item.t > prev) latestByAuthor.set(item.a, item.t);
+    }
+    for (const [authorId, maxTs] of latestByAuthor.entries()) {
+      if (maxTs > (seenStoryAt[authorId] ?? 0)) set.add(authorId);
+    }
+    return set;
+  }, [activity, seenStoryAt, viewer?.id]);
 
   const buildFeedUrl = useCallback(
     (selectedFilter: UniversityFilter, cursor?: string | null) => {
@@ -188,13 +363,13 @@ export function DashboardShell({
       if (selectedFilter === 'friends' || selectedFilter === 'following') {
         params.set('filter', selectedFilter);
       } else if (selectedFilter !== 'all') {
-        const match = universities.find((u) => u.code === selectedFilter);
+        const match = universitiesRef.current.find((u) => u.code === selectedFilter);
         if (match) params.set('universityId', match.id);
       }
       if (cursor) params.set('cursor', cursor);
       return `/api/feed?${params.toString()}`;
     },
-    [universities],
+    [],
   );
 
   useEffect(() => {
@@ -215,7 +390,7 @@ export function DashboardShell({
       try {
         const [meRes, feedRes, notesRes] = await Promise.all([
           fetch('/api/me', { signal: controller.signal }),
-          fetch(`/api/feed?limit=${FEED_PAGE_SIZE}`, { signal: controller.signal }),
+          fetch(`/api/feed?limit=${FEED_PAGE_SIZE}`, { signal: controller.signal, cache: 'no-store' }),
           fetch('/api/notes?sort=trending&limit=4', { signal: controller.signal }),
         ]);
 
@@ -284,7 +459,7 @@ export function DashboardShell({
   const refreshFeed = useCallback(
     async (selectedFilter = filter, signal?: AbortSignal) => {
       try {
-        const response = await fetch(buildFeedUrl(selectedFilter), { signal });
+        const response = await fetch(buildFeedUrl(selectedFilter), { signal, cache: 'no-store' });
         if (!response.ok) return;
         const { posts: rows, nextCursor: cursor } = await response.json();
         setPosts((rows as ApiPost[]).map(toPost));
@@ -315,10 +490,11 @@ export function DashboardShell({
   }, [filter, refreshFeed]);
 
   const loadMorePosts = useCallback(async () => {
-    if (!hasMore || !nextCursor || loadingMore || feedSwitching) return;
+    if (!hasMore || !nextCursor || loadingMoreRef.current || feedSwitching) return;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
-      const response = await fetch(buildFeedUrl(filter, nextCursor));
+      const response = await fetch(buildFeedUrl(filter, nextCursor), { cache: 'no-store' });
       if (!response.ok) return;
       const { posts: rows, nextCursor: cursor } = await response.json();
       const mapped = (rows as ApiPost[]).map(toPost);
@@ -329,24 +505,79 @@ export function DashboardShell({
       setNextCursor(cursor ?? null);
       setHasMore(Boolean(cursor));
     } catch {
-      // Network hiccup: user can scroll slightly to retry.
+      // User can tap Load more or scroll slightly to retry.
     } finally {
+      loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [hasMore, nextCursor, loadingMore, feedSwitching, buildFeedUrl, filter]);
+  }, [hasMore, nextCursor, feedSwitching, buildFeedUrl, filter]);
 
   useEffect(() => {
     const node = sentinelRef.current;
     if (!node || tab !== 'feed' || focusPostId || !hasMore) return;
+
+    const checkNearBottom = () => {
+      if (!sentinelRef.current || loadingMoreRef.current) return;
+      const rect = sentinelRef.current.getBoundingClientRect();
+      if (rect.top <= window.innerHeight + 500) {
+        void loadMorePosts();
+      }
+    };
+
+    const observer =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            ([entry]) => {
+              if (entry.isIntersecting) void loadMorePosts();
+            },
+            { rootMargin: '400px 0px' },
+          )
+        : null;
+    observer?.observe(node);
+
+    window.addEventListener('scroll', checkNearBottom, { passive: true });
+    window.addEventListener('resize', checkNearBottom, { passive: true });
+    if (!loadingMore) checkNearBottom();
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('scroll', checkNearBottom);
+      window.removeEventListener('resize', checkNearBottom);
+    };
+  }, [tab, focusPostId, hasMore, loadingMore, loadMorePosts]);
+
+  // Mark followed authors' story rings as seen when their posts become visible in the feed.
+  useEffect(() => {
+    if (tab !== 'feed' || focusPostId || unseenAuthorIds.size === 0 || posts.length === 0) return;
+    if (typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) void loadMorePosts();
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const el = entry.target as HTMLElement;
+          const authorId = el.dataset.feedPostAuthor;
+          const postTs = Number(el.dataset.feedPostTs || '0');
+          if (authorId && unseenAuthorIds.has(authorId)) {
+            markAuthorSeen(authorId, postTs > 0 ? postTs : Date.now());
+          }
+          observer.unobserve(el);
+        }
       },
-      { rootMargin: '300px' },
+      { threshold: 0.4 },
     );
-    observer.observe(node);
+    const nodes = document.querySelectorAll('[data-feed-post-author]');
+    nodes.forEach((node) => observer.observe(node));
     return () => observer.disconnect();
-  }, [tab, focusPostId, hasMore, loadMorePosts]);
+  }, [tab, focusPostId, posts, unseenAuthorIds, markAuthorSeen]);
+
+  const handlePullRefresh = useCallback(async () => {
+    await Promise.all([
+      refreshFeed(filter),
+      refreshActivity(),
+      following?.refresh(),
+      Promise.resolve(live.refresh()),
+    ]);
+  }, [refreshFeed, filter, refreshActivity, following, live]);
 
   /**
    * Leaving the single-post view - by its back button, the Feed tab, or the
@@ -456,7 +687,17 @@ export function DashboardShell({
         // the feed listing uses - so `tags` and `media` are arrays and the
         // author carries a nickname. This is what fixes `row.tags.map` on a
         // freshly created post.
-        setPosts((prev) => [toPost(payload.post as ApiPost), ...prev]);
+        const created = payload.post as ApiPost;
+        setPosts((prev) => [toPost(created), ...prev]);
+        setActivity((prev) => [
+          {
+            a: viewer?.id ?? created.author.id,
+            u: created.author.university?.code ?? (viewer?.university && viewer.university !== '—' ? viewer.university : null),
+            t: Date.now(),
+          },
+          ...prev,
+        ]);
+        void refreshActivity();
         toast.success(t('feed.posted'));
         return;
       }
@@ -464,9 +705,10 @@ export function DashboardShell({
       // Answered 2xx with a shape this client does not know. Re-reading the
       // feed is correct rather than inventing a card.
       await refreshFeed();
+      void refreshActivity();
       toast.success(t('feed.posted'));
     },
-    [refreshFeed, t, toast],
+    [refreshFeed, refreshActivity, viewer?.id, viewer?.university, t, toast],
   );
 
   /**
@@ -512,9 +754,10 @@ export function DashboardShell({
       bounds the page without creating a scroll container, which would break
       the sticky mobile bar and desktop rail.
     */
-    <div className="flex min-h-dvh w-full max-w-full flex-col overflow-x-clip bg-canvas lg:flex-row">
+    <div className="flex min-h-dvh w-full max-w-full flex-col overflow-x-clip bg-transparent lg:flex-row">
       <Sidebar
         active={tab}
+        hideBottomBar={tab === 'feed' && bottomBarHidden}
         onSelect={(next) => {
           setTab(next);
           // Any tab choice, Feed included, means "not this one post any more".
@@ -525,7 +768,7 @@ export function DashboardShell({
 
       {/* Bottom padding below lg clears the Sidebar's fixed tab bar (h-16 + safe area). */}
       <main id="main" className="w-full min-w-0 max-w-full flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-        {/* Slim desktop top header with visible notification bell + unread badge and settings shortcut */}
+        {/* Slim desktop top header with notification bell + unread badge */}
         <header className="sticky top-0 z-30 hidden h-16 items-center justify-end gap-2 border-b border-edge bg-canvas/85 px-6 pt-2 backdrop-blur-xl lg:flex lg:px-10">
           <Link
             href="/notifications"
@@ -546,15 +789,6 @@ export function DashboardShell({
                 {pendingNotifications > 99 ? '99+' : pendingNotifications}
               </span>
             )}
-          </Link>
-          <Link
-            href="/settings"
-            aria-label={t('nav.settings')}
-            title={t('nav.settings')}
-            className="btn-ghost flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium"
-          >
-            <Settings className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
-            <span>{t('nav.settings')}</span>
           </Link>
         </header>
 
@@ -618,101 +852,124 @@ export function DashboardShell({
                 />
               </div>
             ) : tab === 'feed' ? (
-              <div className="space-y-4 md:space-y-5">
-                <div className="px-4 md:px-0">
-                  <FollowingStoriesBar onSelectUser={openProfile} onFindPeople={() => setTab('search')} />
-                </div>
-
-                {/* View-only until the profile is finished - desktop inline composer;
-                    on mobile (< 768px) replaced by the bottom-right yellow '+' FAB. */}
-                {!viewer.profileIncomplete && (
-                  <div className="hidden md:block">
-                    <Composer author={viewer} initialTemplates={viewer.hashtagTemplates} onPost={handleNewPost} />
-                  </div>
-                )}
-
-                {/* Filter pills. Horizontally scrollable rather than wrapping. */}
-                <div
-                  className="flex gap-1.5 overflow-x-auto px-4 pb-1 md:-mx-1 md:px-1"
-                  role="group"
-                  aria-label={t('notes.filters.university')}
-                >
-                  {['all', 'friends', 'following', ...universities.map((u) => u.code)].map((option) => {
-                    const active = option === filter;
-                    const isSpecial = option === 'all' || option === 'friends' || option === 'following';
-                    const count = !isSpecial ? universityCounts[option] : undefined;
-                    const label =
-                      option === 'all'
-                        ? t('feed.filters.all')
-                        : option === 'friends'
-                          ? t('feed.filters.onlyFriends')
-                          : option === 'following'
-                            ? t('feed.filters.onlyFollowings')
-                            : option;
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        onClick={() => setFilter(option)}
-                        aria-pressed={active}
-                        className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm transition-colors duration-150 ${
-                          active
-                            ? 'is-marked'
-                            : 'border border-edge bg-surface text-fg-muted hover:bg-surface-muted hover:text-fg'
-                        }`}
-                      >
-                        {isSpecial ? (
-                          label
-                        ) : (
-                          <>
-                            <span>{option}</span>
-                            {typeof count === 'number' && (
-                              <span className="ml-1 opacity-75 md:hidden">({count})</span>
-                            )}
-                          </>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {feedSwitching ? (
-                  <div className="space-y-4 px-4 md:px-0" aria-busy="true">
-                    <div className="card h-36 animate-pulse" />
-                    <div className="card h-36 animate-pulse" />
-                  </div>
-                ) : posts.length === 0 ? (
+              <PullToRefresh
+                enabled={tab === 'feed' && !focusPostId && !mobileComposerOpen && !profileModalNickname}
+                onRefresh={handlePullRefresh}
+              >
+                <div className="space-y-4 md:space-y-5">
                   <div className="px-4 md:px-0">
-                    <p className="card px-6 py-14 text-center text-md text-fg-muted">{t('feed.empty')}</p>
+                    <FollowingStoriesBar
+                      onSelectUser={openProfile}
+                      onFindPeople={() => setTab('search')}
+                      unseenAuthorIds={unseenAuthorIds}
+                      onMarkAuthorSeen={(authorId) => markAuthorSeen(authorId)}
+                    />
                   </div>
-                ) : (
-                  <>
-                    <div className="divide-y divide-edge md:divide-y-0 md:space-y-5">
-                      {posts.map((post) => (
-                        <PostCard
-                          key={post.id}
-                          post={post}
-                          viewerId={viewer.id}
-                          readOnly={viewer.profileIncomplete}
-                          onOpenProfile={openProfile}
-                          onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
-                        />
-                      ))}
-                    </div>
 
-                    {hasMore && (
-                      <div ref={sentinelRef} className="px-4 py-2 md:px-0">
-                        {loadingMore && (
-                          <div className="space-y-4" aria-busy="true">
-                            <div className="card h-32 animate-pulse" />
-                            <div className="card h-32 animate-pulse" />
+                  {/* View-only until the profile is finished - desktop inline composer;
+                      on mobile (< 768px) replaced by the bottom-right yellow '+' FAB. */}
+                  {!viewer.profileIncomplete && (
+                    <div className="hidden md:block">
+                      <Composer author={viewer} initialTemplates={viewer.hashtagTemplates} onPost={handleNewPost} />
+                    </div>
+                  )}
+
+                  {/* Filter pills. Horizontally scrollable with headroom for top badges. */}
+                  <div
+                    className="flex gap-2 overflow-x-auto px-4 pb-1.5 pt-2.5 md:-mx-1 md:px-1"
+                    role="group"
+                    aria-label={t('notes.filters.university')}
+                  >
+                    {['all', 'friends', 'following', ...universities.map((u) => u.code)].map((option) => {
+                      const active = option === filter;
+                      const badgeCount = !active ? (filterBadgeCounts[option] ?? 0) : 0;
+                      const label =
+                        option === 'all'
+                          ? t('feed.filters.all')
+                          : option === 'friends'
+                            ? t('feed.filters.onlyFriends')
+                            : option === 'following'
+                              ? t('feed.filters.onlyFollowings')
+                              : option;
+                      return (
+                        <button
+                          key={option}
+                          type="button"
+                          onClick={() => selectFilter(option)}
+                          aria-pressed={active}
+                          className={`relative shrink-0 rounded-full px-3.5 py-1.5 text-sm transition-colors duration-150 ${
+                            active
+                              ? 'is-marked'
+                              : 'border border-edge bg-surface text-fg-muted hover:bg-surface-muted hover:text-fg'
+                          }`}
+                        >
+                          <span>{label}</span>
+                          {badgeCount > 0 && (
+                            <span
+                              className="pointer-events-none absolute -right-1 -top-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold leading-none text-white shadow-sm ring-2 ring-canvas"
+                              aria-hidden="true"
+                            >
+                              {badgeCount > 99 ? '99+' : badgeCount}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {feedSwitching ? (
+                    <div className="space-y-4 px-4 md:px-0" aria-busy="true">
+                      <div className="card h-36 animate-pulse" />
+                      <div className="card h-36 animate-pulse" />
+                    </div>
+                  ) : posts.length === 0 ? (
+                    <div className="px-4 md:px-0">
+                      <p className="card px-6 py-14 text-center text-md text-fg-muted">{t('feed.empty')}</p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="space-y-3 px-3 md:space-y-5 md:px-0">
+                        {posts.map((post) => (
+                          <div
+                            key={post.id}
+                            data-feed-post-author={post.authorId}
+                            data-feed-post-ts={new Date(post.createdAt).getTime()}
+                          >
+                            <PostCard
+                              post={post}
+                              viewerId={viewer.id}
+                              readOnly={viewer.profileIncomplete}
+                              onOpenProfile={openProfile}
+                              onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
+                            />
                           </div>
-                        )}
+                        ))}
                       </div>
-                    )}
-                  </>
-                )}
-              </div>
+
+                      {hasMore && (
+                        <div ref={sentinelRef} className="px-4 py-2 md:px-0">
+                          {loadingMore ? (
+                            <div className="space-y-4" aria-busy="true">
+                              <div className="card h-32 animate-pulse" />
+                              <div className="card h-32 animate-pulse" />
+                            </div>
+                          ) : (
+                            <div className="flex justify-center pt-1">
+                              <button
+                                type="button"
+                                onClick={() => void loadMorePosts()}
+                                className="btn-secondary px-5 py-2 text-sm"
+                              >
+                                {t('common.loadMore')}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </PullToRefresh>
             ) : tab === 'search' ? (
               <div className="px-4 md:px-0">
                 <UserSearch
@@ -736,6 +993,15 @@ export function DashboardShell({
             ) : tab === 'messages' ? (
               <div className="w-full">
                 <MessagesPanel openPeer={chatPeer} onOpenPeer={setChatPeer} tall />
+              </div>
+            ) : tab === 'profile' ? (
+              <div className="px-3 md:px-0">
+                <ProfileView
+                  embedded
+                  viewerId={viewer.id}
+                  onOpenProfile={openProfile}
+                  onOpenSaved={() => setTab('saved')}
+                />
               </div>
             ) : (
               <div className="px-4 md:px-0">
@@ -765,7 +1031,11 @@ export function DashboardShell({
           title={t('feed.scrollToTop')}
           aria-hidden={!showScrollTop}
           tabIndex={showScrollTop ? 0 : -1}
-          className={`fixed bottom-[calc(env(safe-area-inset-bottom,0px)+76px)] left-5 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-fg text-canvas shadow-overlay transition-all duration-200 hover:bg-fg/90 md:bottom-6 md:left-1/2 md:-translate-x-1/2 ${
+          className={`fixed left-5 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-fg text-canvas shadow-overlay transition-all duration-200 hover:bg-fg/90 md:bottom-6 md:left-1/2 md:-translate-x-1/2 ${
+            bottomBarHidden
+              ? 'bottom-[calc(env(safe-area-inset-bottom,0px)+16px)]'
+              : 'bottom-[calc(env(safe-area-inset-bottom,0px)+76px)]'
+          } ${
             showScrollTop ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0'
           }`}
         >
@@ -779,7 +1049,11 @@ export function DashboardShell({
           onClick={() => setMobileComposerOpen(true)}
           aria-label={t('feed.newPost')}
           title={t('feed.newPost')}
-          className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+76px)] right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#FACC15] text-white shadow-lg transition hover:bg-[#F59E0B] active:scale-95 md:hidden"
+          className={`fixed right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#FACC15] text-white shadow-lg transition-all duration-200 hover:bg-[#F59E0B] active:scale-95 md:hidden ${
+            bottomBarHidden
+              ? 'bottom-[calc(env(safe-area-inset-bottom,0px)+16px)]'
+              : 'bottom-[calc(env(safe-area-inset-bottom,0px)+76px)]'
+          }`}
         >
           <Plus className="h-6 w-6 text-white" strokeWidth={2.5} aria-hidden="true" />
         </button>

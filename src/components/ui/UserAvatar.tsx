@@ -34,6 +34,7 @@ export function UserAvatar({
   verified,
   size = 'md',
   verifiedLabel = 'Verified',
+  hideRing = false,
   className = '',
 }: {
   nickname: string;
@@ -42,6 +43,7 @@ export function UserAvatar({
   size?: AvatarSize;
   /** Localised accessible name for the badge. */
   verifiedLabel?: string;
+  hideRing?: boolean;
   className?: string;
 }) {
   const s = SIZES[size];
@@ -50,17 +52,22 @@ export function UserAvatar({
 
   return (
     <span className={`relative inline-flex shrink-0 ${s.box} ${className}`}>
-      {verified ? (
-        <span className="absolute inset-0 overflow-hidden rounded-full" aria-hidden="true">
-          <span className="avatar-ring absolute inset-0" />
-        </span>
-      ) : (
-        <span className="absolute inset-0 rounded-full border border-edge" aria-hidden="true" />
-      )}
+      {!hideRing &&
+        (verified ? (
+          <span className="absolute inset-0 overflow-hidden rounded-full" aria-hidden="true">
+            <span className="avatar-ring absolute inset-0" />
+          </span>
+        ) : (
+          <span className="absolute inset-0 rounded-full border border-edge" aria-hidden="true" />
+        ))}
 
       <span
         className={`relative m-auto flex items-center justify-center overflow-hidden rounded-full bg-surface-inset
-                    font-semibold text-fg-muted ${s.text} ${verified ? 'h-[calc(100%-6px)] w-[calc(100%-6px)] ring-2 ring-surface' : 'h-full w-full'}`}
+                    font-semibold text-fg-muted ${s.text} ${
+                      verified && !hideRing
+                        ? 'h-[calc(100%-6px)] w-[calc(100%-6px)] ring-2 ring-surface'
+                        : 'h-full w-full'
+                    }`}
       >
         {src ? (
           <AvatarImage src={src} size={s.px} fallback={initials} />

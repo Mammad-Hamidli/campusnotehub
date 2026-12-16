@@ -33,17 +33,17 @@
    * "System" is a stored preference that resolves to one of the two.
    */
   :root {
-    --canvas: 244 246 250; /* #F4F6FA - soft slate-white ground */
+    --canvas: 254 249 224; /* #FEF9E0 - warm joyful butter-yellow ground behind all cards */
     --surface: 255 255 255; /* #FFFFFF - crisp elevated card surfaces */
-    --surface-muted: 241 245 249; /* #F1F5F9 - hover / nested fill */
-    --surface-inset: 226 232 240; /* #E2E8F0 - wells, tracks */
+    --surface-muted: 253 246 218; /* warm hover / nested fill */
+    --surface-inset: 247 238 202; /* warm wells, tracks */
 
     --fg: 15 23 42; /* #0F172A - deep slate ink */
     --fg-muted: 71 85 105; /* #475569 */
     --fg-subtle: 100 116 139; /* #64748B */
 
-    --edge: 226 232 240; /* #E2E8F0 */
-    --edge-strong: 203 213 225; /* #CBD5E1 */
+    --edge: 238 228 190; /* warm hairline border */
+    --edge-strong: 222 208 158;
 
     --accent: 37 99 235; /* #2563EB */
     --accent-hover: 29 78 216;
@@ -85,17 +85,17 @@
    * is re-mixed to clear 5.5:1 on the tile surface; fills take ink-dark text.
    */
   [data-theme='dark'] {
-    --canvas: 15 20 25; /* #0F1419 - soft charcoal/slate dark ground (never #000) */
-    --surface: 26 32 44; /* #1A202C - elevated dark card surface */
-    --surface-muted: 30 36 48; /* #1E2430 */
+    --canvas: 20 19 15; /* #14130F - warm charcoal ground */
+    --surface: 30 31 38; /* #1E1F26 - elevated dark card surface */
+    --surface-muted: 38 39 48;
     --surface-inset: 45 55 72; /* #2D3748 */
 
     --fg: 247 250 252; /* #F7FAFC */
     --fg-muted: 160 174 192; /* #A0AEC0 */
     --fg-subtle: 113 128 150; /* #718096 */
 
-    --edge: 45 55 72; /* #2D3748 */
-    --edge-strong: 74 85 104; /* #4A5568 */
+    --edge: 54 53 48;
+    --edge-strong: 80 77 66;
 
     --accent: 59 130 246; /* #3B82F6 */
     --accent-hover: 96 165 250;
@@ -180,6 +180,13 @@
     @apply bg-canvas text-fg antialiased;
     font-feature-settings: 'calt';
     text-rendering: optimizeLegibility;
+    background-image: radial-gradient(120% 55% at 50% 0%, rgba(250, 204, 21, 0.24) 0%, rgba(250, 204, 21, 0.08) 45%, transparent 100%);
+    background-attachment: fixed;
+  }
+
+  [data-theme='dark'] body {
+    background-image: radial-gradient(120% 55% at 50% 0%, rgba(250, 204, 21, 0.1) 0%, rgba(250, 204, 21, 0.03) 45%, transparent 100%);
+    background-attachment: fixed;
   }
 
   /* Headings set tighter than body by default; per-size tracking comes from
@@ -270,7 +277,7 @@
      shadow. A colour class added by a caller (`border-accent/30`) is inert
      here on purpose - tinted tiles carry meaning through their fill. */
   .card {
-    @apply rounded-2xl border border-edge bg-surface shadow-raised;
+    @apply rounded-2xl border border-edge/90 bg-surface shadow-[0_2px_12px_rgba(120,90,10,0.06)] dark:shadow-raised;
   }
 
   /* Menus, popovers, dropdowns: elevated surface with crisp border + shadow. */
@@ -278,10 +285,9 @@
     @apply rounded-xl border border-edge bg-surface shadow-overlay;
   }
 
-  /* Fields are paper - white wells inside chalk tiles - so the place you
-     type is always the brightest thing in its tile. */
+  /* Fields stay crisp white inside cards rather than inheriting the yellow ground. */
   .input {
-    @apply w-full rounded-lg border border-edge-strong/70 bg-canvas px-3.5 py-2 text-md text-fg
+    @apply w-full rounded-lg border border-edge-strong/70 bg-surface px-3.5 py-2 text-md text-fg
            placeholder:text-fg-subtle transition-colors duration-150
            hover:border-edge-strong focus:border-accent;
   }

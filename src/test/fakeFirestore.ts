@@ -41,12 +41,22 @@ export function createFakeFirestore() {
   }
   type Ref = ReturnType<typeof docRef>;
 
-  type Op = '==' | 'in' | '<' | '<=' | '>' | '>=';
+  type Op = '==' | 'in' | 'array-contains' | 'array-contains-any' | '<' | '<=' | '>' | '>=';
   /** Dates compare by instant, as Firestore Timestamps do. */
   const comparable = (v: unknown) => (v instanceof Date ? v.getTime() : v) as number | string;
   function matches(actual: unknown, op: Op, expected: unknown): boolean {
     if (op === '==') return comparable(actual) === comparable(expected);
     if (op === 'in') return (expected as unknown[]).some((v) => comparable(v) === comparable(actual));
+    if (op === 'array-contains') {
+      return Array.isArray(actual) && actual.some((v) => comparable(v) === comparable(expected));
+    }
+    if (op === 'array-contains-any') {
+      return (
+        Array.isArray(actual) &&
+        Array.isArray(expected) &&
+        actual.some((v) => expected.some((e) => comparable(v) === comparable(e)))
+      );
+    }
     if (actual === undefined || actual === null) return false;
     const [a, b] = [comparable(actual), comparable(expected)];
     return op === '<' ? a < b : op === '<=' ? a <= b : op === '>' ? a > b : a >= b;
@@ -99,6 +109,7 @@ export function createFakeFirestore() {
       where: (field: string, op: Op, value: unknown) => query(name).where(field, op, value),
       orderBy: (field: string, direction: 'asc' | 'desc' = 'asc') => query(name).orderBy(field, direction),
       limit: (n: number) => query(name).limit(n),
+      select: () => query(name).select(),
       count: () => query(name).count(),
       get: async () => query(name).run(),
     }),

@@ -18,6 +18,7 @@ type FollowingState = {
   setFollowing: (nickname: string, following: boolean) => void;
   followedUsers: FollowedStoryUser[];
   loaded: boolean;
+  refresh: () => Promise<void>;
 };
 
 const FollowingContext = createContext<FollowingState | null>(null);
@@ -31,28 +32,40 @@ export function FollowingProvider({ viewerId, children }: { viewerId: string | n
   const [followedUsers, setFollowedUsers] = useState<FollowedStoryUser[]>([]);
   const [loaded, setLoaded] = useState(false);
 
-  useEffect(() => {
-    // Not cleared on mount: a child (the profile's follow button) may already
-    // have seeded it, and child effects run first. The fetch replaces it whole.
-    if (!viewerId) {
-      setFollowed(new Set());
-      setFollowedUsers([]);
-      setLoaded(true);
-      return;
-    }
-    const controller = new AbortController();
-    fetch('/api/me/following', { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : { nicknames: [], users: [] }))
-      .then((body: { nicknames?: string[]; users?: FollowedStoryUser[] }) => {
+  const loadFollowing = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!viewerId) {
+        setFollowed(new Set());
+        setFollowedUsers([]);
+        setLoaded(true);
+        return;
+      }
+      try {
+        const res = await fetch('/api/me/following', { signal, cache: 'no-store' });
+        const body = (res.ok ? await res.json() : { nicknames: [], users: [] }) as {
+          nicknames?: string[];
+          users?: FollowedStoryUser[];
+        };
+        if (signal?.aborted) return;
         setFollowed(new Set(body.nicknames ?? []));
         setFollowedUsers(Array.isArray(body.users) ? body.users : []);
         setLoaded(true);
-      })
-      .catch(() => {
-        setLoaded(true);
-      });
+      } catch {
+        if (!signal?.aborted) setLoaded(true);
+      }
+    },
+    [viewerId],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadFollowing(controller.signal);
     return () => controller.abort();
-  }, [viewerId]);
+  }, [loadFollowing]);
+
+  const refresh = useCallback(async () => {
+    await loadFollowing();
+  }, [loadFollowing]);
 
   const isFollowing = useCallback(
     (nickname: string | null | undefined) => Boolean(nickname) && followed.has(nickname!.toLowerCase()),
@@ -73,8 +86,8 @@ export function FollowingProvider({ viewerId, children }: { viewerId: string | n
   }, []);
 
   const value = useMemo(
-    () => ({ isFollowing, setFollowing, followedUsers, loaded }),
-    [isFollowing, setFollowing, followedUsers, loaded],
+    () => ({ isFollowing, setFollowing, followedUsers, loaded, refresh }),
+    [isFollowing, setFollowing, followedUsers, loaded, refresh],
   );
   return <FollowingContext.Provider value={value}>{children}</FollowingContext.Provider>;
 }

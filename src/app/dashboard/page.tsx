@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 // Local on purpose: a value imported from a 'use client' module is a client
 // reference in a Server Component, not the array.
-const TABS: DashboardTab[] = ['feed', 'search', 'notes', 'saved', 'mentors', 'messages'];
+const TABS: DashboardTab[] = ['feed', 'search', 'notes', 'saved', 'mentors', 'messages', 'profile'];
 
 /** Session state is per-request; this page must never be prerendered or cached. */
 export const dynamic = 'force-dynamic';

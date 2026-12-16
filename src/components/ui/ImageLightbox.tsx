@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
+import { useElasticPinchZoom } from './useElasticPinchZoom';
 
 export type LightboxImage = {
   id: string;
@@ -13,7 +14,8 @@ export type LightboxImage = {
 
 /**
  * Full-screen in-app lightbox modal for viewing post images without opening a
- * new browser tab. Supports Escape, backdrop click, and prev/next navigation.
+ * new browser tab. Supports Escape, backdrop click, prev/next navigation,
+ * and Instagram-style elastic pinch-to-zoom that springs back on release.
  */
 export function ImageLightbox({
   images,
@@ -28,6 +30,12 @@ export function ImageLightbox({
 }) {
   const t = useT();
   const isOpen = index !== null && images[index] !== undefined;
+  const current = isOpen ? images[index!] : undefined;
+  const { stageRef, isPinching, isZoomed, wasRecentlyPinching, style: zoomStyle } =
+    useElasticPinchZoom({
+      enabled: isOpen,
+      resetKey: current?.id ?? index,
+    });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -53,19 +61,21 @@ export function ImageLightbox({
     };
   }, [isOpen, index, images.length, onClose, onIndexChange]);
 
-  if (!isOpen || typeof document === 'undefined') return null;
+  if (!isOpen || !current || typeof document === 'undefined') return null;
 
-  const current = images[index!];
   const hasPrev = index! > 0;
   const hasNext = index! < images.length - 1;
+  const chromeVisibility = isPinching ? 'opacity-0 pointer-events-none' : 'opacity-100';
 
   return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={current.alt || t('feed.lightboxLabel')}
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 p-3 backdrop-blur-sm sm:p-6"
-      onClick={onClose}
+      className="fixed inset-0 z-[100] flex touch-none items-center justify-center bg-black/90 p-3 backdrop-blur-sm sm:p-6"
+      onClick={() => {
+        if (!wasRecentlyPinching()) onClose();
+      }}
     >
       <button
         type="button"
@@ -74,7 +84,7 @@ export function ImageLightbox({
           onClose();
         }}
         aria-label={t('common.close')}
-        className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
+        className={`absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 ${chromeVisibility}`}
       >
         <X className="h-5 w-5" aria-hidden="true" />
       </button>
@@ -87,7 +97,7 @@ export function ImageLightbox({
             onIndexChange(index! - 1);
           }}
           aria-label={t('common.previous')}
-          className="absolute left-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 sm:left-5"
+          className={`absolute left-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 sm:left-5 ${chromeVisibility}`}
         >
           <ChevronLeft className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -101,20 +111,25 @@ export function ImageLightbox({
             onIndexChange(index! + 1);
           }}
           aria-label={t('common.next')}
-          className="absolute right-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 sm:right-5"
+          className={`absolute right-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 sm:right-5 ${chromeVisibility}`}
         >
           <ChevronRight className="h-5 w-5" aria-hidden="true" />
         </button>
       )}
 
       <div
-        className="relative flex max-h-[90dvh] max-w-[94vw] items-center justify-center"
+        ref={stageRef}
+        style={zoomStyle}
+        className={`relative flex max-h-[90dvh] max-w-[94vw] select-none items-center justify-center ${
+          isZoomed ? 'z-30' : ''
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={current.url}
           alt={current.alt ?? ''}
+          draggable={false}
           className="max-h-[90dvh] max-w-[94vw] rounded-xl object-contain shadow-2xl"
         />
       </div>

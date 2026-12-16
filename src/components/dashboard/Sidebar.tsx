@@ -30,7 +30,7 @@ import { useLiveNotifications } from '@/components/notifications/LiveNotificatio
 import { UserRole } from '@/lib/enums';
 import { MENTOR_DASHBOARD_PATH } from '@/lib/site';
 
-export type DashboardTab = 'feed' | 'search' | 'notes' | 'saved' | 'mentors' | 'messages';
+export type DashboardTab = 'feed' | 'search' | 'notes' | 'saved' | 'mentors' | 'messages' | 'profile';
 
 type RankingData = {
   universities: { code: string; nameAz: string; nameEn: string; nameRu: string; count: number }[];
@@ -160,9 +160,11 @@ export function Sidebar({
   active,
   onSelect,
   user,
+  hideBottomBar = false,
 }: {
   active: DashboardTab;
   onSelect: (tab: DashboardTab) => void;
+  hideBottomBar?: boolean;
   user: {
     nickname: string;
     university: string;
@@ -275,7 +277,9 @@ export function Sidebar({
     <nav
       aria-label="Dashboard"
       data-tab-bar
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-edge bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_8px_rgba(0,0,0,0.04)] backdrop-blur-xl lg:hidden"
+      className={`fixed inset-x-0 bottom-0 z-40 border-t border-edge bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_8px_rgba(0,0,0,0.04)] backdrop-blur-xl transition-transform duration-200 ease-out lg:hidden ${
+        hideBottomBar ? 'pointer-events-none translate-y-full' : 'translate-y-0'
+      }`}
     >
       <ul className="mx-auto grid max-w-lg grid-cols-5 items-center gap-1 px-2 py-1.5">
         {MOBILE_TABS.map(({ tab, icon: Icon, labelKey, center }) => {
@@ -310,20 +314,28 @@ export function Sidebar({
           );
         })}
         <li className="min-w-0">
-          <Link
-            href="/profile"
+          <button
+            type="button"
+            onClick={() => select('profile')}
+            aria-current={active === 'profile' ? 'page' : undefined}
             aria-label={t('nav.profile')}
             title={t('nav.profile')}
-            className="group relative flex h-12 w-full min-w-0 items-center justify-center rounded-2xl transition-all duration-150 hover:bg-surface-muted active:scale-95"
+            className="group relative flex h-12 w-full min-w-0 items-center justify-center rounded-2xl transition-all duration-150 active:scale-95"
           >
-            <UserAvatar
-              nickname={user.nickname}
-              src={user.avatarUrl}
-              verified={user.verified}
-              size="sm"
-              verifiedLabel={t('profile.verified')}
-            />
-          </Link>
+            <span
+              className={`flex h-9 w-9 items-center justify-center rounded-full transition-all duration-150 ${
+                active === 'profile' ? 'bg-mark/30 ring-2 ring-mark shadow-xs' : 'group-hover:bg-surface-muted'
+              }`}
+            >
+              <UserAvatar
+                nickname={user.nickname}
+                src={user.avatarUrl}
+                verified={user.verified}
+                size="sm"
+                verifiedLabel={t('profile.verified')}
+              />
+            </span>
+          </button>
         </li>
       </ul>
     </nav>
@@ -422,7 +434,7 @@ export function Sidebar({
 
   return (
     <>
-      {/* Mobile top bar: safe-area top padding; logo on left; notifications bell, messages + settings on right. */}
+      {/* Mobile top bar: safe-area top padding; logo on left; notifications bell + messages on right. */}
       <div className="sticky top-0 z-40 w-full max-w-full border-b border-edge bg-surface/90 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] backdrop-blur-xl lg:hidden">
         <div className="flex h-14 w-full items-center justify-between gap-2 px-3 sm:px-4">
           <div className="min-w-0 shrink">
@@ -465,14 +477,6 @@ export function Sidebar({
                 </span>
               )}
             </button>
-            <Link
-              href="/settings"
-              aria-label={t('nav.settings')}
-              title={t('nav.settings')}
-              className="btn-ghost relative h-9 w-9 p-0"
-            >
-              <Settings className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
-            </Link>
           </div>
         </div>
       </div>

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Heart, X } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
+import { useElasticPinchZoom } from '@/components/ui/useElasticPinchZoom';
 
 /**
  * Instagram-style full-screen lightbox for a user's profile picture.
@@ -40,6 +41,11 @@ export function AvatarLightbox({
   const [busy, setBusy] = useState(false);
   const [burst, setBurst] = useState(false);
   const lastTapRef = useRef(0);
+  const { stageRef, isPinching, isZoomed, wasRecentlyPinching, style: zoomStyle } =
+    useElasticPinchZoom({
+      enabled: Boolean(open && avatarUrl),
+      resetKey: avatarUrl,
+    });
 
   useEffect(() => {
     setLiked(initialLiked);
@@ -97,12 +103,16 @@ export function AvatarLightbox({
   }
 
   function handleDoubleTap() {
-    if (!canLike) return;
+    if (!canLike || isPinching || wasRecentlyPinching()) return;
     triggerHeartBurst();
     if (!liked) void setLikeState(true);
   }
 
   function handlePointerUp() {
+    if (isPinching || wasRecentlyPinching()) {
+      lastTapRef.current = 0;
+      return;
+    }
     const now = Date.now();
     if (now - lastTapRef.current < 280) {
       lastTapRef.current = 0;
@@ -112,13 +122,17 @@ export function AvatarLightbox({
     }
   }
 
+  const chromeVisibility = isPinching ? 'opacity-0 pointer-events-none' : 'opacity-100';
+
   return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`@${nickname}`}
-      className="fixed inset-0 z-[105] flex flex-col items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
-      onClick={onClose}
+      className="fixed inset-0 z-[105] flex touch-none flex-col items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
+      onClick={() => {
+        if (!wasRecentlyPinching()) onClose();
+      }}
     >
       <button
         type="button"
@@ -127,7 +141,7 @@ export function AvatarLightbox({
           onClose();
         }}
         aria-label={t('common.close')}
-        className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
+        className={`absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 ${chromeVisibility}`}
       >
         <X className="h-5 w-5" aria-hidden="true" />
       </button>
@@ -137,9 +151,13 @@ export function AvatarLightbox({
         onClick={(e) => e.stopPropagation()}
       >
         <div
+          ref={stageRef}
+          style={zoomStyle}
           onDoubleClick={handleDoubleTap}
           onPointerUp={handlePointerUp}
-          className="relative select-none overflow-hidden rounded-full shadow-2xl ring-2 ring-white/15"
+          className={`relative select-none overflow-hidden rounded-full shadow-2xl ring-2 ring-white/15 ${
+            isZoomed ? 'z-30' : ''
+          }`}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -158,7 +176,7 @@ export function AvatarLightbox({
           )}
         </div>
 
-        <div className="flex items-center gap-3 text-white">
+        <div className={`flex items-center gap-3 text-white transition-opacity ${chromeVisibility}`}>
           <span className="text-sm font-medium text-white/85">@{nickname}</span>
 
           {canLike && (

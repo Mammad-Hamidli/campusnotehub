@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import {
   countUnread,
-  listNotifications,
+  listSeenNotifications,
+  listUnreadNotifications,
   markAllRead,
   markRead,
 } from '@/lib/firebase/repositories/notifications';
@@ -36,10 +37,12 @@ export const dynamic = 'force-dynamic';
  */
 
 const listSchema = z.object({
-  limit: z.coerce.number().int().min(1).max(50).default(30),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+  seenLimit: z.coerce.number().int().min(1).max(50).default(10),
+  unreadLimit: z.coerce.number().int().min(1).max(200).default(200),
   cursor: z.string().optional(),
-  /** `unread` narrows to the badge's contents. */
-  filter: z.enum(['all', 'unread']).default('all'),
+  /** `unread` narrows to new notifications; `seen` paginates past ones 10-by-10. */
+  filter: z.enum(['all', 'unread', 'seen']).default('all'),
 });
 
 /** GET /api/notifications */
@@ -58,41 +61,80 @@ export async function GET(request: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: 'errors.validationFailed' }, { status: 400 });
   }
-  const { limit, cursor, filter } = parsed.data;
+  const { limit, seenLimit, unreadLimit, cursor, filter } = parsed.data;
 
-  const [cursorTime] = cursor ? cursor.split('_') : [];
+  let cursorDate: Date | null = null;
+  if (cursor) {
+    const [cursorTime] = cursor.split('_');
+    const parsedDate = cursorTime ? new Date(cursorTime) : new Date(NaN);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return NextResponse.json({ error: 'errors.validationFailed' }, { status: 400 });
+    }
+    cursorDate = parsedDate;
+  }
 
-  /**
-   * Keyset pagination on createdAt DESC, matching the composite index declared
-   * in firebase/firestore.indexes.json.
-   *
-   * The SQL cursor was a (createdAt, id) TUPLE, which needed the `OR` above to
-   * break ties on identical timestamps. Firestore has no cross-field `OR`, so
-   * the cursor is the timestamp alone. The tie-break it gives up only matters
-   * for two notifications written in the same millisecond to the same user,
-   * where the loser would be skipped - and the id is still emitted in the
-   * cursor so a future startAfter() can restore the exact tuple without
-   * changing the wire format.
-   */
-  const [rows, unreadCount] = await Promise.all([
-    listNotifications(userId, {
-      limit: limit + 1,
-      before: cursorTime ? new Date(cursorTime) : null,
-      unreadOnly: filter === 'unread',
-    }),
-    countUnread(userId),
+  // Load-more for past/seen notifications (both filter=seen and cursor-paginated filter=all)
+  if (filter === 'seen' || (filter === 'all' && cursorDate !== null)) {
+    const [seenResult, unreadCount] = await Promise.all([
+      listSeenNotifications(userId, { limit, before: cursorDate }),
+      countUnread(userId),
+    ]);
+    const enrichedSeen = await enrichNotifications(seenResult.items);
+
+    return NextResponse.json(
+      {
+        notifications: enrichedSeen,
+        unread: [],
+        seen: enrichedSeen,
+        unreadCount,
+        hasMoreSeen: seenResult.hasMore,
+        seenNextCursor: seenResult.nextCursor,
+        nextCursor: seenResult.nextCursor,
+      },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+
+  if (filter === 'unread') {
+    const unreadRows = await listUnreadNotifications(userId, { limit: unreadLimit, before: cursorDate });
+    const unreadCount =
+      !cursorDate && unreadRows.length < unreadLimit ? unreadRows.length : await countUnread(userId);
+    const enrichedUnread = await enrichNotifications(unreadRows);
+
+    return NextResponse.json(
+      {
+        notifications: enrichedUnread,
+        unread: enrichedUnread,
+        seen: [],
+        unreadCount,
+        hasMoreSeen: false,
+        seenNextCursor: null,
+        nextCursor: null,
+      },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+
+  // Initial filter=all load: fetch all unread together + only the first page (10) of seen notifications.
+  const unreadRows = await listUnreadNotifications(userId, { limit: unreadLimit });
+  const [seenResult, countedUnread] = await Promise.all([
+    listSeenNotifications(userId, { limit: seenLimit, unreadHint: unreadRows.length }),
+    unreadRows.length >= unreadLimit ? countUnread(userId) : Promise.resolve(unreadRows.length),
   ]);
 
-  const hasMore = rows.length > limit;
-  const page = hasMore ? rows.slice(0, limit) : rows;
-  const last = page.at(-1);
-  const notifications = await enrichNotifications(page);
+  const enrichedAll = await enrichNotifications([...unreadRows, ...seenResult.items]);
+  const enrichedUnread = enrichedAll.slice(0, unreadRows.length);
+  const enrichedSeen = enrichedAll.slice(unreadRows.length);
 
   return NextResponse.json(
     {
-      notifications,
-      unreadCount,
-      nextCursor: hasMore && last ? `${last.createdAt.toISOString()}_${last.id}` : null,
+      notifications: enrichedAll,
+      unread: enrichedUnread,
+      seen: enrichedSeen,
+      unreadCount: countedUnread,
+      hasMoreSeen: seenResult.hasMore,
+      seenNextCursor: seenResult.nextCursor,
+      nextCursor: seenResult.nextCursor,
     },
     { headers: { 'Cache-Control': 'no-store' } },
   );

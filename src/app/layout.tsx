@@ -99,8 +99,8 @@ export const viewport: Viewport = {
    * directly above the new one.
    */
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F4F6FA' },
-    { media: '(prefers-color-scheme: dark)', color: '#0F1419' },
+    { media: '(prefers-color-scheme: light)', color: '#FEF9E0' },
+    { media: '(prefers-color-scheme: dark)', color: '#14130F' },
   ],
   width: 'device-width',
   initialScale: 1,

@@ -1107,6 +1107,9 @@
     "someone": "Kimsə",
     "postThumbAlt": "Paylaşıma bax",
     "newBadge": "Yeni",
+    "sectionNew": "Yeni",
+    "sectionEarlier": "Əvvəlkilər",
+    "loadMoreSeen": "Daha çox bildiriş yüklə",
     "postReply": {
       "title": "Yeni şərh",
       "body": "{nickname} paylaşımınıza şərh yazdı"
@@ -2298,7 +2301,16 @@
     "message": "Mesaj yaz",
     "connectionsMutualOnly": "İzləyici və izlənilən siyahılarını yalnız qarşılıqlı izləşən istifadəçilər görə bilər.",
     "noFollowers": "Hələ izləyici yoxdur.",
-    "noFollowing": "Hələ heç kim izlənilmir."
+    "noFollowing": "Hələ heç kim izlənilmir.",
+    "tabs": {
+      "posts": "Postlar",
+      "views": "Baxışlar",
+      "about": "Haqqında"
+    },
+    "viewMode": {
+      "grid": "Tor",
+      "list": "Lent"
+    }
   },
   "legal": {
     "onThisPage": "Bu səhifədə",

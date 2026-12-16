@@ -83,6 +83,84 @@ export async function createNotification(input: {
   return created;
 }
 
+export async function listUnreadNotifications(
+  userId: string,
+  options: { limit?: number; before?: Date | null } = {},
+): Promise<NotificationRecord[]> {
+  const limit = Math.max(1, options.limit ?? 200);
+  let query: FirebaseFirestore.Query = notifications()
+    .where('userId', '==', userId)
+    .where('readAt', '==', null);
+  if (options.before) query = query.where('createdAt', '<', options.before);
+
+  const snap = await query.orderBy('createdAt', 'desc').limit(limit).get();
+  return docsToObjects<NotificationRecord>(snap.docs) as NotificationRecord[];
+}
+
+export async function listSeenNotifications(
+  userId: string,
+  options: { limit?: number; before?: Date | null; unreadHint?: number } = {},
+): Promise<{ items: NotificationRecord[]; hasMore: boolean; nextCursor: string | null }> {
+  const limit = Math.max(1, options.limit ?? 10);
+  const target = limit + 1;
+  const initialSkip = !options.before && options.unreadHint ? Math.min(options.unreadHint, 40) : 0;
+
+  const collected: NotificationRecord[] = [];
+  let cursorDate = options.before ?? null;
+  let lastScanned: NotificationRecord | null = null;
+  let exhausted = false;
+
+  // Uses the existing (userId ASC, createdAt DESC) index in bounded batches
+  // so we do not require a separate composite index for readAt != null.
+  for (let attempt = 0; attempt < 5 && collected.length < target; attempt++) {
+    const remaining = target - collected.length;
+    const batchSize =
+      attempt === 0
+        ? Math.min(60, remaining + initialSkip)
+        : Math.min(50, Math.max(remaining * 2, 20));
+
+    let query: FirebaseFirestore.Query = notifications().where('userId', '==', userId);
+    if (cursorDate) query = query.where('createdAt', '<', cursorDate);
+
+    const snap = await query.orderBy('createdAt', 'desc').limit(batchSize).get();
+    const rows = docsToObjects<NotificationRecord>(snap.docs) as NotificationRecord[];
+    if (rows.length === 0) {
+      exhausted = true;
+      break;
+    }
+
+    for (const row of rows) {
+      if (row.readAt !== null && row.readAt !== undefined) {
+        collected.push(row);
+        if (collected.length >= target) break;
+      }
+    }
+
+    const tail = rows[rows.length - 1];
+    lastScanned = tail;
+    if (rows.length < batchSize) {
+      exhausted = true;
+      break;
+    }
+    if (cursorDate && tail.createdAt.getTime() >= cursorDate.getTime()) {
+      exhausted = true;
+      break;
+    }
+    cursorDate = tail.createdAt;
+  }
+
+  const hasMore = collected.length > limit || !exhausted;
+  const page = collected.length > limit ? collected.slice(0, limit) : collected;
+  const cursorAnchor = page.length > 0 ? page[page.length - 1] : lastScanned;
+  const nextCursor = hasMore && cursorAnchor ? `${cursorAnchor.createdAt.toISOString()}_${cursorAnchor.id}` : null;
+
+  return {
+    items: page,
+    hasMore: Boolean(nextCursor),
+    nextCursor,
+  };
+}
+
 /**
  * One page of a user's notifications, newest first.
  *
@@ -96,6 +174,10 @@ export async function listNotifications(
   userId: string,
   options: { limit?: number; before?: Date | null; after?: Date | null; unreadOnly?: boolean } = {},
 ): Promise<NotificationRecord[]> {
+  if (options.unreadOnly && !options.after) {
+    return listUnreadNotifications(userId, { limit: options.limit, before: options.before });
+  }
+
   const limit = options.limit ?? 30;
 
   let query: FirebaseFirestore.Query = notifications().where('userId', '==', userId);

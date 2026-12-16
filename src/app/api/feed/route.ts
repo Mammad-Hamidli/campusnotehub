@@ -7,8 +7,8 @@ import { rateLimit, clientIp, isCloudflareRateLimitConfigured } from '@/lib/secu
 import { toPlainText } from '@/lib/security/plainText';
 import { serializePost } from '@/lib/feed/serialize';
 import { resolveViewerAudience } from '@/lib/feed/visibility';
-import { createPost, feedPage, likedPostIds, findSavedPostIds, newPostId } from '@/lib/firebase/repositories/posts';
-import { findUserById, findUsersByIds } from '@/lib/firebase/repositories/users';
+import { createPost, feedPage, likedPostIds, findSavedPostIds, newPostId, type PostRecord } from '@/lib/firebase/repositories/posts';
+import { findUserById, findUsersByIds, type UserRecord } from '@/lib/firebase/repositories/users';
 import { followerIds } from '@/lib/firebase/repositories/follows';
 import { findUniversitiesByIds } from '@/lib/firebase/repositories/reference';
 import { claimMediaAssets } from '@/lib/firebase/repositories/media';
@@ -69,7 +69,15 @@ export async function GET(request: NextRequest) {
   ]);
   if (!rate.ok) return NextResponse.json({ error: 'errors.rateLimited' }, { status: 429 });
 
-  const [cursorTime] = cursor ? cursor.split('_') : [];
+  let cursorDate: Date | null = null;
+  if (cursor) {
+    const [cursorTime] = cursor.split('_');
+    const parsedDate = cursorTime ? new Date(cursorTime) : new Date(NaN);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return NextResponse.json({ error: 'errors.validationFailed' }, { status: 400 });
+    }
+    cursorDate = parsedDate;
+  }
 
   /**
    * The `university` tab narrows to the viewer's own university feed. An
@@ -99,52 +107,96 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const { rows, hasMore } = await feedPage({
-    tokens: audience.tokens,
-    limit,
-    before: cursorTime ? new Date(cursorTime) : null,
-    universityId: narrowUniversityId,
-    // A profile's own list narrows the same way the 'following' tab does: a
-    // presentation filter over posts the audience tokens already allow.
-    authorIds: authorId ? [authorId] : filteredAuthors,
-    tagSlug: tag ? tag.toLowerCase() : null,
-  });
+  let visible: PostRecord[] = [];
+  let authors = new Map<string, UserRecord>();
+  let nextCursor: string | null = null;
 
-  /**
-   * The authors, their universities, and the viewer's likes - three batched
-   * reads that replace what Prisma expressed as one `include`.
-   *
-   * Firestore has no joins, so decorating a page is: collect the ids, fetch
-   * them in batches of 30, and index the results. That is a fixed handful of
-   * round trips per page rather than one per post, which is the N+1 the old
-   * `include` was avoiding.
-   */
-  const authors = await findUsersByIds(rows.map((p) => p.authorId));
+  if (narrowUniversityId && !authorId) {
+    const target = limit + 1;
+    const batchSize = Math.min(80, Math.max(limit * 4, 40));
+    const matched: PostRecord[] = [];
+    let scanBefore = cursorDate;
+    let lastScanned: PostRecord | null = null;
+    let scanHasMore = false;
+
+    for (let attempt = 0; attempt < 5 && matched.length < target; attempt++) {
+      const batch = await feedPage({
+        tokens: audience.tokens,
+        limit: batchSize,
+        before: scanBefore,
+        authorIds: filteredAuthors,
+        tagSlug: tag ? tag.toLowerCase() : null,
+      });
+
+      if (batch.rows.length === 0) {
+        scanHasMore = false;
+        break;
+      }
+
+      const missingAuthorIds = [...new Set(batch.rows.map((p) => p.authorId))].filter((id) => !authors.has(id));
+      if (missingAuthorIds.length > 0) {
+        const loadedAuthors = await findUsersByIds(missingAuthorIds);
+        for (const [id, record] of loadedAuthors.entries()) authors.set(id, record);
+      }
+
+      for (const post of batch.rows) {
+        const author = authors.get(post.authorId);
+        if (!isPubliclyVisible(author)) continue;
+        const postMatchesUni =
+          post.universityId === narrowUniversityId ||
+          (!post.universityId && author?.universityId === narrowUniversityId);
+        if (!postMatchesUni) continue;
+        matched.push(post);
+        if (matched.length >= target) break;
+      }
+
+      const tail = batch.rows[batch.rows.length - 1];
+      lastScanned = tail;
+      scanHasMore = batch.hasMore;
+      if (!batch.hasMore) break;
+      if (scanBefore && tail.createdAt.getTime() >= scanBefore.getTime()) {
+        scanHasMore = false;
+        break;
+      }
+      scanBefore = tail.createdAt;
+    }
+
+    const hasMoreResult = matched.length > limit || scanHasMore;
+    visible = matched.length > limit ? matched.slice(0, limit) : matched;
+    const cursorAnchor = matched.length > limit ? visible[visible.length - 1] : lastScanned;
+    nextCursor =
+      hasMoreResult && cursorAnchor
+        ? `${cursorAnchor.createdAt.toISOString()}_${cursorAnchor.id}`
+        : null;
+  } else {
+    const { rows, hasMore } = await feedPage({
+      tokens: audience.tokens,
+      limit,
+      before: cursorDate,
+      universityId: authorId ? narrowUniversityId : null,
+      // A profile's own list narrows the same way the 'following' tab does: a
+      // presentation filter over posts the audience tokens already allow.
+      authorIds: authorId ? [authorId] : filteredAuthors,
+      tagSlug: tag ? tag.toLowerCase() : null,
+    });
+
+    authors = await findUsersByIds(rows.map((p) => p.authorId));
+    visible = rows.filter((post) => isPubliclyVisible(authors.get(post.authorId)));
+    const lastScanned = rows.at(-1);
+    nextCursor =
+      hasMore && lastScanned
+        ? `${lastScanned.createdAt.toISOString()}_${lastScanned.id}`
+        : null;
+  }
 
   const [universities, liked, saved, relationships] = await Promise.all([
     findUniversitiesByIds(
       [...authors.values()].map((a) => a.universityId).filter((id): id is string => Boolean(id)),
     ),
-    viewer ? likedPostIds(rows.map((p) => p.id), viewer.id) : Promise.resolve(new Set<string>()),
-    viewer ? findSavedPostIds(viewer.id, rows.map((p) => p.id)) : Promise.resolve(new Set<string>()),
+    viewer ? likedPostIds(visible.map((p) => p.id), viewer.id) : Promise.resolve(new Set<string>()),
+    viewer ? findSavedPostIds(viewer.id, visible.map((p) => p.id)) : Promise.resolve(new Set<string>()),
     visibilityRelationshipsFor([...authors.keys()], viewer),
   ]);
-
-  /**
-   * Content from banned accounts disappears without a separate cleanup job.
-   *
-   * This was `author: { accountStatus: { in: [...] } }` on the SQL join.
-   * Firestore cannot filter a query by a field on a different document, so it
-   * is applied here, after the authors are loaded. The page can therefore come
-   * back shorter than `limit` - which is why `nextCursor` is derived from the
-   * LAST ROW READ rather than from the last row shown: the cursor must
-   * describe where the scan reached, not where the filtered list ended, or a
-   * page whose posts were all filtered out would loop forever on the same
-   * cursor.
-   */
-  const visible = rows.filter((post) => isPubliclyVisible(authors.get(post.authorId)));
-
-  const lastScanned = rows.at(-1);
 
   return NextResponse.json(
     {
@@ -165,10 +217,7 @@ export async function GET(request: NextRequest) {
           savedByViewer: saved.has(post.id),
         });
       }),
-      nextCursor:
-        hasMore && lastScanned
-          ? `${lastScanned.createdAt.toISOString()}_${lastScanned.id}`
-          : null,
+      nextCursor,
     },
     { headers: { 'Cache-Control': 'no-store' } },
   );
@@ -324,8 +373,7 @@ export async function POST(request: NextRequest) {
     authorId: userId,
     body: input.body,
     visibility: input.visibility,
-    universityId:
-      input.visibility === PostVisibility.UNIVERSITY_ONLY ? author.universityId : null,
+    universityId: author.universityId ?? null,
     tags,
     media: orderedAssets.map((asset, i) => ({
       id: asset.id,

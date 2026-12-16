@@ -53,7 +53,10 @@ import { clearAppBadge } from '@/lib/push/client';
 export function NotificationsView() {
   const t = useT();
   const toast = useToast();
-  const [items, setItems] = useState<SerializedNotification[]>([]);
+  const [newItems, setNewItems] = useState<SerializedNotification[]>([]);
+  const [seenItems, setSeenItems] = useState<SerializedNotification[]>([]);
+  const [seenCursor, setSeenCursor] = useState<string | null>(null);
+  const [loadingMoreSeen, setLoadingMoreSeen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [loading, setLoading] = useState(true);
@@ -62,6 +65,10 @@ export function NotificationsView() {
   /** Per-item "new" styling persists for this session until the user leaves. */
   const [sessionNewIds, setSessionNewIds] = useState<Set<string>>(() => new Set());
   const autoMarkedRef = useRef(false);
+  const newItemsRef = useRef<SerializedNotification[]>([]);
+  const seenItemsRef = useRef<SerializedNotification[]>([]);
+  newItemsRef.current = newItems;
+  seenItemsRef.current = seenItems;
   const live = useLiveNotifications();
   /**
    * Session requests the viewer can still answer, by booking id. A
@@ -71,7 +78,9 @@ export function NotificationsView() {
    */
   const [pending, setPending] = useState<Map<string, PendingBookingRequest>>(new Map());
   const [calendarConnected, setCalendarConnected] = useState(false);
-  const hasRequestRows = items.some((row) => row.type === 'BOOKING_REQUESTED');
+  const hasRequestRows =
+    newItems.some((row) => row.type === 'BOOKING_REQUESTED') ||
+    seenItems.some((row) => row.type === 'BOOKING_REQUESTED');
 
   const loadPending = useCallback(async () => {
     try {
@@ -93,20 +102,51 @@ export function NotificationsView() {
     async (signal?: AbortSignal) => {
       setLoading(true);
       setError(null);
+      setSeenCursor(null);
+      setLoadingMoreSeen(false);
       try {
-        const response = await fetch(`/api/notifications?filter=${filter}&limit=50`, { signal });
+        const url =
+          filter === 'all'
+            ? '/api/notifications?filter=all&seenLimit=10'
+            : '/api/notifications?filter=unread';
+        const response = await fetch(url, { signal, cache: 'no-store' });
         if (!response.ok) {
           setError('errors.generic');
           return;
         }
         const data = (await response.json()) as {
           notifications?: SerializedNotification[];
+          unread?: SerializedNotification[];
+          seen?: SerializedNotification[];
           unreadCount?: number;
+          seenNextCursor?: string | null;
+          nextCursor?: string | null;
         };
-        const loaded = data.notifications ?? [];
+
+        if (filter === 'unread') {
+          const loadedNew = data.unread ?? data.notifications ?? [];
+          const loadedUnread = data.unreadCount ?? loadedNew.length;
+          const unreadIds = loadedNew.filter((row) => !row.read).map((row) => row.id);
+          if (unreadIds.length > 0) {
+            setSessionNewIds((prev) => {
+              const next = new Set(prev);
+              for (const id of unreadIds) next.add(id);
+              return next;
+            });
+          }
+          setNewItems(loadedNew);
+          setSeenItems([]);
+          setSeenCursor(null);
+          setUnread(loadedUnread);
+          return;
+        }
+
+        const loadedNew = data.unread ?? (data.notifications ?? []).filter((row) => !row.read);
+        const loadedSeen = data.seen ?? (data.notifications ?? []).filter((row) => row.read);
+        const nextSeenCursor = data.seenNextCursor ?? data.nextCursor ?? null;
         const loadedUnread = data.unreadCount ?? 0;
 
-        const unreadIds = loaded.filter((row) => !row.read).map((row) => row.id);
+        const unreadIds = loadedNew.filter((row) => !row.read).map((row) => row.id);
         if (unreadIds.length > 0) {
           setSessionNewIds((prev) => {
             const next = new Set(prev);
@@ -116,9 +156,11 @@ export function NotificationsView() {
         }
 
         // Auto-mark everything read once on opening the notifications page.
-        if (!autoMarkedRef.current && filter === 'all' && (loadedUnread > 0 || unreadIds.length > 0)) {
+        if (!autoMarkedRef.current && (loadedUnread > 0 || unreadIds.length > 0)) {
           autoMarkedRef.current = true;
-          setItems(loaded.map((row) => ({ ...row, read: true })));
+          setNewItems(loadedNew.map((row) => ({ ...row, read: true })));
+          setSeenItems(loadedSeen);
+          setSeenCursor(nextSeenCursor);
           setUnread(0);
           clearAppBadge();
           window.dispatchEvent(new CustomEvent(NOTIFICATIONS_READ_EVENT));
@@ -130,7 +172,9 @@ export function NotificationsView() {
             // Best-effort; next poll reconciles if offline.
           });
         } else {
-          setItems(loaded);
+          setNewItems(loadedNew);
+          setSeenItems(loadedSeen);
+          setSeenCursor(nextSeenCursor);
           setUnread(loadedUnread);
         }
       } catch (cause) {
@@ -142,6 +186,56 @@ export function NotificationsView() {
     },
     [filter],
   );
+
+  const loadMoreSeen = useCallback(async () => {
+    if (loadingMoreSeen || !seenCursor) return;
+    setLoadingMoreSeen(true);
+    try {
+      let cursor: string | null = seenCursor;
+      const accumulated: SerializedNotification[] = [];
+      const knownIds = new Set([
+        ...newItemsRef.current.map((row) => row.id),
+        ...seenItemsRef.current.map((row) => row.id),
+      ]);
+
+      for (let hop = 0; hop < 3 && cursor && accumulated.length === 0; hop++) {
+        const response = await fetch(`/api/notifications?filter=seen&limit=10&cursor=${encodeURIComponent(cursor)}`, {
+          cache: 'no-store',
+        });
+        if (!response.ok) {
+          toast.error(t('errors.generic'));
+          return;
+        }
+        const data = (await response.json()) as {
+          notifications?: SerializedNotification[];
+          seen?: SerializedNotification[];
+          seenNextCursor?: string | null;
+          nextCursor?: string | null;
+        };
+        const batch = data.seen ?? data.notifications ?? [];
+        for (const row of batch) {
+          if (!knownIds.has(row.id)) {
+            knownIds.add(row.id);
+            accumulated.push(row);
+          }
+        }
+        cursor = data.seenNextCursor ?? data.nextCursor ?? null;
+      }
+
+      if (accumulated.length > 0) {
+        setSeenItems((prev) => {
+          const existing = new Set([...newItemsRef.current.map((r) => r.id), ...prev.map((r) => r.id)]);
+          const fresh = accumulated.filter((row) => !existing.has(row.id));
+          return fresh.length > 0 ? [...prev, ...fresh] : prev;
+        });
+      }
+      setSeenCursor(cursor);
+    } catch {
+      toast.error(t('errors.generic'));
+    } finally {
+      setLoadingMoreSeen(false);
+    }
+  }, [loadingMoreSeen, seenCursor, t, toast]);
 
   useEffect(() => {
     clearAppBadge();
@@ -174,8 +268,8 @@ export function NotificationsView() {
           return next;
         });
       }
-      setItems((rows) => {
-        const known = new Set(rows.map((row) => row.id));
+      setNewItems((rows) => {
+        const known = new Set([...rows.map((row) => row.id), ...seenItemsRef.current.map((row) => row.id)]);
         const added = latest.filter((row) => !known.has(row.id));
         return added.length ? [...added, ...rows] : rows;
       });
@@ -200,12 +294,12 @@ export function NotificationsView() {
       if (busy) return;
       setBusy(true);
 
-      const previous = items;
-      setItems((rows) =>
-        rows.map((row) =>
-          ids === 'all' || ids.includes(row.id) ? { ...row, read: true } : row,
-        ),
-      );
+      const previousNew = newItemsRef.current;
+      const previousSeen = seenItemsRef.current;
+      const applyMark = (rows: SerializedNotification[]) =>
+        rows.map((row) => (ids === 'all' || ids.includes(row.id) ? { ...row, read: true } : row));
+      setNewItems(applyMark);
+      setSeenItems(applyMark);
 
       try {
         const response = await fetch('/api/notifications', {
@@ -214,7 +308,8 @@ export function NotificationsView() {
           body: JSON.stringify(ids === 'all' ? { op: 'readAll' } : { op: 'read', ids }),
         });
         if (!response.ok) {
-          setItems(previous);
+          setNewItems(previousNew);
+          setSeenItems(previousSeen);
           toast.error(t('notifications.updateFailed'));
           return;
         }
@@ -229,13 +324,14 @@ export function NotificationsView() {
         // list is re-read rather than left showing stale membership.
         if (filter === 'unread') void load();
       } catch {
-        setItems(previous);
+        setNewItems(previousNew);
+        setSeenItems(previousSeen);
         toast.error(t('notifications.updateFailed'));
       } finally {
         setBusy(false);
       }
     },
-    [busy, items, filter, load, t, toast],
+    [busy, filter, load, t, toast],
   );
 
   const handleMarkOneRead = useCallback(
@@ -259,6 +355,27 @@ export function NotificationsView() {
   );
 
   const locale = typeof document !== 'undefined' ? document.documentElement.lang || 'az' : 'az';
+
+  const renderRow = (item: SerializedNotification) => {
+    const request =
+      item.type === 'BOOKING_REQUESTED' ? pending.get(String(item.params.bookingId ?? '')) : undefined;
+    const isNew = !item.read || sessionNewIds.has(item.id);
+    return (
+      <NotificationRow
+        key={item.id}
+        item={item}
+        isNew={isNew}
+        locale={locale}
+        t={t}
+        pendingRequest={request}
+        calendarConnected={calendarConnected}
+        onMarkRead={handleMarkOneRead}
+        onRequestAnswered={handleRequestAnswered}
+      />
+    );
+  };
+
+  const isAllEmpty = newItems.length === 0 && seenItems.length === 0 && seenCursor === null;
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
@@ -317,7 +434,21 @@ export function NotificationsView() {
             {t('common.retry')}
           </button>
         </div>
-      ) : items.length === 0 ? (
+      ) : filter === 'unread' ? (
+        newItems.length === 0 ? (
+          <div className="card flex flex-col items-center px-6 py-16 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft">
+              <Bell className="h-6 w-6 text-accent" aria-hidden="true" />
+            </span>
+            <h2 className="mt-4 text-lg font-semibold text-fg">{t('notifications.empty')}</h2>
+            <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-fg-muted">
+              {t('notifications.emptyHint')}
+            </p>
+          </div>
+        ) : (
+          <ul className="space-y-2">{newItems.map(renderRow)}</ul>
+        )
+      ) : isAllEmpty ? (
         <div className="card flex flex-col items-center px-6 py-16 text-center">
           <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft">
             <Bell className="h-6 w-6 text-accent" aria-hidden="true" />
@@ -328,26 +459,54 @@ export function NotificationsView() {
           </p>
         </div>
       ) : (
-        <ul className="space-y-2">
-          {items.map((item) => {
-            const request =
-              item.type === 'BOOKING_REQUESTED' ? pending.get(String(item.params.bookingId ?? '')) : undefined;
-            const isNew = !item.read || sessionNewIds.has(item.id);
-            return (
-              <NotificationRow
-                key={item.id}
-                item={item}
-                isNew={isNew}
-                locale={locale}
-                t={t}
-                pendingRequest={request}
-                calendarConnected={calendarConnected}
-                onMarkRead={handleMarkOneRead}
-                onRequestAnswered={handleRequestAnswered}
-              />
-            );
-          })}
-        </ul>
+        <div>
+          {newItems.length > 0 && (
+            <section aria-labelledby="notifications-new-heading">
+              <div className="mb-2 flex items-center gap-2">
+                <h2
+                  id="notifications-new-heading"
+                  className="text-xs font-semibold uppercase tracking-wide text-fg-muted"
+                >
+                  {t('notifications.sectionNew')}
+                </h2>
+                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent-fg-soft">
+                  {newItems.length}
+                </span>
+              </div>
+              <ul className="space-y-2">{newItems.map(renderRow)}</ul>
+            </section>
+          )}
+
+          {(seenItems.length > 0 || seenCursor !== null) && (
+            <section
+              className={newItems.length > 0 ? 'mt-6' : undefined}
+              aria-labelledby="notifications-earlier-heading"
+            >
+              {newItems.length > 0 && (
+                <h2
+                  id="notifications-earlier-heading"
+                  className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted"
+                >
+                  {t('notifications.sectionEarlier')}
+                </h2>
+              )}
+              {seenItems.length > 0 && <ul className="space-y-2">{seenItems.map(renderRow)}</ul>}
+              {seenCursor !== null && (
+                <div className="mt-4 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => void loadMoreSeen()}
+                    disabled={loadingMoreSeen}
+                    className="btn-secondary inline-flex items-center gap-2 px-4 py-2 text-sm"
+                  >
+                    {loadingMoreSeen && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                    {loadingMoreSeen ? t('common.loading') : t('notifications.loadMoreSeen')}
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
       )}
     </div>
   );

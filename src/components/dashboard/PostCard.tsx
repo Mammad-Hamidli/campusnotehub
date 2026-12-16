@@ -318,7 +318,7 @@ export function PostCard({
   return (
     <article
       id={`post-${post.id}`}
-      className={`w-full border-b border-edge bg-surface px-4 py-4 sm:rounded-2xl sm:border sm:p-6 sm:shadow-raised ${
+      className={`w-full rounded-2xl border border-edge/90 bg-surface p-4 shadow-[0_2px_10px_rgba(120,90,10,0.06)] sm:p-6 dark:shadow-raised ${
         deleting ? 'opacity-60' : ''
       }`}
     >

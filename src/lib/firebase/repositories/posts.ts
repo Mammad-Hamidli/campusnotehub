@@ -220,6 +220,55 @@ export async function feedPage(query: FeedQuery): Promise<{
   return { rows: hasMore ? merged.slice(0, query.limit) : merged, hasMore };
 }
 
+export type RecentPostMeta = {
+  id: string;
+  authorId: string;
+  universityId: string | null;
+  createdAt: Date;
+};
+
+/**
+ * Lightweight recent post metadata using the existing (isDeleted ASC, audience CONTAINS, createdAt DESC) index.
+ */
+export async function recentVisiblePostsMeta(query: {
+  tokens: string[];
+  since: Date;
+  limit?: number;
+}): Promise<RecentPostMeta[]> {
+  const limit = Math.max(1, Math.min(query.limit ?? 200, 300));
+  const chunks = chunkViewerTokens(query.tokens);
+
+  const results = await Promise.all(
+    chunks.map(async (tokens) => {
+      const snap = await posts()
+        .where('isDeleted', '==', false)
+        .where('audience', 'array-contains-any', tokens)
+        .where('createdAt', '>', query.since)
+        .orderBy('createdAt', 'desc')
+        .limit(limit)
+        .select('authorId', 'universityId', 'createdAt')
+        .get();
+      return docsToObjects<PostRecord>(snap.docs) as PostRecord[];
+    }),
+  );
+
+  const byId = new Map<string, RecentPostMeta>();
+  for (const row of results.flat()) {
+    const createdAt = row.createdAt instanceof Date ? row.createdAt : new Date(row.createdAt);
+    if (Number.isNaN(createdAt.getTime())) continue;
+    byId.set(row.id, {
+      id: row.id,
+      authorId: row.authorId,
+      universityId: row.universityId ?? null,
+      createdAt,
+    });
+  }
+
+  return [...byId.values()]
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+    .slice(0, limit);
+}
+
 /**
  * Which of these posts the viewer has liked.
  *
