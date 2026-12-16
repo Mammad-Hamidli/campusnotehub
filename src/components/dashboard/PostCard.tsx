@@ -100,6 +100,7 @@ export function PostCard({
   const lightboxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const burstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const likingRef = useRef(false);
+  const sharingRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -298,21 +299,46 @@ export function PostCard({
   }
 
   async function sharePost() {
-    if (interceptGuest()) return;
-    const url = `${window.location.origin}/post/${encodeURIComponent(post.id)}`;
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: `@${post.author.nickname} · CampusNoteHub`,
-          text: post.body.slice(0, 140),
-          url,
-        });
-        return;
-      } catch (err) {
-        if ((err as Error)?.name === 'AbortError') return;
+    if (interceptGuest() || sharingRef.current) return;
+    sharingRef.current = true;
+    const postPath = `/post/${encodeURIComponent(post.id)}`;
+    const url = `${window.location.origin}${postPath}`;
+    const title = `@${post.author.nickname} · CampusNoteHub`;
+    const text = post.body.slice(0, 140);
+
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          if (typeof navigator.canShare === 'function') {
+            const imgRes = await fetch(`${postPath}/opengraph-image`, {
+              signal: AbortSignal.timeout(2500),
+            }).catch(() => null);
+            if (imgRes?.ok) {
+              const blob = await imgRes.blob();
+              const file = new File([blob], `campusnotehub-${post.id}.png`, {
+                type: blob.type || 'image/png',
+              });
+              if (navigator.canShare({ files: [file] })) {
+                await navigator.share({ title, text, url, files: [file] });
+                return;
+              }
+            }
+          }
+        } catch (err) {
+          if ((err as Error)?.name === 'AbortError') return;
+        }
+
+        try {
+          await navigator.share({ title, text, url });
+          return;
+        } catch (err) {
+          if ((err as Error)?.name === 'AbortError') return;
+        }
       }
+      await copyLink();
+    } finally {
+      sharingRef.current = false;
     }
-    await copyLink();
   }
 
   return (

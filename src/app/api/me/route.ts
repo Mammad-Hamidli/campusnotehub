@@ -113,6 +113,7 @@ function selfProjection(user: UserRecord) {
     hasLocation: typeof user.locationLat === 'number' && typeof user.locationLng === 'number',
     locationCity: user.locationCity ?? null,
     exchangeCountry: user.exchangeCountry ?? null,
+    exchangeUniversity: user.exchangeUniversity ?? null,
     hashtagTemplates: user.hashtagTemplates ?? [],
   };
 }
@@ -288,6 +289,7 @@ const patchSchema = z
     allowMentionsFrom: z.enum(['EVERYONE', 'FOLLOWING', 'NONE']).optional(),
     showProfileViews: z.boolean().optional(),
     exchangeCountry: z.string().trim().length(2).toUpperCase().nullable().optional(),
+    exchangeUniversity: z.string().trim().max(120).nullable().optional(),
   })
   .refine(
     (d) => d.facultySlug !== FACULTY_OTHER || Boolean(d.facultyOther?.trim()),
@@ -320,7 +322,14 @@ export async function PATCH(request: NextRequest) {
   const data: Record<string, unknown> = {};
 
   if (input.fullName !== undefined) {
-    if (!/^[\p{L}\s'-]+$/u.test(input.fullName) && (await findUserById(userId))?.mentorType !== 'COURSE') {
+    const currentForName = await findUserById(userId);
+    if (isVerified && currentForName?.fullName !== input.fullName) {
+      return NextResponse.json(
+        { error: 'settings.privacy.nameLocked', fields: { fullName: ['settings.privacy.nameLocked'] } },
+        { status: 409 },
+      );
+    }
+    if (!/^[\p{L}\s'-]+$/u.test(input.fullName) && currentForName?.mentorType !== 'COURSE') {
       return NextResponse.json(
         { error: 'errors.validationFailed', fields: { fullName: ['errors.validationFailed'] } },
         { status: 400 },
@@ -369,6 +378,9 @@ export async function PATCH(request: NextRequest) {
   }
   if (input.showProfileViews !== undefined) data.showProfileViews = input.showProfileViews;
   if (input.exchangeCountry !== undefined) data.exchangeCountry = input.exchangeCountry;
+  if (input.exchangeUniversity !== undefined) {
+    data.exchangeUniversity = input.exchangeUniversity ? input.exchangeUniversity.replace(/\s+/g, ' ') : null;
+  }
 
   if (input.graduationYear !== undefined) data.graduationYear = input.graduationYear;
   if (input.graduationMonth !== undefined) data.graduationMonth = input.graduationMonth;
@@ -390,7 +402,10 @@ export async function PATCH(request: NextRequest) {
         );
       }
       data.universityId = university.id;
-      if (university.code !== 'EXCHANGE') data.exchangeCountry = null;
+      if (university.code !== 'EXCHANGE') {
+        data.exchangeCountry = null;
+        data.exchangeUniversity = null;
+      }
     }
   }
 

@@ -187,7 +187,9 @@
       "country": "Ölkə",
       "countryPlaceholder": "Ölkə seçin və ya axtarın...",
       "noCountryMatch": "Ölkə tapılmadı",
-      "phoneHintExchange": "Mübadilə tələbələri üçün beynəlxalq formatda mobil nömrə (məs: +90 555 123 45 67)."
+      "phoneHintExchange": "International tələbələr üçün beynəlxalq formatda mobil nömrə (məs: +90 555 123 45 67).",
+      "internationalUniversity": "Universitetin adı",
+      "internationalUniversityPlaceholder": "Universitetinizin adını yazın..."
     },
     "login": {
       "title": "Xoş gəlmisiniz",
@@ -2023,6 +2025,7 @@
       "note": "Nikneyminiz həmişə ictimaidir — platforma onsuz işləmir.",
       "realName": "Ad və soyad",
       "realNameHint": "Şəxsiyyət vəsiqənizdəki ad",
+      "nameLocked": "Hesab təsdiqləndikdən sonra ad və soyad dəyişdirilə bilməz.",
       "email": "E-poçt",
       "phone": "Telefon nömrəsi",
       "university": "Universitet",
@@ -2546,7 +2549,17 @@
     "contactsIosHint": "iPhone Safari birbaşa kontakt girişinə icazə vermir. Kontaktlardan .vcf və ya .csv faylı yüklə və ya aşağıya yaz.",
     "contactsUploadFile": ".vcf və ya .csv faylı yüklə",
     "findMatches": "Uyğunları tap",
-    "contactsSynced": "{count} tanış tapıldı."
+    "contactsSynced": "{count} tanış tapıldı.",
+    "googleContactsConnect": "Google ilə avto-sinxron",
+    "googleContactsReconnectBtn": "Google-ı yenidən qoş",
+    "googleContactsConnected": "Google Contacts avtomatik sinxronizasiyası aktivləşdirildi.",
+    "googleContactsDisconnected": "Google Contacts bağlantısı kəsildi.",
+    "googleContactsScopeMissing": "Avtomatik sinxronizasiya üçün Google Contacts icazəsi verilmədi.",
+    "googleContactsReconnect": "Google Contacts icazəsi yenilənməlidir. Yenidən qoşulun.",
+    "googleContactsAutoBadge": "Avto-sinxron aktiv",
+    "googleContactsAutoBadgeAccount": "Avto · {account}",
+    "googleContactsRefresh": "Google kontaktlarını indi yenilə",
+    "googleContactsDisconnect": "Google Contacts bağlantısını kəs"
   },
   "pwa": {
     "install": "Tətbiqi yüklə",

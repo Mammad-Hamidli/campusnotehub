@@ -23,6 +23,8 @@ export type OAuthOutcome =
   | 'account_deleted'
   /** Calendar intent: the person unticked calendar access on Google's consent screen. */
   | 'calendar_scope_missing'
+  /** Contacts intent: the person unticked contacts access on Google's consent screen. */
+  | 'contacts_scope_missing'
   /** Calendar intent: the account is not (or no longer) a mentor. */
   | 'forbidden';
 
@@ -41,7 +43,7 @@ export function redirectTo(request: NextRequest, path: string): NextResponse {
 
 export function outcomeRedirect(
   request: NextRequest,
-  page: '/login' | '/settings/security' | '/mentors/dashboard',
+  page: '/login' | '/settings/security' | '/mentors/dashboard' | '/search',
   outcome: OAuthOutcome,
   extra: Record<string, string> = {},
 ): NextResponse {

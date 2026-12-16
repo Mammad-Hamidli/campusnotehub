@@ -10,7 +10,6 @@ import { AppSplash } from '@/components/pwa/AppSplash';
 import { BiometricGate } from '@/components/pwa/BiometricGate';
 import { SessionKeeper } from '@/components/auth/SessionKeeper';
 import { DesktopUpdateNotice } from '@/components/desktop/DesktopUpdateNotice';
-import { IdentityPromptSlot } from '@/components/account/IdentityPromptSlot';
 import { FeedbackProvider } from '@/components/ui/Feedback';
 import { FollowingProvider } from '@/components/social/Following';
 import { LiveNotificationsProvider } from '@/components/notifications/LiveNotifications';
@@ -161,10 +160,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           script. The warning on <html> does not cover it because
           suppressHydrationWarning only applies one level deep.
         */}
+        <link rel="preload" as="image" href="/icons/icon-192.png" />
         <script
           nonce={nonce}
           suppressHydrationWarning
-          dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+          dangerouslySetInnerHTML={{
+            __html: `${THEME_INIT_SCRIPT};try{if(sessionStorage.getItem('cnh_splash_shown')){document.documentElement.classList.add('cnh-splash-skip');}}catch{}`,
+          }}
         />
       </head>
       {/* Last-resort guard: one overflowing element must never make the whole
@@ -192,19 +194,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <NavigationTrail />
               {/* Renders only inside the desktop app, when a newer build exists. */}
               <DesktopUpdateNotice />
-              {/*
-                The standing "Verify your identity" banner, mounted once for the
-                WHOLE app rather than per page, and BEFORE {children} so it is
-                the first thing on every screen.
-
-                It lives here because the state it reports follows the account,
-                not the route: an unverified user is unverified on the feed, in
-                the notes listing and on their profile, and a
-                banner that only appears on /dashboard is one a person can spend
-                a week never seeing. The slot decides whether anything renders
-                at all; see IdentityPromptSlot for why the session read is free.
-              */}
-              <IdentityPromptSlot />
               <PushPromptBanner signedIn={Boolean(viewer)} />
               <SupportWidget isAuthenticated={Boolean(viewer)} />
               {/* "Following" badges next to names, and the live notification

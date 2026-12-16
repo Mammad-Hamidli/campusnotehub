@@ -18,6 +18,8 @@ export type ProfileForm = {
   universityId: string;
   /** 2-letter ISO code when universityId === 'EXCHANGE'. */
   exchangeCountry: string;
+  /** Custom university name entered by international students (universityId === 'EXCHANGE'). */
+  exchangeUniversity: string;
   /** A PERSONAL address - a university one is welcome but not required. */
   email: string;
   /**
@@ -42,6 +44,7 @@ export const FIELD_ORDER: (keyof ProfileForm)[] = [
   'nickname',
   'universityId',
   'exchangeCountry',
+  'exchangeUniversity',
   'email',
   'phone',
   'password',
@@ -54,6 +57,7 @@ export const FIELD_LABEL_KEYS: Record<keyof ProfileForm, string> = {
   nickname: 'auth.register.nickname',
   universityId: 'auth.register.university',
   exchangeCountry: 'auth.register.country',
+  exchangeUniversity: 'auth.register.internationalUniversity',
   email: 'auth.register.personalEmail',
   phone: 'auth.register.phone',
   password: 'auth.register.password',
@@ -65,6 +69,7 @@ export const EMPTY_PROFILE: ProfileForm = {
   nickname: '',
   universityId: '',
   exchangeCountry: '',
+  exchangeUniversity: '',
   email: '',
   phone: '',
   password: '',
@@ -122,6 +127,9 @@ export function validateProfile(
   if (!form.universityId && options.requireUniversity !== false) errors.universityId = 'errors.fieldRequired';
   if (form.universityId === 'EXCHANGE' && !isValidCountryCode(form.exchangeCountry)) {
     errors.exchangeCountry = 'errors.fieldRequired';
+  }
+  if (form.universityId === 'EXCHANGE' && form.exchangeUniversity.trim().length < 2) {
+    errors.exchangeUniversity = 'errors.fieldRequired';
   }
 
   if (options.requireEmail) {

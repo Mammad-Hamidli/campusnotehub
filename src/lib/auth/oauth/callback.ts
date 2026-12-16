@@ -31,13 +31,17 @@ import { importProviderAvatarAsync } from '@/lib/media/import-avatar';
 import { can } from '@/lib/permissions';
 import { MENTOR_DASHBOARD_PATH } from '@/lib/site';
 import { maskAddress, saveCalendarLink } from '@/lib/firebase/repositories/calendarLinks';
+import { saveContactsLink } from '@/lib/firebase/repositories/contactsLinks';
 import { afterResponse } from '@/lib/after-response';
 import { CALENDAR_SCOPE, forgetAccessToken, revokeGoogleToken } from '@/lib/google/calendar';
+import { CONTACTS_SCOPE } from '@/lib/google/contacts';
+import { syncGoogleContactsForUser } from '@/lib/contacts/match.server';
 import { provisionWaitingMeetings } from '@/lib/mentors/meeting';
 import {
   BINDING_COOKIE,
   consumeState,
   exchangeTokens,
+  safeReturnTo,
   verifyIdToken,
   type ConsumedState,
   type TokenSet,
@@ -140,7 +144,13 @@ export async function handleCallback(request: NextRequest, providerParam: string
   if (!state) return outcomeRedirect(request, '/login', 'expired');
 
   const page =
-    state.intent === 'link' ? '/settings/security' : state.intent === 'calendar' ? MENTOR_DASHBOARD_PATH : '/login';
+    state.intent === 'link'
+      ? '/settings/security'
+      : state.intent === 'calendar'
+        ? MENTOR_DASHBOARD_PATH
+        : state.intent === 'contacts'
+          ? '/search'
+          : '/login';
 
   // The provider's error TEXT is never shown - it arrives in the URL and is
   // attacker-controllable. Only the fact of cancellation is used.
@@ -166,6 +176,7 @@ export async function handleCallback(request: NextRequest, providerParam: string
   }
 
   if (state.intent === 'calendar') return handleCalendar(request, state, profile, tokens);
+  if (state.intent === 'contacts') return handleContacts(request, state, profile, tokens);
   // Sign-in and linking never keep anything but the verified identity.
   return state.intent === 'link' ? handleLink(request, state, profile) : handleLogin(request, state, profile, userAgent);
 }
@@ -227,6 +238,52 @@ async function handleCalendar(request: NextRequest, state: ConsumedState, profil
   afterResponse('calendar', () => provisionWaitingMeetings(user.id));
 
   return clearBindingCookie(redirectTo(request, `${page}?calendar=connected#calendar`));
+}
+
+/**
+ * A user granting read-only Google Contacts access for automatic contact
+ * matching. Signs nobody in and links no identity; stores a sealed refresh
+ * token and runs an immediate initial sync so matches appear right away.
+ */
+async function handleContacts(request: NextRequest, state: ConsumedState, profile: ProviderProfile, tokens: TokenSet) {
+  const page = '/search' as const;
+  const returnPath = safeReturnTo(state.returnTo, page);
+  const session = state.sessionId ? await findSessionById(state.sessionId) : null;
+  if (!session || session.revokedAt || session.expiresAt <= new Date() || session.userId !== state.userId) {
+    return outcomeRedirect(request, page, 'expired');
+  }
+  const user = await findUserById(session.userId);
+  if (!usable(user) || (await isUserBlocked(user.id))) return outcomeRedirect(request, page, 'expired');
+
+  if (!tokens.scope.split(' ').includes(CONTACTS_SCOPE)) {
+    if (tokens.refreshToken) void revokeGoogleToken(tokens.refreshToken);
+    return outcomeRedirect(request, page, 'contacts_scope_missing');
+  }
+  if (!tokens.refreshToken) return outcomeRedirect(request, page, 'failed');
+
+  const { replacedToken } = await saveContactsLink(user.id, {
+    refreshToken: tokens.refreshToken,
+    scope: tokens.scope,
+    googleSubject: profile.subject,
+    email: profile.email,
+  });
+  if (replacedToken) void revokeGoogleToken(replacedToken);
+
+  await audit(request, 'GOOGLE_CONTACTS_CONNECTED', user.id, 'SUCCESS', { replaced: replacedToken !== null });
+
+  const viewer = {
+    id: user.id,
+    role: user.role,
+    accountStatus: user.accountStatus,
+    verificationStatus: user.verificationStatus,
+    mentorSince: user.mentorSince ?? null,
+  };
+  await syncGoogleContactsForUser(user.id, viewer).catch((error) => {
+    console.warn('[oauth] initial google contacts sync failed', error);
+  });
+
+  const targetUrl = `${returnPath}${returnPath.includes('?') ? '&' : '?'}contacts=connected`;
+  return clearBindingCookie(redirectTo(request, targetUrl));
 }
 
 // ---------------------------------------------------------------------------

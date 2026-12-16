@@ -52,6 +52,7 @@ export type SettingsData = {
   bio: string;
   universityId: string;
   exchangeCountry: string;
+  exchangeUniversity: string;
   graduationYear: string;
   graduationMonth: string;
   isVerified: boolean;
@@ -108,6 +109,7 @@ const EMPTY: SettingsData = {
   bio: '',
   universityId: '',
   exchangeCountry: '',
+  exchangeUniversity: '',
   graduationYear: '',
   graduationMonth: '',
   isVerified: false,
@@ -200,6 +202,7 @@ export function SettingsView() {
           bio: u.bio ?? '',
           universityId: u.university?.code ?? '',
           exchangeCountry: u.exchangeCountry ?? '',
+          exchangeUniversity: u.exchangeUniversity ?? '',
           graduationYear: u.graduationYear ? String(u.graduationYear) : '',
           graduationMonth: u.graduationMonth ? String(u.graduationMonth) : '',
           isVerified: Boolean(u.isVerified),
@@ -288,6 +291,12 @@ export function SettingsView() {
       if (data.universityId !== baseline.universityId && data.universityId) patch.universityId = data.universityId;
       if (data.exchangeCountry !== baseline.exchangeCountry) {
         patch.exchangeCountry = data.universityId === 'EXCHANGE' && data.exchangeCountry ? data.exchangeCountry : null;
+      }
+      if (data.exchangeUniversity !== baseline.exchangeUniversity) {
+        patch.exchangeUniversity =
+          data.universityId === 'EXCHANGE' && data.exchangeUniversity.trim()
+            ? data.exchangeUniversity.trim()
+            : null;
       }
       if (data.graduationYear !== baseline.graduationYear) {
         patch.graduationYear = data.graduationYear ? Number(data.graduationYear) : null;
@@ -437,6 +446,7 @@ export function SettingsView() {
                 <ProfileSection
                   data={data}
                   universityLocked={baseline.isVerified && Boolean(baseline.universityId)}
+                  nameLocked={baseline.isVerified}
                   onChange={patch}
                   onAvatarChange={(avatarUrl) => {
                     // Already persisted by the upload - move the baseline too, so
@@ -528,6 +538,7 @@ export function SettingsView() {
 function ProfileSection({
   data,
   universityLocked,
+  nameLocked,
   onChange,
   onAvatarChange,
 }: {
@@ -538,6 +549,8 @@ function ProfileSection({
    * older signup) can always add one.
    */
   universityLocked: boolean;
+  /** Verified accounts keep the legal name from their verified ID card. */
+  nameLocked: boolean;
   onChange: (patch: Partial<SettingsData>) => void;
   onAvatarChange: (avatarUrl: string | null) => void;
 }) {
@@ -618,7 +631,7 @@ function ProfileSection({
               const nextUni = e.target.value;
               onChange({
                 universityId: nextUni,
-                ...(nextUni !== 'EXCHANGE' ? { exchangeCountry: '' } : {}),
+                ...(nextUni !== 'EXCHANGE' ? { exchangeCountry: '', exchangeUniversity: '' } : {}),
               });
             }}
             className="input appearance-none disabled:cursor-not-allowed disabled:opacity-70"
@@ -630,21 +643,34 @@ function ProfileSection({
             </option>
             {UNIVERSITIES.map((uni) => (
               <option key={uni.id} value={uni.id}>
-                {uni.id === 'EXCHANGE' ? uni.en : `${uni.id} — ${uni.az}`}
+                {uni.id === 'EXCHANGE' ? 'International' : `${uni.id} — ${uni.az}`}
               </option>
             ))}
           </select>
         </Row>
 
         {data.universityId === 'EXCHANGE' && (
-          <Row label={t('auth.register.country')} htmlFor="exchangeCountry">
-            <CountrySelect
-              id="exchangeCountry"
-              value={data.exchangeCountry}
-              disabled={universityLocked}
-              onChange={(code) => onChange({ exchangeCountry: code })}
-            />
-          </Row>
+          <>
+            <Row label={t('auth.register.country')} htmlFor="exchangeCountry">
+              <CountrySelect
+                id="exchangeCountry"
+                value={data.exchangeCountry}
+                disabled={universityLocked}
+                onChange={(code) => onChange({ exchangeCountry: code })}
+              />
+            </Row>
+            <Row label={t('auth.register.internationalUniversity')} htmlFor="exchangeUniversity">
+              <input
+                id="exchangeUniversity"
+                value={data.exchangeUniversity}
+                disabled={universityLocked}
+                maxLength={120}
+                onChange={(e) => onChange({ exchangeUniversity: e.target.value })}
+                placeholder={t('auth.register.internationalUniversityPlaceholder')}
+                className="input disabled:cursor-not-allowed disabled:opacity-70"
+              />
+            </Row>
+          </>
         )}
 
         <Row label={t('auth.register.graduationDate')} htmlFor="gradYear">
@@ -676,14 +702,15 @@ function ProfileSection({
             here with an explicit warning rather than silently among the rest. */}
         <Row
           label={t('settings.privacy.realName')}
-          hint={t('settings.privacy.realNameHint')}
+          hint={nameLocked ? t('settings.privacy.nameLocked') : t('settings.privacy.realNameHint')}
           htmlFor="fullName"
         >
           <input
             id="fullName"
             value={data.fullName}
+            disabled={nameLocked}
             onChange={(e) => onChange({ fullName: e.target.value })}
-            className="input"
+            className="input disabled:cursor-not-allowed disabled:opacity-60"
           />
         </Row>
       </Card>

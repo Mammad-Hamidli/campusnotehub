@@ -50,8 +50,10 @@ const STATE_TTL_MS = 10 * 60_000;
  * link     - attach Google sign-in to the signed-in account
  * calendar - a mentor granting Google Calendar access for Meet rooms; the
  *            callback stores a refresh token instead of signing anyone in
+ * contacts - a user granting read-only Google Contacts access for automatic
+ *            contact matching; stores a sealed refresh token and syncs
  */
-export type OAuthIntent = 'login' | 'link' | 'calendar';
+export type OAuthIntent = 'login' | 'link' | 'calendar' | 'contacts';
 
 export type OAuthState = {
   provider: ProviderId;

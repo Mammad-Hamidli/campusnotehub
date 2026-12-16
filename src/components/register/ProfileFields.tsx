@@ -113,7 +113,7 @@ export function ProfileFields({
             const nextUni = e.target.value;
             onChange({
               universityId: nextUni,
-              ...(nextUni !== 'EXCHANGE' ? { exchangeCountry: '' } : {}),
+              ...(nextUni !== 'EXCHANGE' ? { exchangeCountry: '', exchangeUniversity: '' } : {}),
             });
             onUniversityPicked?.();
           }}
@@ -131,18 +131,38 @@ export function ProfileFields({
       </Field>}
 
       {showUniversity && value.universityId === 'EXCHANGE' && (
-        <Field
-          id="exchangeCountry"
-          label={t('auth.register.country')}
-          error={errors.exchangeCountry && t(errors.exchangeCountry)}
-        >
-          <CountrySelect
+        <>
+          <Field
             id="exchangeCountry"
-            value={value.exchangeCountry}
-            onChange={(code) => onChange({ exchangeCountry: code })}
-            hasError={!!errors.exchangeCountry}
-          />
-        </Field>
+            label={t('auth.register.country')}
+            error={errors.exchangeCountry && t(errors.exchangeCountry)}
+          >
+            <CountrySelect
+              id="exchangeCountry"
+              value={value.exchangeCountry}
+              onChange={(code) => onChange({ exchangeCountry: code })}
+              hasError={!!errors.exchangeCountry}
+            />
+          </Field>
+          <Field
+            id="exchangeUniversity"
+            label={t('auth.register.internationalUniversity')}
+            error={errors.exchangeUniversity && t(errors.exchangeUniversity)}
+          >
+            <input
+              id="exchangeUniversity"
+              name="exchangeUniversity"
+              type="text"
+              required
+              aria-required="true"
+              maxLength={120}
+              value={value.exchangeUniversity}
+              onChange={(e) => onChange({ exchangeUniversity: e.target.value })}
+              placeholder={t('auth.register.internationalUniversityPlaceholder')}
+              className={inputClass(!!errors.exchangeUniversity)}
+            />
+          </Field>
+        </>
       )}
 
       {showEmail && (
@@ -175,7 +195,7 @@ export function ProfileFields({
         <Field
           id="phone"
           label={t('auth.register.phone')}
-          hint={t('auth.register.phoneHint')}
+          hint={value.universityId === 'EXCHANGE' ? t('auth.register.phoneHintExchange') : t('auth.register.phoneHint')}
           error={errors.phone && t(errors.phone)}
         >
           <div className="relative">

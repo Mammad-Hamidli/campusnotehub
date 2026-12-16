@@ -18,7 +18,12 @@ const OFFLINE_HTML = '<!doctype html><html><head><meta charset="utf-8"><meta nam
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
-  event.waitUntil(caches.open(CACHE).then((c) => c.put('/__offline', new Response(OFFLINE_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))));
+  event.waitUntil(
+    caches.open(CACHE).then(async (c) => {
+      await c.put('/__offline', new Response(OFFLINE_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+      await c.add('/icons/icon-192.png').catch(() => {});
+    }),
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -41,6 +46,13 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (url.origin === self.location.origin && url.pathname === '/icons/icon-192.png') {
+    event.respondWith(
+      caches.match('/icons/icon-192.png').then((cached) => cached || fetch(event.request)),
+    );
+    return;
+  }
   if (event.request.mode !== 'navigate') return;
   event.respondWith(fetch(event.request).catch(async () => (await caches.match('/__offline')) || Response.error()));
 });

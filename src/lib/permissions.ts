@@ -77,7 +77,7 @@ export type Viewer = {
  * mentorship. Notes are free, so sharing one is a social act like posting;
  * uploads are still moderated before they are listed.
  */
-const REQUIRES_VERIFICATION: ReadonlySet<Capability> = new Set(['mentors:book', 'mentors:offer']);
+const REQUIRES_VERIFICATION: ReadonlySet<Capability> = new Set(['mentors:book', 'mentors:offer', 'messages:send']);
 
 /**
  * Capabilities that survive even a suspended (frozen) account.

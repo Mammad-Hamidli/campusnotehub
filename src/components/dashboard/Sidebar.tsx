@@ -481,7 +481,7 @@ export function Sidebar({
         </div>
       </div>
 
-      {tabBar}
+      {!hideBottomBar && tabBar}
 
       {/* Desktop rail. Header and account block are pinned (shrink-0) and only
           the middle scrolls, so the profile block stays put however long the

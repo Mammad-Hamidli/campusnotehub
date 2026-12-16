@@ -37,6 +37,22 @@ export async function resolvePushActivationState(): Promise<PushActivationState>
   const sub = await getCurrentPushSubscription().catch(() => null);
   if (sub) return 'enabled';
 
+  // If permission was already granted (e.g. before a logout that cleared browser
+  // storage / SW registration), check the server subscription record and silently
+  // re-register in the background so the user is never prompted to activate again.
+  try {
+    const res = await fetch('/api/push/subscribe', { cache: 'no-store' });
+    if (res.ok) {
+      const data = (await res.json()) as { subscribed?: boolean };
+      if (data.subscribed) {
+        void subscribeToPush();
+        return 'enabled';
+      }
+    }
+  } catch {
+    // Ignore transient network errors and fall through.
+  }
+
   const hasVapid = Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim());
   if (hasVapid && process.env.NODE_ENV === 'production') return 'enable';
   return 'enabled';
@@ -69,10 +85,12 @@ export function usePushStatus(active = true) {
 
     window.addEventListener(PUSH_STATUS_EVENT, onChange);
     document.addEventListener('visibilitychange', onVisible);
+    navigator.serviceWorker?.addEventListener('controllerchange', onChange);
     return () => {
       cancelled = true;
       window.removeEventListener(PUSH_STATUS_EVENT, onChange);
       document.removeEventListener('visibilitychange', onVisible);
+      navigator.serviceWorker?.removeEventListener('controllerchange', onChange);
     };
   }, [active]);
 

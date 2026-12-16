@@ -84,9 +84,9 @@ export function ImageLightbox({
           onClose();
         }}
         aria-label={t('common.close')}
-        className={`absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 ${chromeVisibility}`}
+        className={`absolute right-6 top-[max(1.75rem,calc(env(safe-area-inset-top,0px)+1rem))] z-10 flex h-11 w-11 items-center justify-center rounded-full bg-black/55 text-white ring-1 ring-white/25 transition hover:bg-black/75 sm:right-8 sm:top-8 ${chromeVisibility}`}
       >
-        <X className="h-5 w-5" aria-hidden="true" />
+        <X className="h-6 w-6" aria-hidden="true" />
       </button>
 
       {hasPrev && (

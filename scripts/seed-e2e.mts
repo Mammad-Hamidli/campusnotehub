@@ -53,7 +53,7 @@ import { base32Decode } from '../src/lib/auth/totp';
 const E2E_TOTP_DEFAULT = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 
 const db = adminDb();
-const PASSWORD = process.env.E2E_PASSWORD ?? 'UniPathTest2026!';
+const PASSWORD = process.env.E2E_PASSWORD ?? 'CampusNoteHubTest2026!';
 
 const PEOPLE: {
   email: string;

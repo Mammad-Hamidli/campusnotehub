@@ -187,7 +187,9 @@
       "country": "Страна",
       "countryPlaceholder": "Выберите или найдите страну...",
       "noCountryMatch": "Страна не найдена",
-      "phoneHintExchange": "Международный мобильный номер для студентов по обмену (напр. +90 555 123 45 67)."
+      "phoneHintExchange": "Международный мобильный номер для иностранных (International) студентов (напр. +90 555 123 45 67).",
+      "internationalUniversity": "Название университета",
+      "internationalUniversityPlaceholder": "Введите название вашего университета..."
     },
     "login": {
       "title": "С возвращением",
@@ -2023,6 +2025,7 @@
       "note": "Ваш никнейм всегда публичен — без него платформа не работает.",
       "realName": "Имя и фамилия",
       "realNameHint": "Имя из удостоверения личности",
+      "nameLocked": "Подтверждённое имя и фамилия не могут быть изменены.",
       "email": "Электронная почта",
       "phone": "Номер телефона",
       "university": "Университет",
@@ -2546,7 +2549,17 @@
     "contactsIosHint": "Safari на iPhone не даёт прямого доступа к контактам. Импортируйте файл .vcf или .csv из Контактов или введите вручную ниже.",
     "contactsUploadFile": "Импортировать .vcf или .csv",
     "findMatches": "Найти совпадения",
-    "contactsSynced": "Найдено совпадений: {count}."
+    "contactsSynced": "Найдено совпадений: {count}.",
+    "googleContactsConnect": "Автосинхр. Google",
+    "googleContactsReconnectBtn": "Переподключить Google",
+    "googleContactsConnected": "Автосинхронизация Google Контактов включена.",
+    "googleContactsDisconnected": "Google Контакты отключены.",
+    "googleContactsScopeMissing": "Разрешение на доступ к Google Контактам не предоставлено.",
+    "googleContactsReconnect": "Срок доступа к Google Контактам истёк. Подключите заново.",
+    "googleContactsAutoBadge": "Автосинхр. вкл.",
+    "googleContactsAutoBadgeAccount": "Авто · {account}",
+    "googleContactsRefresh": "Обновить контакты Google сейчас",
+    "googleContactsDisconnect": "Отключить Google Контакты"
   },
   "pwa": {
     "install": "Установить приложение",

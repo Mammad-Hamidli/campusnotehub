@@ -18,6 +18,10 @@ import { isPubliclyVisible, visibleAvatar, visibleTo } from '@/lib/profile/visib
 import { visibilityRelationshipsFor } from '@/lib/profile/visibility.server';
 import { clientIp, rateLimit } from '@/lib/security/ratelimit';
 import { nearestNeighbourhood } from '@/lib/location/reverse-geocode';
+import { afterResponse } from '@/lib/after-response';
+import { findContactsLink } from '@/lib/firebase/repositories/contactsLinks';
+import { syncGoogleContactsForUser } from '@/lib/contacts/match.server';
+import { providerConfig } from '@/lib/auth/oauth/providers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -108,8 +112,22 @@ export async function GET(request: NextRequest) {
   const rate = await rateLimit('search', { userId, ip: clientIp(request.headers) });
   if (!rate.ok) return NextResponse.json({ error: 'errors.rateLimited' }, { status: 429 });
 
-  const [me, myFollowing] = await Promise.all([findUserById(userId), followingIds(userId)]);
+  const [me, myFollowing, contactsLink] = await Promise.all([
+    findUserById(userId),
+    followingIds(userId),
+    findContactsLink(userId),
+  ]);
   if (!me) return NextResponse.json({ error: 'errors.sessionExpired' }, { status: 401 });
+
+  const AUTO_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
+  if (
+    contactsLink?.status === 'ACTIVE' &&
+    (!contactsLink.lastSyncedAt || Date.now() - contactsLink.lastSyncedAt.getTime() > AUTO_SYNC_INTERVAL_MS)
+  ) {
+    afterResponse('google-contacts-auto-sync', () =>
+      syncGoogleContactsForUser(userId, viewer).catch(() => {}),
+    );
+  }
 
   const followingSet = new Set(myFollowing);
   const viewerShowLocation = me.showLocation !== false;
@@ -166,6 +184,13 @@ export async function GET(request: NextRequest) {
       viewerHasLocation,
       viewerLocationCity: viewerShowLocation ? (me.locationCity ?? null) : null,
       contactsSynced: Array.isArray(me.contactMatchIds),
+      googleContacts: {
+        available: providerConfig('google') !== null,
+        connected: contactsLink?.status === 'ACTIVE',
+        status: contactsLink?.status ?? null,
+        accountHint: contactsLink?.accountHint ?? null,
+        lastSyncedAt: contactsLink?.lastSyncedAt ? contactsLink.lastSyncedAt.toISOString() : null,
+      },
     },
     { headers: { 'Cache-Control': 'no-store' } },
   );

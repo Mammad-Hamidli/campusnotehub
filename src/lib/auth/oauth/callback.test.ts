@@ -138,6 +138,15 @@ vi.mock('@/lib/google/calendar', () => ({
 vi.mock('@/lib/mentors/meeting', () => ({
   provisionWaitingMeetings: (...a: unknown[]) => provisionWaitingMeetings(...(a as [])),
 }));
+vi.mock('@/lib/firebase/repositories/contactsLinks', () => ({
+  saveContactsLink: async () => ({ replacedToken: null }),
+}));
+vi.mock('@/lib/google/contacts', () => ({
+  CONTACTS_SCOPE: 'https://www.googleapis.com/auth/contacts.readonly',
+}));
+vi.mock('@/lib/contacts/match.server', () => ({
+  syncGoogleContactsForUser: async () => [],
+}));
 vi.mock('@/lib/email/send', () => ({ sendEmailAsync: (...a: unknown[]) => sendEmailAsync(...a) }));
 vi.mock('@/lib/auth/complete-login', () => ({ completeLogin: (p: never) => completeLogin(p) }));
 vi.mock('@/lib/auth/quick-signup', () => ({ createQuickAccount: (p: ProviderProfile) => createQuickAccount(p) }));

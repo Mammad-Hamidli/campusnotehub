@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useT } from '@/lib/i18n/LocaleProvider';
-import { ArrowUp, Bell, Plus, X } from 'lucide-react';
+import { ArrowUp, Bell, Plus, Search, X } from 'lucide-react';
 import {
   NOTIFICATIONS_EVENT,
   useLiveNotifications,
@@ -150,7 +150,11 @@ export function DashboardShell({
   const [feedAd, setFeedAd] = useState<FeedAd | null>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [loading, setLoading] = useState(true);
-  const [universities, setUniversities] = useState<{ id: string; code: string }[]>([]);
+  const [universities, setUniversities] = useState<
+    { id: string; code: string; nameAz?: string; nameEn?: string; nameRu?: string }[]
+  >([]);
+  const [uniSearchOpen, setUniSearchOpen] = useState(false);
+  const [uniSearchQuery, setUniSearchQuery] = useState('');
   const [activity, setActivity] = useState<FeedActivityItem[]>([]);
   const [seenFilterAt, setSeenFilterAt] = useState<Record<string, number>>({});
   const [seenStoryAt, setSeenStoryAt] = useState<Record<string, number>>({});
@@ -216,7 +220,9 @@ export function DashboardShell({
    */
   useEffect(() => {
     let active = true;
-    fetchWithSwr<{ universities: { id: string; code: string }[] }>({
+    fetchWithSwr<{
+      universities: { id: string; code: string; nameAz?: string; nameEn?: string; nameRu?: string }[];
+    }>({
       key: 'universities:active',
       scope: 'public',
       ttlMs: 10 * 60_000,
@@ -224,14 +230,16 @@ export function DashboardShell({
       fetcher: async () => {
         const response = await fetch('/api/universities');
         if (!response.ok) throw new Error(String(response.status));
-        return (await response.json()) as { universities: { id: string; code: string }[] };
+        return (await response.json()) as {
+          universities: { id: string; code: string; nameAz?: string; nameEn?: string; nameRu?: string }[];
+        };
       },
       onUpdate: (data) => {
-        if (active) setUniversities(data.universities.map((u) => ({ id: u.id, code: u.code })));
+        if (active) setUniversities(data.universities);
       },
     })
       .then((data) => {
-        if (active) setUniversities(data.universities.map((u) => ({ id: u.id, code: u.code })));
+        if (active) setUniversities(data.universities);
       })
       .catch(() => {});
 
@@ -757,7 +765,7 @@ export function DashboardShell({
     <div className="flex min-h-dvh w-full max-w-full flex-col overflow-x-clip bg-transparent lg:flex-row">
       <Sidebar
         active={tab}
-        hideBottomBar={tab === 'feed' && bottomBarHidden}
+        hideBottomBar={(tab === 'feed' && bottomBarHidden) || (tab === 'messages' && Boolean(chatPeer))}
         onSelect={(next) => {
           setTab(next);
           // Any tab choice, Feed included, means "not this one post any more".
@@ -767,7 +775,14 @@ export function DashboardShell({
       />
 
       {/* Bottom padding below lg clears the Sidebar's fixed tab bar (h-16 + safe area). */}
-      <main id="main" className="w-full min-w-0 max-w-full flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+      <main
+        id="main"
+        className={`w-full min-w-0 max-w-full flex-1 lg:pb-0 ${
+          tab === 'messages' && Boolean(chatPeer)
+            ? 'pb-0'
+            : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))]'
+        }`}
+      >
         {/* Slim desktop top header with notification bell + unread badge */}
         <header className="sticky top-0 z-30 hidden h-16 items-center justify-end gap-2 border-b border-edge bg-canvas/85 px-6 pt-2 backdrop-blur-xl lg:flex lg:px-10">
           <Link
@@ -875,46 +890,141 @@ export function DashboardShell({
                   )}
 
                   {/* Filter pills. Horizontally scrollable with headroom for top badges. */}
-                  <div
-                    className="flex gap-2 overflow-x-auto px-4 pb-1.5 pt-2.5 md:-mx-1 md:px-1"
-                    role="group"
-                    aria-label={t('notes.filters.university')}
-                  >
-                    {['all', 'friends', 'following', ...universities.map((u) => u.code)].map((option) => {
-                      const active = option === filter;
-                      const badgeCount = !active ? (filterBadgeCounts[option] ?? 0) : 0;
-                      const label =
-                        option === 'all'
-                          ? t('feed.filters.all')
-                          : option === 'friends'
-                            ? t('feed.filters.onlyFriends')
-                            : option === 'following'
-                              ? t('feed.filters.onlyFollowings')
-                              : option;
-                      return (
-                        <button
-                          key={option}
-                          type="button"
-                          onClick={() => selectFilter(option)}
-                          aria-pressed={active}
-                          className={`relative shrink-0 rounded-full px-3.5 py-1.5 text-sm transition-colors duration-150 ${
-                            active
-                              ? 'is-marked'
-                              : 'border border-edge bg-surface text-fg-muted hover:bg-surface-muted hover:text-fg'
-                          }`}
-                        >
-                          <span>{label}</span>
-                          {badgeCount > 0 && (
-                            <span
-                              className="pointer-events-none absolute -right-1 -top-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold leading-none text-white shadow-sm ring-2 ring-canvas"
-                              aria-hidden="true"
-                            >
-                              {badgeCount > 99 ? '99+' : badgeCount}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
+                  <div className="space-y-2">
+                    <div
+                      className="flex items-center gap-2 overflow-x-auto px-4 pb-1.5 pt-2.5 md:-mx-1 md:px-1"
+                      role="group"
+                      aria-label={t('notes.filters.university')}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUniSearchOpen((v) => !v);
+                          setUniSearchQuery('');
+                        }}
+                        aria-label={t('search.selectUniversity')}
+                        aria-expanded={uniSearchOpen}
+                        className={`flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full border transition-colors duration-150 ${
+                          uniSearchOpen
+                            ? 'is-marked border-transparent'
+                            : 'border-edge bg-surface text-fg-muted hover:bg-surface-muted hover:text-fg'
+                        }`}
+                      >
+                        <Search className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      {['all', 'friends', 'following', ...universities.map((u) => u.code)].map((option) => {
+                        const active = option === filter;
+                        const badgeCount = !active ? (filterBadgeCounts[option] ?? 0) : 0;
+                        const label =
+                          option === 'all'
+                            ? t('feed.filters.all')
+                            : option === 'friends'
+                              ? t('feed.filters.onlyFriends')
+                              : option === 'following'
+                                ? t('feed.filters.onlyFollowings')
+                                : option === 'EXCHANGE'
+                                  ? 'International'
+                                  : option;
+                        return (
+                          <button
+                            key={option}
+                            type="button"
+                            onClick={() => selectFilter(option)}
+                            aria-pressed={active}
+                            className={`relative shrink-0 rounded-full px-3.5 py-1.5 text-sm transition-colors duration-150 ${
+                              active
+                                ? 'is-marked'
+                                : 'border border-edge bg-surface text-fg-muted hover:bg-surface-muted hover:text-fg'
+                            }`}
+                          >
+                            <span>{label}</span>
+                            {badgeCount > 0 && (
+                              <span
+                                className="pointer-events-none absolute -right-1 -top-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold leading-none text-white shadow-sm ring-2 ring-canvas"
+                                aria-hidden="true"
+                              >
+                                {badgeCount > 99 ? '99+' : badgeCount}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {uniSearchOpen && (
+                      <div className="px-4 md:px-0">
+                        <div className="card p-2.5 shadow-sm">
+                          <div className="relative flex items-center">
+                            <Search className="pointer-events-none absolute left-3 h-4 w-4 text-fg-subtle" aria-hidden="true" />
+                            <input
+                              type="text"
+                              autoFocus
+                              value={uniSearchQuery}
+                              onChange={(e) => setUniSearchQuery(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  setUniSearchOpen(false);
+                                  setUniSearchQuery('');
+                                }
+                              }}
+                              placeholder={t('search.selectUniversity')}
+                              className="input h-9 w-full pl-9 pr-8 text-sm"
+                            />
+                            {uniSearchQuery && (
+                              <button
+                                type="button"
+                                onClick={() => setUniSearchQuery('')}
+                                aria-label={t('common.close')}
+                                className="absolute right-2 rounded-full p-1 text-fg-subtle hover:text-fg"
+                              >
+                                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                          <div className="mt-2 flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">
+                            {universities
+                              .filter((u) => {
+                                const q = uniSearchQuery.trim().toLowerCase();
+                                if (!q) return true;
+                                const code = u.code === 'EXCHANGE' ? 'international' : u.code.toLowerCase();
+                                return (
+                                  code.includes(q) ||
+                                  u.code.toLowerCase().includes(q) ||
+                                  (u.nameAz ?? '').toLowerCase().includes(q) ||
+                                  (u.nameEn ?? '').toLowerCase().includes(q) ||
+                                  (u.nameRu ?? '').toLowerCase().includes(q)
+                                );
+                              })
+                              .map((u) => {
+                                const displayCode = u.code === 'EXCHANGE' ? 'International' : u.code;
+                                const displayName = u.nameEn || u.nameAz || '';
+                                const active = filter === u.code;
+                                return (
+                                  <button
+                                    key={u.id}
+                                    type="button"
+                                    onClick={() => {
+                                      selectFilter(u.code);
+                                      setUniSearchOpen(false);
+                                      setUniSearchQuery('');
+                                    }}
+                                    className={`rounded-full px-3 py-1 text-xs transition ${
+                                      active
+                                        ? 'is-marked'
+                                        : 'border border-edge bg-surface-muted text-fg hover:bg-surface-inset'
+                                    }`}
+                                  >
+                                    <span className="font-semibold">{displayCode}</span>
+                                    {displayName && displayCode !== displayName && (
+                                      <span className="ml-1 opacity-75">· {displayName}</span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {feedSwitching ? (
@@ -1064,17 +1174,17 @@ export function DashboardShell({
           role="dialog"
           aria-modal="true"
           aria-label={t('feed.newPost')}
-          className="fixed inset-0 z-[80] flex w-full flex-col bg-canvas md:hidden"
+          className="fixed inset-0 z-[80] flex w-full flex-col overflow-x-hidden bg-canvas md:hidden"
         >
-          <div className="flex items-center justify-between border-b border-edge px-4 py-3">
+          <div className="flex shrink-0 items-center justify-between border-b border-edge px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
             <h2 className="text-base font-semibold text-fg">{t('feed.newPost')}</h2>
             <button
               type="button"
               onClick={() => setMobileComposerOpen(false)}
               aria-label={t('common.close')}
-              className="rounded-full p-1.5 text-fg-subtle hover:bg-surface-muted hover:text-fg"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FACC15] text-white shadow-sm transition hover:bg-[#F59E0B] active:scale-95"
             >
-              <X className="h-5 w-5" aria-hidden="true" />
+              <X className="h-6 w-6" strokeWidth={2.5} aria-hidden="true" />
             </button>
           </div>
           <div className="w-full flex-1 overflow-y-auto p-4">

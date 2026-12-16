@@ -483,3 +483,8 @@
     bottom: calc(4.75rem + env(safe-area-inset-bottom));
   }
 }
+
+/* Hide SSR splash synchronously when already shown in the current tab. */
+html.cnh-splash-skip #cnh-app-splash {
+  display: none !important;
+}

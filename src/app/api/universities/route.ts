@@ -20,7 +20,9 @@ export async function GET() {
     {
       universities: rows
         .map((u) => ({ id: u.id, code: u.code, nameAz: u.nameAz, nameEn: u.nameEn, nameRu: u.nameRu }))
-        .sort((a, b) => a.code.localeCompare(b.code)),
+        .sort((a, b) =>
+          a.code === 'EXCHANGE' ? -1 : b.code === 'EXCHANGE' ? 1 : a.code.localeCompare(b.code),
+        ),
     },
     { headers: { 'Cache-Control': 'no-store' } },
   );

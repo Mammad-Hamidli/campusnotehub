@@ -99,7 +99,10 @@ export function RegisterForm({ providers }: { providers: string[] }) {
           nickname: form.nickname.trim(),
           universityId: form.universityId,
           ...(form.universityId === 'EXCHANGE' && form.exchangeCountry
-            ? { exchangeCountry: form.exchangeCountry }
+            ? {
+                exchangeCountry: form.exchangeCountry,
+                exchangeUniversity: form.exchangeUniversity.trim(),
+              }
             : {}),
           email: form.email.trim().toLowerCase(),
           phone: normalizePhone(form.phone, true) ?? '',

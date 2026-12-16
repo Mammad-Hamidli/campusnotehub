@@ -24,6 +24,7 @@ export type University = {
 };
 
 export const UNIVERSITIES: University[] = [
+  { id: 'EXCHANGE', az: 'International', en: 'International', ru: 'International', domains: [] },
   {
     id: 'BDU',
     az: 'Bakı Dövlət Universiteti',
@@ -180,7 +181,6 @@ export const UNIVERSITIES: University[] = [
   { id: 'AKU', az: 'Azərbaycan Kooperasiya Universiteti', en: 'Azerbaijan Cooperation University', ru: 'Азербайджанский университет кооперации', domains: ['aku.edu.az'] },
   { id: 'BBU', az: 'Bakı Biznes Universiteti', en: 'Baku Business University', ru: 'Бакинский университет бизнеса', domains: ['bbu.edu.az'] },
   { id: 'AEMSMA', az: 'Azərbaycan Əmək və Sosial Münasibətlər Akademiyası', en: 'Azerbaijan Academy of Labour and Social Relations', ru: 'Азербайджанская академия труда и социальных отношений', domains: [] },
-  { id: 'EXCHANGE', az: 'Mübadilə (Exchange)', en: 'Exchange', ru: 'Обмен (Exchange)', domains: [] },
 ];
 
 /**

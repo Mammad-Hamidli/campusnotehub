@@ -72,6 +72,7 @@ type Me = {
   showPhone: string;
   showProfileViews?: boolean;
   exchangeCountry?: string | null;
+  exchangeUniversity?: string | null;
   university: { code: string; nameEn: string; city: string | null } | null;
   faculty: { nameEn: string } | null;
   facultyLabel?: string | null;
@@ -423,7 +424,11 @@ export function ProfileView({
     '—',
   );
   const resolvedFaculty = cleanProfilePart(me.facultyLabel) ?? cleanProfilePart(me.faculty?.nameEn) ?? '—';
-  const resolvedUniversity = cleanProfilePart(me.university?.nameEn) ?? cleanProfilePart(me.university?.code) ?? '—';
+  const resolvedUniversity =
+    cleanProfilePart(me.exchangeUniversity) ??
+    cleanProfilePart(me.university?.nameEn) ??
+    cleanProfilePart(me.university?.code) ??
+    '—';
 
   return (
     <div
@@ -446,6 +451,33 @@ export function ProfileView({
         )}
         <ProfileMoreMenu role={me.role} onOpenSaved={onOpenSaved} />
       </div>
+
+      {!me.isVerified && (
+        <div className="card mb-4 flex flex-wrap items-center justify-between gap-3 border-warn/40 bg-warn/10 p-4">
+          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warn-fg" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-fg">
+                {me.verificationStatus === 'PROCESSING' || me.verificationStatus === 'NEEDS_REVIEW'
+                  ? t('verification.prompt.reviewTitle')
+                  : t('verification.prompt.title')}
+              </p>
+              <p className="mt-0.5 text-xs text-fg-muted">
+                {me.verificationStatus === 'REJECTED'
+                  ? t('verification.prompt.rejectedBody')
+                  : me.verificationStatus === 'PROCESSING' || me.verificationStatus === 'NEEDS_REVIEW'
+                    ? t('verification.prompt.reviewBody')
+                    : t('verification.prompt.body')}
+              </p>
+            </div>
+          </div>
+          {me.verificationStatus !== 'PROCESSING' && me.verificationStatus !== 'NEEDS_REVIEW' && (
+            <Link href="/settings?tab=verification" className="btn-primary shrink-0 text-xs">
+              {t('verification.prompt.cta')}
+            </Link>
+          )}
+        </div>
+      )}
 
       <header className="card overflow-hidden">
         {/* Cover banner with warm golden gradient fallback and owner controls */}
@@ -609,15 +641,7 @@ export function ProfileView({
         onConfirm={uploadCroppedCover}
       />
 
-      {!me.isVerified && (
-        <div className="card mt-3 flex items-start gap-2 border-warn/40 bg-warn/5 p-3">
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warn-fg" aria-hidden="true" />
-          <p className="text-sm text-fg-muted">
-            {t('profile.unverified')}{' '}
-            <span className="font-mono text-2xs">{me.verificationStatus}</span>
-          </p>
-        </div>
-      )}
+
 
       <ConnectionsModal
         nickname={me.nickname}

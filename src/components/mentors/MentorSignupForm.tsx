@@ -113,7 +113,10 @@ export function MentorSignupForm() {
           // Left out rather than sent empty: '' is not a university code.
           ...(mentorType !== 'COURSE' && form.universityId ? { universityId: form.universityId } : {}),
           ...(mentorType !== 'COURSE' && form.universityId === 'EXCHANGE' && form.exchangeCountry
-            ? { exchangeCountry: form.exchangeCountry }
+            ? {
+                exchangeCountry: form.exchangeCountry,
+                exchangeUniversity: form.exchangeUniversity.trim(),
+              }
             : {}),
           email: (mentorType === 'COURSE' ? courseEmail : form.email).trim().toLowerCase(),
           // E.164; validateProfile() has already refused anything unparseable.

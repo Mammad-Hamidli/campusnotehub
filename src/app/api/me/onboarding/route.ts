@@ -99,6 +99,7 @@ export async function POST(request: NextRequest) {
     nickname: input.nickname,
     universityId: university.id,
     exchangeCountry: input.universityId === 'EXCHANGE' ? (input.exchangeCountry ?? null) : null,
+    exchangeUniversity: input.universityId === 'EXCHANGE' ? (input.exchangeUniversity ?? null) : null,
     phone: { value: input.phone, hash: hashPhone(input.phone) },
     passwordHash: await hashPassword(input.password),
     email: needsEmail && input.email ? { value: input.email, hash: hashEmail(input.email) } : undefined,

@@ -299,6 +299,7 @@ export async function passwordSignup(request: NextRequest, track: SignupTrack): 
         locale: input.locale,
         universityId: university?.id ?? null,
         exchangeCountry: input.universityId === 'EXCHANGE' ? (input.exchangeCountry ?? null) : null,
+        exchangeUniversity: input.universityId === 'EXCHANGE' ? (input.exchangeUniversity ?? null) : null,
         verificationStatus: VerificationStatus.UNVERIFIED,
         createdAt: now,
         updatedAt: now,

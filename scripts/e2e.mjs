@@ -16,7 +16,7 @@ import { createHmac } from 'node:crypto';
 import { chromium } from 'playwright';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:3000';
-const PW = process.env.E2E_PASSWORD ?? 'UniPathTest2026!';
+const PW = process.env.E2E_PASSWORD ?? 'CampusNoteHubTest2026!';
 
 /**
  * Refuses to create test accounts in the live project. This script (and the
@@ -41,7 +41,7 @@ const ACCOUNTS = {
   // it the admin groups stop at the code prompt and fail with a clear message.
   admin: {
     email: process.env.E2E_ADMIN_EMAIL ?? 'aysel.dev01@ada.edu.az',
-    password: process.env.E2E_ADMIN_PASSWORD ?? 'UniPathAdmin2026!',
+    password: process.env.E2E_ADMIN_PASSWORD ?? 'CampusNoteHubAdmin2026!',
     totpSecret: process.env.E2E_ADMIN_TOTP_SECRET,
   },
   student: { email: 'e2e.student@ada.edu.az', password: PW },

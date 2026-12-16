@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Contact, Loader2, MapPin, Navigation, ShieldOff, Upload, X } from 'lucide-react';
+import { CheckCircle2, Contact, Loader2, MapPin, Navigation, RefreshCw, ShieldOff, Unlink, Upload, X } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
 import { UserAvatar } from '@/components/ui/UserAvatar';
@@ -33,6 +33,13 @@ type RecommendationsResponse = {
   viewerHasLocation: boolean;
   viewerLocationCity?: string | null;
   contactsSynced: boolean;
+  googleContacts?: {
+    available: boolean;
+    connected: boolean;
+    status: 'ACTIVE' | 'REVOKED' | null;
+    accountHint: string | null;
+    lastSyncedAt: string | null;
+  };
 };
 
 type ContactsManager = {
@@ -53,6 +60,7 @@ export function SearchRecommendations({
   const [loading, setLoading] = useState(true);
   const [locating, setLocating] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [manualModal, setManualModal] = useState(false);
   const [phonesText, setPhonesText] = useState('');
 
@@ -74,6 +82,24 @@ export function SearchRecommendations({
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const contactsOutcome = params.get('contacts');
+    const oauthOutcome = params.get('oauth');
+    if (contactsOutcome === 'connected') {
+      toast.success(t('search.googleContactsConnected'));
+      params.delete('contacts');
+      const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+      window.history.replaceState({}, '', next);
+    } else if (oauthOutcome === 'contacts_scope_missing') {
+      toast.error(t('search.googleContactsScopeMissing'));
+      params.delete('oauth');
+      const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+      window.history.replaceState({}, '', next);
+    }
+  }, [toast, t]);
 
   function requestGeolocation() {
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
@@ -201,6 +227,82 @@ export function SearchRecommendations({
     }
   }
 
+  async function handleConnectGoogleContacts() {
+    setGoogleBusy(true);
+    try {
+      const res = await fetch('/api/integrations/google-contacts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ returnTo: window.location.pathname }),
+      });
+      if (!res.ok) throw new Error('failed');
+      const body = (await res.json()) as { url?: string };
+      if (!body.url) throw new Error('missing url');
+      window.location.assign(body.url);
+    } catch {
+      toast.error(t('errors.generic'));
+      setGoogleBusy(false);
+    }
+  }
+
+  async function handleRefreshGoogleContacts() {
+    setGoogleBusy(true);
+    try {
+      const res = await fetch('/api/integrations/google-contacts', { method: 'PATCH' });
+      if (res.status === 409) {
+        toast.error(t('search.googleContactsReconnect'));
+        await load();
+        return;
+      }
+      if (!res.ok) throw new Error('failed');
+      const body = (await res.json()) as { contacts?: RecommendedUser[]; lastSyncedAt?: string };
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              contacts: body.contacts ?? [],
+              contactsSynced: true,
+              googleContacts: prev.googleContacts
+                ? { ...prev.googleContacts, lastSyncedAt: body.lastSyncedAt ?? new Date().toISOString() }
+                : prev.googleContacts,
+            }
+          : prev,
+      );
+      toast.success(t('search.contactsSynced', { count: body.contacts?.length ?? 0 }));
+    } catch {
+      toast.error(t('errors.generic'));
+    } finally {
+      setGoogleBusy(false);
+    }
+  }
+
+  async function handleDisconnectGoogleContacts() {
+    setGoogleBusy(true);
+    try {
+      const res = await fetch('/api/integrations/google-contacts', { method: 'DELETE' });
+      if (!res.ok) throw new Error('failed');
+      setData((prev) =>
+        prev && prev.googleContacts
+          ? {
+              ...prev,
+              googleContacts: {
+                ...prev.googleContacts,
+                connected: false,
+                status: null,
+                accountHint: null,
+                lastSyncedAt: null,
+              },
+            }
+          : prev,
+      );
+      toast.success(t('search.googleContactsDisconnected'));
+    } catch {
+      toast.error(t('errors.generic'));
+    } finally {
+      setGoogleBusy(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="space-y-4" aria-busy="true">
@@ -300,19 +402,71 @@ export function SearchRecommendations({
       {/* Row 2: From Contacts */}
       <section className="card p-4" aria-labelledby="contacts-row-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="contacts-row-title" className="flex items-center gap-1.5 text-sm font-semibold text-fg">
-            <Contact className="h-4 w-4 text-accent" aria-hidden="true" />
-            {t('search.contactsTitle')}
-          </h2>
-          <button
-            type="button"
-            onClick={() => void handleSyncContacts()}
-            disabled={syncing}
-            className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-3 py-1 text-xs font-medium text-accent transition hover:bg-surface-inset"
-          >
-            {syncing && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-            {t('search.syncContacts')}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="contacts-row-title" className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+              <Contact className="h-4 w-4 text-accent" aria-hidden="true" />
+              {t('search.contactsTitle')}
+            </h2>
+            {data.googleContacts?.connected && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2.5 py-0.5 text-2xs font-medium text-fg-muted">
+                <CheckCircle2 className="h-3 w-3 text-accent" aria-hidden="true" />
+                {data.googleContacts.accountHint
+                  ? t('search.googleContactsAutoBadgeAccount', { account: data.googleContacts.accountHint })
+                  : t('search.googleContactsAutoBadge')}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {data.googleContacts?.connected ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleRefreshGoogleContacts()}
+                  disabled={googleBusy}
+                  title={t('search.googleContactsRefresh')}
+                  aria-label={t('search.googleContactsRefresh')}
+                  className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-accent transition hover:bg-surface-inset"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${googleBusy ? 'animate-spin' : ''}`} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDisconnectGoogleContacts()}
+                  disabled={googleBusy}
+                  title={t('search.googleContactsDisconnect')}
+                  aria-label={t('search.googleContactsDisconnect')}
+                  className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-fg-muted transition hover:bg-surface-inset hover:text-fg"
+                >
+                  <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </>
+            ) : (
+              data.googleContacts?.available && (
+                <button
+                  type="button"
+                  onClick={() => void handleConnectGoogleContacts()}
+                  disabled={googleBusy}
+                  className="inline-flex items-center gap-1 rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-fg transition hover:opacity-90"
+                >
+                  {googleBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                  {t(
+                    data.googleContacts.status === 'REVOKED'
+                      ? 'search.googleContactsReconnectBtn'
+                      : 'search.googleContactsConnect',
+                  )}
+                </button>
+              )
+            )}
+            <button
+              type="button"
+              onClick={() => void handleSyncContacts()}
+              disabled={syncing}
+              className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-3 py-1 text-xs font-medium text-accent transition hover:bg-surface-inset"
+            >
+              {syncing && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+              {t('search.syncContacts')}
+            </button>
+          </div>
         </div>
 
         {data.contacts.length === 0 ? (

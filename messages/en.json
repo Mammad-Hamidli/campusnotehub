@@ -187,7 +187,9 @@
       "country": "Country",
       "countryPlaceholder": "Search or select country...",
       "noCountryMatch": "No matching country found",
-      "phoneHintExchange": "International mobile number for exchange students (e.g. +90 555 123 45 67)."
+      "phoneHintExchange": "International mobile number for international students (e.g. +90 555 123 45 67).",
+      "internationalUniversity": "University name",
+      "internationalUniversityPlaceholder": "Enter your university name..."
     },
     "login": {
       "title": "Welcome back",
@@ -2023,6 +2025,7 @@
       "note": "Your nickname is always public — the platform does not work without it.",
       "realName": "Full name",
       "realNameHint": "The name on your ID document",
+      "nameLocked": "Verified full name cannot be changed.",
       "email": "Email",
       "phone": "Phone number",
       "university": "University",
@@ -2546,7 +2549,17 @@
     "contactsIosHint": "iPhone Safari doesn't allow direct contact access. Export a .vcf or .csv file from Contacts or paste entries below.",
     "contactsUploadFile": "Import .vcf or .csv file",
     "findMatches": "Find matches",
-    "contactsSynced": "Found {count} matches."
+    "contactsSynced": "Found {count} matches.",
+    "googleContactsConnect": "Auto-sync Google",
+    "googleContactsReconnectBtn": "Reconnect Google",
+    "googleContactsConnected": "Google Contacts auto-sync enabled.",
+    "googleContactsDisconnected": "Google Contacts disconnected.",
+    "googleContactsScopeMissing": "Google Contacts permission was not granted.",
+    "googleContactsReconnect": "Google Contacts access expired. Please reconnect.",
+    "googleContactsAutoBadge": "Auto-sync on",
+    "googleContactsAutoBadgeAccount": "Auto · {account}",
+    "googleContactsRefresh": "Refresh Google contacts now",
+    "googleContactsDisconnect": "Disconnect Google Contacts"
   },
   "pwa": {
     "install": "Install the app",

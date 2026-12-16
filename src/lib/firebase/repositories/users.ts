@@ -120,6 +120,7 @@ export type UserRecord = {
   showAvatar?: string;
   /** Exchange student's home country ISO alpha-2 code (e.g. 'TR', 'DE'). */
   exchangeCountry?: string | null;
+  exchangeUniversity?: string | null;
   /** Whether location/nearby discovery is enabled (default true when absent). */
   showLocation?: boolean;
   locationLat?: number | null;
@@ -968,6 +969,7 @@ export async function completeProfile(
     nickname: string;
     universityId: string;
     exchangeCountry?: string | null;
+    exchangeUniversity?: string | null;
     phone?: { value: string; hash: string };
     /** The argon2id hash of the local password chosen at /onboarding. */
     passwordHash: string;
@@ -1038,6 +1040,7 @@ export async function completeProfile(
           nicknameLower: nextKey,
           universityId: patch.universityId,
           exchangeCountry: patch.exchangeCountry ?? null,
+          exchangeUniversity: patch.exchangeUniversity ?? null,
           ...(patch.phone ? { phone: patch.phone.value } : {}),
           ...(patch.email ? { email: patch.email.value, emailVerifiedAt: null } : {}),
           profileIncomplete: false,

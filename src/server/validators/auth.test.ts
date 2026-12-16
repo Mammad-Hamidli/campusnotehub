@@ -28,18 +28,19 @@ describe('registerSchema - the six-field student sign-up', () => {
   it('asks for nothing else - no date of birth, faculty or graduation date', () => {
     const parsed = registerSchema.safeParse(student);
     expect(parsed.success && Object.keys(parsed.data).sort()).toEqual(
-      ['acceptTerms', 'email', 'exchangeCountry', 'fullName', 'locale', 'nickname', 'phone', 'password', 'universityId'].sort(),
+      ['acceptTerms', 'email', 'exchangeCountry', 'exchangeUniversity', 'fullName', 'locale', 'nickname', 'phone', 'password', 'universityId'].sort(),
     );
   });
 
-  it('requires a country and accepts international phones for Exchange students', () => {
-    expect(fieldErrors({ ...student, universityId: 'EXCHANGE' }).exchangeCountry).toEqual([
-      'errors.fieldRequired',
-    ]);
+  it('requires a country and university name and accepts international phones for International students', () => {
+    const errs = fieldErrors({ ...student, universityId: 'EXCHANGE' });
+    expect(errs.exchangeCountry).toEqual(['errors.fieldRequired']);
+    expect(errs.exchangeUniversity).toEqual(['errors.fieldRequired']);
     const parsed = registerSchema.safeParse({
       ...student,
       universityId: 'EXCHANGE',
       exchangeCountry: 'DE',
+      exchangeUniversity: 'Technical University of Munich',
       phone: '+49 170 1234567',
     });
     expect(parsed.success).toBe(true);

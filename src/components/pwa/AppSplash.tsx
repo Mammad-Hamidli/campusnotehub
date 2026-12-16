@@ -3,28 +3,34 @@
 import { useEffect, useState } from 'react';
 
 const SPLASH_KEY = 'cnh_splash_shown';
-const SPLASH_DURATION_MS = 1100;
+const SPLASH_DURATION_MS = 950;
 
 /**
- * Full-screen code-based splash loader shown once per app/tab launch.
+ * Full-screen brand splash shown once per app/tab launch.
+ * Rendered visible by default on SSR so the app never flashes before the
+ * splash appears; an inline head script hides it before first paint on
+ * subsequent navigations in the same tab.
  */
 export function AppSplash() {
-  const [visible, setVisible] = useState(false);
+  const [done, setDone] = useState(false);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
     try {
-      if (sessionStorage.getItem(SPLASH_KEY)) return;
+      if (sessionStorage.getItem(SPLASH_KEY)) {
+        setDone(true);
+        return;
+      }
       sessionStorage.setItem(SPLASH_KEY, '1');
     } catch {
+      setDone(true);
       return;
     }
 
-    setVisible(true);
     let fadeTimer: number | undefined;
     const hideTimer = window.setTimeout(() => {
       setFading(true);
-      fadeTimer = window.setTimeout(() => setVisible(false), 300);
+      fadeTimer = window.setTimeout(() => setDone(true), 300);
     }, SPLASH_DURATION_MS);
 
     return () => {
@@ -33,27 +39,31 @@ export function AppSplash() {
     };
   }, []);
 
-  if (!visible) return null;
+  if (done) return null;
 
   return (
     <div
+      id="cnh-app-splash"
       aria-hidden="true"
       className={`fixed inset-0 z-[200] flex flex-col items-center justify-center bg-[#0B0D16] transition-opacity duration-300 ${
         fading ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(99,102,241,0.16),transparent_55%)]" />
-      <div className="relative flex flex-col items-center gap-5">
-        <div className="relative flex h-16 w-16 items-center justify-center">
-          <span className="absolute inset-0 rounded-full border-2 border-white/10" />
-          <span className="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-indigo-400 border-r-violet-400" />
-          <span className="h-3 w-3 animate-pulse rounded-full bg-indigo-400 shadow-[0_0_16px_rgba(129,140,248,0.8)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(23,63,110,0.38),transparent_60%)]" />
+      <div className="relative flex flex-col items-center gap-4">
+        <div className="relative flex h-24 w-24 items-center justify-center overflow-hidden rounded-3xl shadow-[0_12px_40px_rgba(0,0,0,0.5)] ring-1 ring-white/15">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/icon-192.png"
+            alt=""
+            width={96}
+            height={96}
+            decoding="sync"
+            fetchPriority="high"
+            className="h-full w-full object-cover"
+          />
         </div>
-        <div className="flex items-center gap-1.5">
-          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white/70 [animation-delay:-0.24s]" />
-          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white/70 [animation-delay:-0.12s]" />
-          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white/70" />
-        </div>
+        <span className="text-lg font-semibold tracking-tight text-white">CampusNoteHub</span>
       </div>
     </div>
   );

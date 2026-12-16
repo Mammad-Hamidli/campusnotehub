@@ -121,8 +121,14 @@ export const exchangeCountrySchema = z
 
 const rawPhoneInputSchema = z.string().trim().min(1, 'errors.fieldRequired').max(20);
 
+export const exchangeUniversitySchema = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/\s+/g, ' '))
+  .pipe(z.string().min(2, 'errors.fieldRequired').max(120));
+
 function validateExchangeAndPhone(
-  value: { universityId?: string; exchangeCountry?: string; phone: string },
+  value: { universityId?: string; exchangeCountry?: string; exchangeUniversity?: string; phone: string },
   ctx: z.RefinementCtx,
 ): string | null {
   const isExchange = value.universityId === 'EXCHANGE';
@@ -130,6 +136,13 @@ function validateExchangeAndPhone(
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['exchangeCountry'],
+      message: 'errors.fieldRequired',
+    });
+  }
+  if (isExchange && !value.exchangeUniversity) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['exchangeUniversity'],
       message: 'errors.fieldRequired',
     });
   }
@@ -150,6 +163,7 @@ const registerBaseSchema = z.object({
   nickname: nicknameSchema,
   universityId: universityCodeSchema,
   exchangeCountry: exchangeCountrySchema.optional(),
+  exchangeUniversity: exchangeUniversitySchema.optional(),
   email: z.string().trim().toLowerCase().email('auth.errors.emailInvalid').max(254),
   phone: rawPhoneInputSchema,
   password,
@@ -165,6 +179,7 @@ export const registerSchema = registerBaseSchema.transform((value, ctx) => {
   return {
     ...value,
     exchangeCountry: value.universityId === 'EXCHANGE' ? value.exchangeCountry : undefined,
+    exchangeUniversity: value.universityId === 'EXCHANGE' ? value.exchangeUniversity : undefined,
     phone: normalizedPhone,
   };
 });
@@ -193,6 +208,7 @@ export const mentorRegisterSchema = registerBaseSchema.extend({
   return {
     ...value,
     exchangeCountry: value.universityId === 'EXCHANGE' ? value.exchangeCountry : undefined,
+    exchangeUniversity: value.universityId === 'EXCHANGE' ? value.exchangeUniversity : undefined,
     phone: normalizedPhone,
   };
 });
@@ -203,6 +219,7 @@ export const completeProfileSchema = z
     nickname: nicknameSchema,
     universityId: universityCodeSchema,
     exchangeCountry: exchangeCountrySchema.optional(),
+    exchangeUniversity: exchangeUniversitySchema.optional(),
     phone: rawPhoneInputSchema,
     password,
     email: z.string().trim().toLowerCase().email('auth.errors.emailInvalid').max(254).optional(),
@@ -214,6 +231,7 @@ export const completeProfileSchema = z
     return {
       ...value,
       exchangeCountry: value.universityId === 'EXCHANGE' ? value.exchangeCountry : undefined,
+      exchangeUniversity: value.universityId === 'EXCHANGE' ? value.exchangeUniversity : undefined,
       phone: normalizedPhone,
     };
   });

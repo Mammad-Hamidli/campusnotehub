@@ -109,6 +109,12 @@ export const COLLECTIONS = {
    * repositories/calendarLinks.ts.
    */
   googleCalendarLinks: 'googleCalendarLinks',
+  /**
+   * `googleContactsLinks/{userId}`: a user's Google Contacts (People API)
+   * connection - the SEALED refresh token used for automatic contact sync.
+   * Server-only; see repositories/contactsLinks.ts.
+   */
+  googleContactsLinks: 'googleContactsLinks',
   /** `oauthStates/{hash(state)}`: one in-flight authorization. 10 minutes, single use. */
   oauthStates: 'oauthStates',
   /** `oauthSignups/{hash(token)}`: a verified provider identity awaiting registration. 30 minutes. */

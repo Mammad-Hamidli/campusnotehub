@@ -55,9 +55,9 @@ export function invalidateReferenceCache(): void {
 export const EXCHANGE_UNIVERSITY: UniversityRecord = {
   id: 'EXCHANGE',
   code: 'EXCHANGE',
-  nameAz: 'Mübadilə (Exchange)',
-  nameEn: 'Exchange',
-  nameRu: 'Обмен (Exchange)',
+  nameAz: 'International',
+  nameEn: 'International',
+  nameRu: 'International',
   city: 'International',
   emailDomains: [],
   logoUrl: null,
@@ -106,7 +106,9 @@ export async function listUniversities(includeInactive = false): Promise<Univers
       if (!rows.some((u) => u.code === 'EXCHANGE')) rows.push(EXCHANGE_UNIVERSITY);
       // Sorted here rather than with orderBy: combining it with the isActive
       // equality would need a composite index for a list of a few dozen rows.
-      return rows.sort((a, b) => a.nameEn.localeCompare(b.nameEn));
+      return rows.sort((a, b) =>
+        a.code === 'EXCHANGE' ? -1 : b.code === 'EXCHANGE' ? 1 : a.nameEn.localeCompare(b.nameEn),
+      );
     },
     { ttlMs: REFERENCE_TTL_MS },
   );

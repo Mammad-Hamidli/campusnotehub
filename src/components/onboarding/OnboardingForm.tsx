@@ -74,7 +74,10 @@ export function OnboardingForm({
           nickname: form.nickname.trim(),
           universityId: form.universityId,
           ...(form.universityId === 'EXCHANGE' && form.exchangeCountry
-            ? { exchangeCountry: form.exchangeCountry }
+            ? {
+                exchangeCountry: form.exchangeCountry,
+                exchangeUniversity: form.exchangeUniversity.trim(),
+              }
             : {}),
           phone: normalizePhone(form.phone, true) ?? '',
           password: form.password,

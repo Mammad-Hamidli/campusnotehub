@@ -132,6 +132,34 @@ export function MessagesPanel({
     return () => controller.abort();
   }, [openPeer, live.messages, realtimeTick]);
 
+  const [vv, setVv] = useState<{ top: number; height: number } | null>(null);
+
+  useEffect(() => {
+    if (!tall || !openPeer || typeof window === 'undefined') {
+      setVv(null);
+      return;
+    }
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+
+    const update = () => {
+      if (window.innerWidth >= 1024) {
+        setVv(null);
+        return;
+      }
+      setVv({ top: Math.max(0, viewport.offsetTop), height: viewport.height });
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [tall, openPeer]);
+
   const chats = inbox?.filter((item) => item.state !== 'REQUEST_IN') ?? [];
   const requests = inbox?.filter((item) => item.state === 'REQUEST_IN') ?? [];
   const unread = chats.reduce((sum, item) => sum + (item.state === 'ACTIVE' ? item.unread : 0), 0);
@@ -139,9 +167,10 @@ export function MessagesPanel({
   if (openPeer) {
     return (
       <section
+        style={vv ? { top: `${vv.top}px`, height: `${vv.height}px` } : undefined}
         className={
           tall
-            ? `flex h-[calc(100dvh-8.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-full flex-col overflow-hidden bg-canvas lg:h-[calc(100dvh-4rem)] ${className}`
+            ? `max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:z-50 max-lg:h-dvh flex w-full flex-col overflow-hidden bg-canvas lg:h-[calc(100dvh-4rem)] ${className}`
             : `card flex flex-col overflow-hidden ${className}`
         }
         aria-label={t('messages.title')}
@@ -150,6 +179,7 @@ export function MessagesPanel({
           key={openPeer.id}
           peer={openPeer}
           tall={tall}
+          viewportHeight={vv?.height ?? null}
           onBack={() => {
             onOpenPeer(null);
             live.refresh();
@@ -367,7 +397,17 @@ function merge(current: ChatMessage[], incoming: ChatMessage[], replacing?: stri
   return [...byId.values()].sort((a, b) => Number(a.pending ?? false) - Number(b.pending ?? false) || a.createdAt.localeCompare(b.createdAt));
 }
 
-function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; onBack: () => void }) {
+function Conversation({
+  peer,
+  tall,
+  viewportHeight = null,
+  onBack,
+}: {
+  peer: ChatPeer;
+  tall: boolean;
+  viewportHeight?: number | null;
+  onBack: () => void;
+}) {
   const { locale, t } = useLocale();
   const live = useLiveNotifications();
   const toast = useToast();
@@ -559,7 +599,7 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
     } else if (atBottom.current) {
       box.scrollTop = box.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, viewportHeight]);
 
   async function loadEarlier() {
     const oldest = messages.find((m) => !m.pending);
@@ -720,8 +760,8 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
       <header
         className={
           tall
-            ? 'flex min-h-[60px] shrink-0 items-center gap-2.5 border-b border-edge bg-surface/90 px-3 py-2 backdrop-blur-sm'
-            : 'flex items-center gap-2 border-b border-edge px-2 py-2'
+            ? 'flex min-h-[60px] shrink-0 items-center gap-2.5 border-b border-edge bg-surface/90 px-3 py-2 backdrop-blur-sm max-lg:pt-[max(0.5rem,env(safe-area-inset-top))]'
+            : 'flex shrink-0 items-center gap-2 border-b border-edge px-2 py-2'
         }
       >
         <button
@@ -789,7 +829,7 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
           const box = event.currentTarget;
           atBottom.current = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
         }}
-        className={`overflow-y-auto ${tall ? 'flex-1 space-y-2 px-4 py-4' : 'h-80 space-y-1.5 px-3 py-3'}`}
+        className={`overflow-y-auto ${tall ? 'min-h-0 flex-1 space-y-2 px-4 py-4' : 'h-80 space-y-1.5 px-3 py-3'}`}
         aria-live="polite"
         aria-relevant="additions"
       >
@@ -858,7 +898,7 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
       </div>
 
       {meta && (
-        <footer className={tall ? 'shrink-0 border-t border-edge bg-canvas px-3 py-2.5' : 'border-t border-edge p-2.5'}>
+        <footer className={tall ? 'shrink-0 border-t border-edge bg-canvas px-3 py-2.5 max-lg:pb-[max(0.625rem,env(safe-area-inset-bottom))]' : 'shrink-0 border-t border-edge p-2.5'}>
           {meta.state === 'REQUEST_IN' ? (
             <div className="space-y-2">
               <p className="text-xs leading-relaxed text-fg">
@@ -945,22 +985,14 @@ function Conversation({ peer, tall, onBack }: { peer: ChatPeer; tall: boolean; o
                   }}
                   rows={1}
                   placeholder={t('messages.placeholder')}
-                  className={
-                    tall
-                      ? 'min-h-[30px] max-h-32 flex-1 resize-none bg-transparent py-1 text-[15px] leading-snug text-fg placeholder:text-fg-subtle focus:outline-none'
-                      : 'input max-h-28 min-h-9 flex-1 resize-none py-1.5 text-sm'
-                  }
+                  className="input max-h-28 min-h-[42px] flex-1 resize-none px-3.5 py-2 text-[15px] leading-snug"
                 />
                 <button
                   type="submit"
                   disabled={sending || draft.trim().length === 0}
                   aria-label={t('messages.send')}
                   title={t('messages.send')}
-                  className={
-                    tall
-                      ? 'btn-primary h-8 w-8 shrink-0 rounded-full p-0'
-                      : 'btn-primary h-9 w-9 shrink-0 p-0'
-                  }
+                  className="btn-primary h-[42px] w-[42px] shrink-0 rounded-full p-0"
                 >
                   {sending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
                 </button>
