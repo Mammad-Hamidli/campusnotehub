@@ -1,12 +1,15 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, Languages, Share, SquarePlus, X } from 'lucide-react';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { LOCALES, LOCALE_META, type Locale } from '@/lib/i18n/dictionaries';
+import { haptic } from '@/lib/ui/haptics';
 
 /**
  * Interactive iOS "Add to Home Screen" guide modal with an inline AZ/EN/RU switcher
- * and visual Share / "Add to Home Screen" callouts so Safari users see the exact buttons.
+ * and a clickable Share button that triggers the native iOS Share sheet (falling
+ * back to highlighting Safari's bottom toolbar pointer when unavailable).
  */
 export function IosInstallGuideModal({
   open,
@@ -20,8 +23,53 @@ export function IosInstallGuideModal({
   onClose: () => void;
 }) {
   const { locale, setLocale, t } = useLocale();
+  const [sharing, setSharing] = useState(false);
+  const [highlightToolbar, setHighlightToolbar] = useState(false);
+  const highlightTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!open) return null;
+
+  const flashToolbarHint = () => {
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    setHighlightToolbar(true);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightToolbar(false);
+      highlightTimerRef.current = null;
+    }, 2500);
+  };
+
+  const handleShare = async () => {
+    if (sharing) return;
+    haptic('light');
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+      flashToolbarHint();
+      return;
+    }
+
+    setSharing(true);
+    try {
+      // Pass only `url` (no `text`) so iOS Safari treats this as a webpage share.
+      await navigator.share({ url: window.location.href });
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        flashToolbarHint();
+      } else {
+        flashToolbarHint();
+      }
+    } finally {
+      setSharing(false);
+    }
+  };
 
   return (
     <div
@@ -78,7 +126,7 @@ export function IosInstallGuideModal({
         <h3 className="mt-3 text-lg font-bold tracking-tight text-fg">{title}</h3>
 
         <ol className="mt-4 space-y-3 text-sm">
-          {/* Step 1: Tap the Safari Share button ("THIS button") */}
+          {/* Step 1: Clickable Share button that opens the native iOS Share sheet */}
           <li className="rounded-2xl border border-edge bg-surface p-3.5">
             <div className="flex items-start gap-2.5">
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-accent-fg">
@@ -87,7 +135,13 @@ export function IosInstallGuideModal({
               <p className="font-medium leading-snug text-fg">{t('pwa.iosStep1')}</p>
             </div>
 
-            <div className="mt-2.5 flex items-center gap-3 rounded-2xl border-2 border-accent/45 bg-accent/5 p-2.5">
+            <button
+              type="button"
+              onClick={() => void handleShare()}
+              disabled={sharing}
+              aria-label={t('pwa.iosShareLabel')}
+              className="mt-2.5 flex w-full cursor-pointer items-center gap-3 rounded-2xl border-2 border-accent/45 bg-accent/5 p-2.5 text-left transition hover:border-accent hover:bg-accent/10 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-wait disabled:opacity-70"
+            >
               <span
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#007AFF]/12 text-[#007AFF] ring-1 ring-[#007AFF]/25"
                 aria-hidden="true"
@@ -100,7 +154,7 @@ export function IosInstallGuideModal({
                 </span>
                 <p className="mt-0.5 text-xs font-semibold text-fg">{t('pwa.iosShareLabel')}</p>
               </div>
-            </div>
+            </button>
           </li>
 
           {/* Step 2: Download by clicking "Add to Home Screen" */}
@@ -121,7 +175,13 @@ export function IosInstallGuideModal({
 
         <p className="mt-3 text-center text-xs text-fg-muted">{note}</p>
 
-        <div className="mt-2 flex items-center justify-center gap-1.5 text-xs font-medium text-accent">
+        <div
+          className={`mt-2 flex items-center justify-center gap-1.5 rounded-full px-3 py-1 text-xs transition-all duration-200 ${
+            highlightToolbar
+              ? 'scale-105 bg-accent/15 font-semibold text-accent ring-1 ring-accent/35'
+              : 'font-medium text-accent'
+          }`}
+        >
           <span>{t('pwa.iosPointDown')}</span>
           <ArrowDown className="h-4 w-4 animate-bounce" aria-hidden="true" />
         </div>
