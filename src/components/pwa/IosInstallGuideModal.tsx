@@ -1,15 +1,39 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, Languages, Share, SquarePlus, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowRight,
+  BookOpen,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Languages,
+  MoreHorizontal,
+  Share,
+  SquarePlus,
+  X,
+} from 'lucide-react';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { LOCALES, LOCALE_META, type Locale } from '@/lib/i18n/dictionaries';
 import { haptic } from '@/lib/ui/haptics';
 
+function isNonSafariIosBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  const isIos = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  if (!isIos) return false;
+  if (/CriOS|FxiOS|EdgiOS|OPiOS|Instagram|FBAN|FBAV|Telegram|WhatsApp|Snapchat|TikTok|Line\//i.test(ua)) {
+    return true;
+  }
+  return !/Safari/i.test(ua);
+}
+
 /**
- * Interactive iOS "Add to Home Screen" guide modal with an inline AZ/EN/RU switcher
- * and a clickable Share button that triggers the native iOS Share sheet (falling
- * back to highlighting Safari's bottom toolbar pointer when unavailable).
+ * Version-proof iOS "Add to Home Screen" guide modal with an inline AZ/EN/RU switcher.
+ * All Share / "..." / Add mockups are intentionally non-clickable so users tap the
+ * real Safari toolbar buttons (never a JS share sheet, which omits "Add to Home Screen").
  */
 export function IosInstallGuideModal({
   open,
@@ -23,51 +47,33 @@ export function IosInstallGuideModal({
   onClose: () => void;
 }) {
   const { locale, setLocale, t } = useLocale();
-  const [sharing, setSharing] = useState(false);
-  const [highlightToolbar, setHighlightToolbar] = useState(false);
-  const highlightTimerRef = useRef<number | null>(null);
+  const [nonSafariIos, setNonSafariIos] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    setNonSafariIos(isNonSafariIosBrowser());
     return () => {
-      if (highlightTimerRef.current !== null) {
-        window.clearTimeout(highlightTimerRef.current);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
       }
     };
   }, []);
 
   if (!open) return null;
 
-  const flashToolbarHint = () => {
-    if (highlightTimerRef.current !== null) {
-      window.clearTimeout(highlightTimerRef.current);
-    }
-    setHighlightToolbar(true);
-    highlightTimerRef.current = window.setTimeout(() => {
-      setHighlightToolbar(false);
-      highlightTimerRef.current = null;
-    }, 2500);
-  };
-
-  const handleShare = async () => {
-    if (sharing) return;
+  const copySiteLink = async () => {
     haptic('light');
-    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
-      flashToolbarHint();
-      return;
-    }
-
-    setSharing(true);
     try {
-      // Pass only `url` (no `text`) so iOS Safari treats this as a webpage share.
-      await navigator.share({ url: window.location.href });
-    } catch (err) {
-      if ((err as Error)?.name !== 'AbortError') {
-        flashToolbarHint();
-      } else {
-        flashToolbarHint();
-      }
-    } finally {
-      setSharing(false);
+      await navigator.clipboard.writeText(window.location.origin);
+      setCopied(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 2000);
+    } catch {
+      // Ignore clipboard failures on restricted WebViews.
     }
   };
 
@@ -80,7 +86,7 @@ export function IosInstallGuideModal({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-sm rounded-3xl border border-edge bg-canvas p-5 text-fg shadow-xl"
+        className="relative max-h-[88dvh] w-full max-w-sm overflow-y-auto rounded-3xl border border-edge bg-canvas p-5 text-fg shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top bar: inline language switcher + close button */}
@@ -125,8 +131,27 @@ export function IosInstallGuideModal({
 
         <h3 className="mt-3 text-lg font-bold tracking-tight text-fg">{title}</h3>
 
+        {/* Non-Safari iOS browser / in-app WebView warning */}
+        {nonSafariIos && (
+          <div className="mt-3 rounded-2xl border border-warn/40 bg-warn-soft p-3 text-xs text-warn-fg">
+            <p className="font-medium leading-snug">{t('pwa.iosOpenInSafari')}</p>
+            <button
+              type="button"
+              onClick={() => void copySiteLink()}
+              className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-canvas px-3 py-1.5 text-xs font-semibold text-fg shadow-xs ring-1 ring-edge transition hover:bg-surface active:scale-95"
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-verified" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-fg-muted" aria-hidden="true" />
+              )}
+              {t(copied ? 'pwa.iosLinkCopied' : 'pwa.iosCopyLink')}
+            </button>
+          </div>
+        )}
+
         <ol className="mt-4 space-y-3 text-sm">
-          {/* Step 1: Clickable Share button that opens the native iOS Share sheet */}
+          {/* Step 1: Version-proof visual guide to Safari's Share icon (direct bar + "..." menu) */}
           <li className="rounded-2xl border border-edge bg-surface p-3.5">
             <div className="flex items-start gap-2.5">
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-accent-fg">
@@ -135,29 +160,45 @@ export function IosInstallGuideModal({
               <p className="font-medium leading-snug text-fg">{t('pwa.iosStep1')}</p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => void handleShare()}
-              disabled={sharing}
-              aria-label={t('pwa.iosShareLabel')}
-              className="mt-2.5 flex w-full cursor-pointer items-center gap-3 rounded-2xl border-2 border-accent/45 bg-accent/5 p-2.5 text-left transition hover:border-accent hover:bg-accent/10 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-wait disabled:opacity-70"
+            {/* Visual Row A: Mini Safari bottom bar mockup (iOS 15–18 & iPadOS) */}
+            <div
+              className="pointer-events-none mt-2.5 select-none rounded-2xl border border-edge bg-canvas px-3 py-2.5"
+              aria-hidden="true"
             >
-              <span
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#007AFF]/12 text-[#007AFF] ring-1 ring-[#007AFF]/25"
-                aria-hidden="true"
-              >
-                <Share className="h-6 w-6" />
-              </span>
-              <div className="min-w-0">
-                <span className="inline-block rounded-full bg-accent px-2 py-0.5 text-[0.6875rem] font-bold uppercase tracking-wide text-accent-fg">
-                  {t('pwa.iosThisButton')}
-                </span>
-                <p className="mt-0.5 text-xs font-semibold text-fg">{t('pwa.iosShareLabel')}</p>
+              <div className="flex items-center justify-around">
+                <ChevronLeft className="h-5 w-5 text-fg-subtle/45" />
+                <ChevronRight className="h-5 w-5 text-fg-subtle/45" />
+                <div className="flex flex-col items-center gap-0.5">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#007AFF]/12 text-[#007AFF] ring-2 ring-[#007AFF]/45">
+                    <Share className="h-5 w-5" />
+                  </span>
+                  <span className="rounded-full bg-accent px-2 py-0.5 text-[0.625rem] font-bold uppercase tracking-wide text-accent-fg">
+                    {t('pwa.iosThisButton')}
+                  </span>
+                </div>
+                <BookOpen className="h-5 w-5 text-fg-subtle/45" />
               </div>
-            </button>
+              <p className="mt-1.5 text-center text-2xs font-semibold text-fg-muted">
+                {t('pwa.iosShareLabel')}
+              </p>
+            </div>
+
+            {/* Visual Row B: "..." menu path mockup (iOS 26+ compact Safari) */}
+            <div className="pointer-events-none mt-2 flex select-none items-center gap-2.5 rounded-xl bg-surface-muted px-2.5 py-2 text-xs text-fg-muted">
+              <div className="flex shrink-0 items-center gap-1" aria-hidden="true">
+                <span className="flex h-6 w-6 items-center justify-center rounded-lg border border-edge bg-canvas text-fg">
+                  <MoreHorizontal className="h-4 w-4" />
+                </span>
+                <ArrowRight className="h-3 w-3 text-fg-subtle" />
+                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#007AFF]/12 text-[#007AFF] ring-1 ring-[#007AFF]/30">
+                  <Share className="h-3.5 w-3.5" />
+                </span>
+              </div>
+              <span className="leading-snug">{t('pwa.iosFindShareHint')}</span>
+            </div>
           </li>
 
-          {/* Step 2: Download by clicking "Add to Home Screen" */}
+          {/* Step 2: Add to Home Screen + scroll hint */}
           <li className="rounded-2xl border border-edge bg-surface p-3.5">
             <div className="flex items-start gap-2.5">
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-accent-fg">
@@ -166,22 +207,33 @@ export function IosInstallGuideModal({
               <p className="font-medium leading-snug text-fg">{t('pwa.iosStep2')}</p>
             </div>
 
-            <div className="mt-2.5 flex items-center justify-between rounded-xl border border-edge bg-canvas px-3.5 py-2.5 shadow-xs">
+            <div className="pointer-events-none mt-2.5 select-none flex items-center justify-between rounded-xl border border-edge bg-canvas px-3.5 py-2.5 shadow-xs">
               <span className="text-sm font-semibold text-fg">{t('pwa.iosAddHomeButton')}</span>
               <SquarePlus className="h-5 w-5 shrink-0 text-fg" aria-hidden="true" />
+            </div>
+
+            <p className="mt-2 text-2xs leading-snug text-fg-muted">{t('pwa.iosScrollHint')}</p>
+          </li>
+
+          {/* Step 3: Tap "Add" in the top-right corner */}
+          <li className="rounded-2xl border border-edge bg-surface p-3.5">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-start gap-2.5">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-accent-fg">
+                  3
+                </span>
+                <p className="font-medium leading-snug text-fg">{t('pwa.iosStep3')}</p>
+              </div>
+              <span className="pointer-events-none shrink-0 select-none rounded-full bg-[#007AFF] px-3 py-1 text-xs font-semibold text-white">
+                {t('pwa.iosAddConfirm')}
+              </span>
             </div>
           </li>
         </ol>
 
         <p className="mt-3 text-center text-xs text-fg-muted">{note}</p>
 
-        <div
-          className={`mt-2 flex items-center justify-center gap-1.5 rounded-full px-3 py-1 text-xs transition-all duration-200 ${
-            highlightToolbar
-              ? 'scale-105 bg-accent/15 font-semibold text-accent ring-1 ring-accent/35'
-              : 'font-medium text-accent'
-          }`}
-        >
+        <div className="mt-2 flex items-center justify-center gap-1.5 text-xs font-medium text-accent">
           <span>{t('pwa.iosPointDown')}</span>
           <ArrowDown className="h-4 w-4 animate-bounce" aria-hidden="true" />
         </div>
