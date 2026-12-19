@@ -1,6 +1,6 @@
 import { VerificationStatus } from '@/lib/enums';
 import { findUserById, type UserRecord } from '@/lib/firebase/repositories/users';
-import { followingIds } from '@/lib/firebase/repositories/follows';
+import { followingIds, isFollowing } from '@/lib/firebase/repositories/follows';
 import { findPostById, type PostRecord } from '@/lib/firebase/repositories/posts';
 import { viewerTokens } from '@/lib/feed/audience';
 import type { Viewer } from '@/lib/permissions';
@@ -115,9 +115,23 @@ export async function loadVisiblePost(
   if (!author || author.deletedAt) return null;
   if (author.accountStatus !== 'ACTIVE' && author.accountStatus !== 'RESTRICTED') return null;
 
-  const { tokens } = await resolveViewerAudience(viewer);
   const granted = new Set(post.audience ?? []);
-  if (!tokens.some((token) => granted.has(token))) return null;
+  if (granted.has('PUBLIC')) return { post, author };
+  if (!viewer) return null;
+  if (granted.has(`AUTHOR:${viewer.id}`)) return { post, author };
+  if (viewer.verificationStatus === VerificationStatus.VERIFIED && granted.has('VERIFIED')) {
+    return { post, author };
+  }
+  if (granted.has(`FOLLOWERS:${post.authorId}`) && (await isFollowing(viewer.id, post.authorId))) {
+    return { post, author };
+  }
+  const hasUniRestriction = [...granted].some((t) => t.startsWith('UNI:'));
+  if (hasUniRestriction) {
+    const viewerRecord = await findUserById(viewer.id);
+    if (viewerRecord?.universityId && granted.has(`UNI:${viewerRecord.universityId}`)) {
+      return { post, author };
+    }
+  }
 
-  return { post, author };
+  return null;
 }

@@ -64,6 +64,8 @@ export const MAX_SOURCE_IMAGE_MB = MAX_SOURCE_IMAGE_BYTES / (1024 * 1024);
  * The same bounds drive the frame in PostCard, so display and storage agree.
  */
 export const FEED_IMAGE_MAX_WIDTH = 1080;
+/** 2× Retina thumbnail width for multi-photo grid tiles and notification previews. */
+export const FEED_THUMB_MAX_WIDTH = 560;
 export const FEED_MIN_ASPECT = 3 / 4;
 export const FEED_MAX_ASPECT = 1.91;
 /** Frame for records without stored dimensions (none are expected). */
@@ -106,4 +108,10 @@ export function mediaIdFromKey(storageKey: string): string | null {
 export function mediaUrlFromKey(storageKey: string): string {
   const id = mediaIdFromKey(storageKey);
   return id ? `/api/media/${id}` : storageKey;
+}
+
+/** Turns a stored key into a thumbnail URL (falls back transparently to full if no thumb exists). */
+export function mediaThumbUrlFromKey(storageKey: string): string {
+  const id = mediaIdFromKey(storageKey);
+  return id ? `/api/media/${id}?v=thumb` : storageKey;
 }

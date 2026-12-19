@@ -8,6 +8,7 @@ import { useConfirm, useToast } from '@/components/ui/Feedback';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { BackLink } from '@/components/ui/BackLink';
 import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
+import { fetchWithSwr, invalidateClientCache } from '@/lib/cache/client-swr';
 import { FileChip } from './FileChip';
 import { CreatorHandle, type CreatorStats } from './CreatorHandle';
 import { StarRating } from './StarRating';
@@ -70,19 +71,48 @@ export function NotesList({
     setNotes((prev) => prev?.map((n) => (n.id === noteId ? { ...n, ...change } : n)) ?? prev);
 
   const load = useCallback(
-    (signal?: AbortSignal) =>
-      fetch(source === 'saved' ? '/api/notes/saved' : '/api/notes?sort=recent&limit=50', { signal })
-        .then((res) => (res.ok ? res.json() : { notes: [], pendingNotes: [] }))
-        .then((body) => {
-          setNotes(body.notes ?? []);
-          setPendingNotes(Array.isArray(body.pendingNotes) ? body.pendingNotes : []);
-        })
-        .catch((e) => {
-          if ((e as Error)?.name !== 'AbortError') {
+    (signal?: AbortSignal) => {
+      if (source === 'saved') {
+        return fetch('/api/notes/saved', { signal })
+          .then((res) => (res.ok ? res.json() : { notes: [], pendingNotes: [] }))
+          .then((body) => {
+            setNotes(body.notes ?? []);
+            setPendingNotes(Array.isArray(body.pendingNotes) ? body.pendingNotes : []);
+          })
+          .catch((e) => {
+            if ((e as Error)?.name !== 'AbortError') {
+              setNotes([]);
+              setPendingNotes([]);
+            }
+          });
+      }
+
+      const apply = (body: { notes?: Note[]; pendingNotes?: Note[] }) => {
+        if (signal?.aborted) return;
+        setNotes(body.notes ?? []);
+        setPendingNotes(Array.isArray(body.pendingNotes) ? body.pendingNotes : []);
+      };
+
+      return fetchWithSwr<{ notes?: Note[]; pendingNotes?: Note[] }>({
+        key: 'notes:recent:50',
+        scope: 'user:current',
+        ttlMs: 90_000,
+        swrMs: 5 * 60_000,
+        fetcher: async () => {
+          const res = await fetch('/api/notes?sort=recent&limit=50');
+          if (!res.ok) throw new Error(String(res.status));
+          return (await res.json()) as { notes?: Note[]; pendingNotes?: Note[] };
+        },
+        onUpdate: apply,
+      })
+        .then(apply)
+        .catch(() => {
+          if (!signal?.aborted) {
             setNotes([]);
             setPendingNotes([]);
           }
-        }),
+        });
+    },
     [source],
   );
 
@@ -102,6 +132,7 @@ export function NotesList({
         return;
       }
       setPendingNotes((prev) => prev.filter((n) => n.id !== note.id));
+      invalidateClientCache('notes:recent:50', 'user:current');
       toast.success(t('notes.withdrawn'));
     } catch {
       toast.error(t('errors.generic'));
@@ -161,6 +192,7 @@ export function NotesList({
         toast.error(t('notes.saved.failed'));
         return;
       }
+      invalidateClientCache('notes:recent:50', 'user:current');
       toast.success(t(next ? 'notes.saved.added' : 'notes.saved.removed'));
     } catch {
       broadcast(!next);

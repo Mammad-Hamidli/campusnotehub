@@ -85,7 +85,10 @@ export async function GET(request: NextRequest) {
    * directory - so it happens before the page is assembled, not in the client.
    */
   const users = await findUsersByIds(rows.map((m) => m.userId));
-  const relationships = await visibilityRelationshipsFor([...users.keys()], viewer);
+  const avatarCheckIds = [...users.values()]
+    .filter((u) => (u.showAvatar ?? 'PUBLIC') !== 'PUBLIC')
+    .map((u) => u.id);
+  const relationships = await visibilityRelationshipsFor(avatarCheckIds, viewer);
   const visible = rows.filter((m) => {
     const user = users.get(m.userId);
     if (universityFilter !== undefined && (!universityFilter || user?.universityId !== universityFilter.id)) {
@@ -151,6 +154,10 @@ export async function GET(request: NextRequest) {
       viewerCanBook: can(viewer, 'mentors:book'),
       viewerSignedIn: viewer !== null,
     },
-    { headers: { 'Cache-Control': 'no-store' } },
+    {
+      headers: {
+        'Cache-Control': viewer ? 'private, no-store' : 'public, s-maxage=60, stale-while-revalidate=300',
+      },
+    },
   );
 }

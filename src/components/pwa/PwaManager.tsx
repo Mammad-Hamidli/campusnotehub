@@ -122,15 +122,18 @@ export function PwaManager() {
     document.addEventListener('visibilitychange', onVisible);
     const timer = window.setInterval(checkAll, RECHECK_MS);
 
+    let initialCheckTimer: number | undefined;
     navigator.serviceWorker
       .register('/sw.js', { scope: '/', updateViaCache: 'none' })
       .then((reg) => {
         registration = reg;
-        checkAll();
+        // Defer version & SW update checks so they never compete with initial feed & image loads.
+        initialCheckTimer = window.setTimeout(checkAll, 5000);
       })
       .catch(() => undefined);
 
     return () => {
+      if (initialCheckTimer !== undefined) window.clearTimeout(initialCheckTimer);
       navigator.serviceWorker.removeEventListener('controllerchange', onController);
       navigator.serviceWorker.removeEventListener('message', onMessage);
       document.removeEventListener('visibilitychange', onVisible);

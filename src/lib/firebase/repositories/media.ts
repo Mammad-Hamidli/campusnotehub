@@ -1,6 +1,13 @@
 import { adminDb } from '../admin.core';
 import { COLLECTIONS } from '../collections';
 import { deleteAuthenticated, downloadAuthenticated, uploadBuffer } from '@/lib/cloudinary/server';
+import {
+  deleteR2Object,
+  downloadR2Object,
+  isR2Configured,
+  uploadR2Object,
+} from '@/lib/storage/r2';
+import { getOrLoadServerCache, invalidateServerCache } from '@/lib/cache/server-ttl';
 import { docToObject, forFirestore } from '../convert';
 
 /**
@@ -30,13 +37,22 @@ export type MediaAssetRecord = {
   sizeBytes: number;
   sha256: string;
   altText: string | null;
-  /** Cloudinary public id (authenticated delivery). */
+  /** Storage backend for this asset; absent on older documents means Cloudinary. */
+  storageProvider?: 'cloudinary' | 'r2';
+  /** Cloudinary public id (authenticated delivery) or R2 object key. */
   storagePath: string;
   storageVersion?: number | null;
   storageFormat?: string | null;
+  /** Optional smaller thumbnail variant (for grids and notification previews). */
+  thumbStoragePath?: string | null;
+  thumbStorageVersion?: number | null;
+  thumbStorageFormat?: string | null;
   attachedAt: Date | null;
   createdAt: Date;
 };
+
+const MEDIA_ASSET_CACHE_PREFIX = 'media:asset:';
+const MEDIA_ASSET_CACHE_TTL_MS = 5 * 60_000;
 
 const assets = () => adminDb().collection(COLLECTIONS.mediaAssets);
 
@@ -67,7 +83,11 @@ export async function findUnattachedByHash(
 }
 
 export async function findMediaAsset(id: string): Promise<MediaAssetRecord | null> {
-  return docToObject<MediaAssetRecord>(await assets().doc(id).get()) as MediaAssetRecord | null;
+  return getOrLoadServerCache(
+    `${MEDIA_ASSET_CACHE_PREFIX}${id}`,
+    async () => docToObject<MediaAssetRecord>(await assets().doc(id).get()) as MediaAssetRecord | null,
+    { ttlMs: MEDIA_ASSET_CACHE_TTL_MS },
+  );
 }
 
 /** Writes the bytes to Storage, then the metadata document that points at them. */
@@ -81,29 +101,76 @@ export async function createMediaAsset(params: {
   sha256: string;
   altText: string | null;
   bytes: Buffer;
+  /** Optional smaller thumbnail variant bytes. */
+  thumbBytes?: Buffer | null;
   /**
    * Stored already attached - for a profile picture, which is used the moment
    * it is uploaded and must never be collected by the abandoned-upload sweep.
    */
   attached?: boolean;
 }): Promise<MediaAssetRecord> {
-  /**
-   * Cloudinary, authenticated delivery: never publicly addressable - the bytes
-   * are served by /api/media/[mediaId], which applies the visibility rules.
-   *
-   * This used to be a Firebase Storage write. The project has no Storage
-   * bucket provisioned, so every save() failed with a 404 and the composer
-   * showed "Şəkil yüklənmədi" for every image, whatever its size or type.
-   */
-  const uploaded = await uploadBuffer(params.bytes, {
-    public_id: 'campusnotehub/media/' + params.id,
-    resource_type: 'image',
-    type: 'authenticated',
-    tags: ['campusnotehub_media'],
-    overwrite: false,
-    timeout: 60_000,
-  });
-  const storagePath = uploaded.public_id;
+  let storageProvider: 'cloudinary' | 'r2';
+  let storagePath: string;
+  let storageVersion: number | null = null;
+  let storageFormat: string | null = null;
+  let thumbStoragePath: string | null = null;
+  let thumbStorageVersion: number | null = null;
+  let thumbStorageFormat: string | null = null;
+
+  if (isR2Configured()) {
+    storageProvider = 'r2';
+    storagePath = `media/${params.id}.webp`;
+    storageFormat = 'webp';
+    const thumbKey = params.thumbBytes ? `media/${params.id}_thumb.webp` : null;
+    await Promise.all([
+      uploadR2Object(storagePath, params.bytes, params.mime, 'public, max-age=31536000, immutable'),
+      thumbKey && params.thumbBytes
+        ? uploadR2Object(thumbKey, params.thumbBytes, params.mime, 'public, max-age=31536000, immutable')
+        : Promise.resolve(),
+    ]);
+    if (thumbKey) {
+      thumbStoragePath = thumbKey;
+      thumbStorageFormat = 'webp';
+    }
+  } else {
+    /**
+     * Cloudinary, authenticated delivery: never publicly addressable - the bytes
+     * are served by /api/media/[mediaId], which applies the visibility rules.
+     *
+     * This used to be a Firebase Storage write. The project has no Storage
+     * bucket provisioned, so every save() failed with a 404 and the composer
+     * showed "Şəkil yüklənmədi" for every image, whatever its size or type.
+     */
+    storageProvider = 'cloudinary';
+    const [uploaded, uploadedThumb] = await Promise.all([
+      uploadBuffer(params.bytes, {
+        public_id: 'campusnotehub/media/' + params.id,
+        resource_type: 'image',
+        type: 'authenticated',
+        tags: ['campusnotehub_media'],
+        overwrite: false,
+        timeout: 60_000,
+      }),
+      params.thumbBytes
+        ? uploadBuffer(params.thumbBytes, {
+            public_id: 'campusnotehub/media/' + params.id + '_thumb',
+            resource_type: 'image',
+            type: 'authenticated',
+            tags: ['campusnotehub_media', 'campusnotehub_media_thumb'],
+            overwrite: false,
+            timeout: 60_000,
+          })
+        : Promise.resolve(null),
+    ]);
+    storagePath = uploaded.public_id;
+    storageVersion = uploaded.version;
+    storageFormat = uploaded.format;
+    if (uploadedThumb) {
+      thumbStoragePath = uploadedThumb.public_id;
+      thumbStorageVersion = uploadedThumb.version;
+      thumbStorageFormat = uploadedThumb.format;
+    }
+  }
 
   const record = {
     ownerId: params.ownerId,
@@ -113,24 +180,37 @@ export async function createMediaAsset(params: {
     sizeBytes: params.sizeBytes,
     sha256: params.sha256,
     altText: params.altText,
+    storageProvider,
     storagePath,
-    storageVersion: uploaded.version,
-    storageFormat: uploaded.format,
+    storageVersion,
+    storageFormat,
+    thumbStoragePath,
+    thumbStorageVersion,
+    thumbStorageFormat,
     attachedAt: params.attached ? new Date() : null,
     createdAt: new Date(),
   };
 
   await assets().doc(params.id).set(forFirestore(record));
+  invalidateServerCache(`${MEDIA_ASSET_CACHE_PREFIX}${params.id}`);
   return { id: params.id, ...record };
 }
 
 /** Reads the pixels back for /api/media/[mediaId]. */
-export async function readMediaBytes(asset: MediaAssetRecord): Promise<Buffer> {
+export async function readMediaBytes(
+  asset: MediaAssetRecord,
+  variant: 'full' | 'thumb' = 'full',
+): Promise<Buffer> {
+  const useThumb = variant === 'thumb' && Boolean(asset.thumbStoragePath);
+  const path = useThumb ? asset.thumbStoragePath! : asset.storagePath;
+  if (asset.storageProvider === 'r2') {
+    return downloadR2Object(path);
+  }
   return downloadAuthenticated({
-    publicId: asset.storagePath,
+    publicId: path,
     resourceType: 'image',
-    version: asset.storageVersion ?? null,
-    format: asset.storageFormat ?? null,
+    version: useThumb ? (asset.thumbStorageVersion ?? null) : (asset.storageVersion ?? null),
+    format: useThumb ? (asset.thumbStorageFormat ?? null) : (asset.storageFormat ?? null),
   });
 }
 
@@ -192,6 +272,9 @@ export async function claimMediaAssets(ids: string[], ownerId: string): Promise<
       return records;
     });
 
+    for (const id of ids) {
+      invalidateServerCache(`${MEDIA_ASSET_CACHE_PREFIX}${id}`);
+    }
     return { ok: true, assets: claimed };
   } catch (error) {
     if (error instanceof ClaimRejected) return { ok: false };
@@ -206,6 +289,17 @@ export async function deleteMediaAsset(asset: MediaAssetRecord): Promise<void> {
   // The file first: a document with no file is a broken image, a file with no
   // document is merely unreferenced. Delete in the order that never leaves
   // the visible fault.
-  await deleteAuthenticated(asset.storagePath, 'image');
+  if (asset.storageProvider === 'r2') {
+    await deleteR2Object(asset.storagePath);
+    if (asset.thumbStoragePath) {
+      await deleteR2Object(asset.thumbStoragePath).catch(() => {});
+    }
+  } else {
+    await deleteAuthenticated(asset.storagePath, 'image');
+    if (asset.thumbStoragePath) {
+      await deleteAuthenticated(asset.thumbStoragePath, 'image').catch(() => {});
+    }
+  }
   await assets().doc(asset.id).delete();
+  invalidateServerCache(`${MEDIA_ASSET_CACHE_PREFIX}${asset.id}`);
 }

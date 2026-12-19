@@ -99,16 +99,25 @@ export function MessagesPanel({
 
   useEffect(() => {
     if (openPeer) return;
-    return realtimeClient.subscribe((event) => {
+    let timer: number | null = null;
+    const unsub = realtimeClient.subscribe((event) => {
       if (
         event.type === 'dm:new' ||
         event.type === 'dm:edit' ||
         event.type === 'dm:delete' ||
         event.type === 'dm:read'
       ) {
-        setRealtimeTick((n) => n + 1);
+        if (timer !== null) return;
+        timer = window.setTimeout(() => {
+          timer = null;
+          setRealtimeTick((n) => n + 1);
+        }, 1_000);
       }
     });
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      unsub();
+    };
   }, [openPeer]);
 
   // On mount, whenever the heartbeat's counts move, and on coming back from a thread.

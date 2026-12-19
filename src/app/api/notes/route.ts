@@ -23,6 +23,7 @@ import {
 } from '@/lib/notes/fileTypes';
 import { sendEmailAsync } from '@/lib/email/send';
 import { notifyAdminReviewQueue } from '@/lib/email/admin-review';
+import { getOrLoadServerCache } from '@/lib/cache/server-ttl';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -45,6 +46,7 @@ const listSchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
   universityId: z.string().optional(),
   subject: z.string().max(80).optional(),
+  public: z.enum(['1', 'true']).optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -52,7 +54,24 @@ export async function GET(request: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: 'errors.validationFailed' }, { status: 400 });
   }
-  const { sort, limit, universityId, subject } = parsed.data;
+  const { sort, limit, universityId, subject, public: isPublic } = parsed.data;
+
+  // Shared CDN-cacheable trending notes payload (e.g. dashboard sidebar widget).
+  if (isPublic && sort === 'trending' && !subject) {
+    const cacheKey = `notes:public:trending:${universityId ?? 'all'}:${limit}`;
+    const notes = await getOrLoadServerCache(
+      cacheKey,
+      async () => {
+        const rows = await listNotes({ status: NoteStatus.PUBLISHED, universityId }, 'trending', limit);
+        return serializeNotes(rows, null);
+      },
+      { ttlMs: 120_000, shared: true },
+    );
+    return NextResponse.json(
+      { notes, pendingNotes: [] },
+      { headers: { 'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' } },
+    );
+  }
 
   const viewer = await getViewer();
   const [rows, pendingRows] = await Promise.all([

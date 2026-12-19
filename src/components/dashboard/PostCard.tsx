@@ -44,7 +44,7 @@ export type Post = {
   body: string;
   tags: string[];
   /** Already resolved to a servable URL by the feed mapper. */
-  media: { id: string; url: string; width: number | null; height: number | null; alt: string | null }[];
+  media: { id: string; url: string; thumbUrl?: string; width: number | null; height: number | null; alt: string | null }[];
   /** ISO instant; rendered as the exact date and time on the card. */
   createdAt: string;
   likeCount: number;
@@ -62,6 +62,7 @@ export function PostCard({
   onGuestInteract,
   onOpenProfile,
   defaultShowComments = false,
+  priority = false,
   onDeleted,
   onSavedChange,
 }: {
@@ -76,6 +77,8 @@ export function PostCard({
   onOpenProfile?: (nickname: string) => void;
   /** Opens with the thread expanded - the single-post view a notification links to. */
   defaultShowComments?: boolean;
+  /** Prioritizes above-the-fold feed image loading for instant first paint. */
+  priority?: boolean;
   onDeleted?: (postId: string) => void;
   onSavedChange?: (postId: string, saved: boolean) => void;
 }) {
@@ -426,7 +429,11 @@ export function PostCard({
             {/* The exact moment, on the reader's clock. Cards are only ever
                 rendered from data fetched after mount, so the device time
                 zone cannot disagree with a server render. */}
-            <time dateTime={post.createdAt} className="tabular text-xs text-fg-subtle">
+            <time
+              dateTime={post.createdAt}
+              suppressHydrationWarning
+              className="tabular text-xs text-fg-subtle"
+            >
               {formatDate(post.createdAt, locale, 'dateTime')}
             </time>
           </div>
@@ -590,11 +597,12 @@ export function PostCard({
                 {/* eslint-disable-next-line @next/next/no-img-element -- already
                     re-encoded, bounded WebP; next/image would add a loader hop. */}
                 <img
-                  src={image.url}
+                  src={post.media.length > 1 ? (image.thumbUrl ?? image.url) : image.url}
                   alt={image.alt ?? ''}
                   width={image.width ?? undefined}
                   height={image.height ?? undefined}
-                  loading="lazy"
+                  loading={priority ? 'eager' : 'lazy'}
+                  fetchPriority={priority && idx === 0 ? 'high' : undefined}
                   decoding="async"
                   className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain object-center transition-transform duration-200 group-hover:scale-[1.01]"
                 />

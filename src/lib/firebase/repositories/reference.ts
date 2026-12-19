@@ -42,7 +42,7 @@ export type FacultyRecord = {
 const universities = () => adminDb().collection(COLLECTIONS.universities);
 const faculties = () => adminDb().collection(COLLECTIONS.faculties);
 
-const REFERENCE_TTL_MS = 5 * 60_000;
+const REFERENCE_TTL_MS = 30 * 60_000;
 const UNI_CACHE_ACTIVE = 'reference:universities:active';
 const UNI_CACHE_ALL = 'reference:universities:all';
 const FACULTY_CACHE_PREFIX = 'reference:faculty:';

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { findMediaAsset, readMediaBytes } from '@/lib/firebase/repositories/media';
+import { r2PublicUrlFor } from '@/lib/storage/r2';
 
 export const runtime = 'nodejs';
 
@@ -28,10 +29,11 @@ export const runtime = 'nodejs';
  * not a session check bolted on here.
  */
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ mediaId: string }> },
 ) {
   const { mediaId } = await params;
+  const variant = request.nextUrl.searchParams.get('v') === 'thumb' ? 'thumb' : 'full';
 
   /**
    * An id, never a path.
@@ -52,9 +54,22 @@ export async function GET(
     return NextResponse.json({ error: 'errors.notFound' }, { status: 404 });
   }
 
+  // If this asset lives on R2 with a configured public CDN domain, redirect
+  // the browser straight to the edge CDN so bytes never pass through Vercel.
+  if (asset.storageProvider === 'r2') {
+    const key = variant === 'thumb' && asset.thumbStoragePath ? asset.thumbStoragePath : asset.storagePath;
+    const cdnUrl = r2PublicUrlFor(key);
+    if (cdnUrl) {
+      return NextResponse.redirect(cdnUrl, {
+        status: 302,
+        headers: { 'Cache-Control': 'public, max-age=86400, s-maxage=86400' },
+      });
+    }
+  }
+
   // The object is private in Storage; this route is what serves it, exactly as
   // it did when the bytes lived in the database.
-  const bytes = await readMediaBytes(asset);
+  const bytes = await readMediaBytes(asset, variant);
 
   return new NextResponse(new Uint8Array(bytes), {
     status: 200,
@@ -73,7 +88,7 @@ export async function GET(
        * day rather than a year, so a deleted post's picture stops being
        * served by the edge within one.
        */
-      'Cache-Control': 'public, max-age=31536000, s-maxage=86400, immutable',
+      'Cache-Control': 'public, max-age=31536000, s-maxage=86400, stale-while-revalidate=86400, immutable',
       /**
        * Belt and braces against content sniffing.
        *

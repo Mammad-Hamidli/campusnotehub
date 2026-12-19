@@ -3,13 +3,12 @@
 import { useEffect, useState } from 'react';
 
 const SPLASH_KEY = 'cnh_splash_shown';
-const SPLASH_DURATION_MS = 950;
+const SPLASH_FADE_MS = 150;
 
 /**
- * Full-screen brand splash shown once per app/tab launch.
- * Rendered visible by default on SSR so the app never flashes before the
- * splash appears; an inline head script hides it before first paint on
- * subsequent navigations in the same tab.
+ * Full-screen brand splash shown briefly on first browser-tab launch only.
+ * Skipped immediately in standalone PWA mode (the OS already renders the
+ * native launch splash) and on subsequent navigations in the same tab.
  */
 export function AppSplash() {
   const [done, setDone] = useState(false);
@@ -17,7 +16,10 @@ export function AppSplash() {
 
   useEffect(() => {
     try {
-      if (sessionStorage.getItem(SPLASH_KEY)) {
+      const standalone =
+        window.matchMedia?.('(display-mode: standalone)').matches ||
+        (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+      if (standalone || sessionStorage.getItem(SPLASH_KEY)) {
         setDone(true);
         return;
       }
@@ -28,13 +30,13 @@ export function AppSplash() {
     }
 
     let fadeTimer: number | undefined;
-    const hideTimer = window.setTimeout(() => {
+    const raf = window.requestAnimationFrame(() => {
       setFading(true);
-      fadeTimer = window.setTimeout(() => setDone(true), 300);
-    }, SPLASH_DURATION_MS);
+      fadeTimer = window.setTimeout(() => setDone(true), SPLASH_FADE_MS);
+    });
 
     return () => {
-      window.clearTimeout(hideTimer);
+      window.cancelAnimationFrame(raf);
       if (fadeTimer !== undefined) window.clearTimeout(fadeTimer);
     };
   }, []);
@@ -45,7 +47,7 @@ export function AppSplash() {
     <div
       id="cnh-app-splash"
       aria-hidden="true"
-      className={`fixed inset-0 z-[200] flex flex-col items-center justify-center bg-[#0B0D16] transition-opacity duration-300 ${
+      className={`fixed inset-0 z-[200] flex flex-col items-center justify-center bg-[#0B0D16] transition-opacity duration-150 ${
         fading ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >

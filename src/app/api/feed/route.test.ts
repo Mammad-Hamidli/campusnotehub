@@ -143,4 +143,20 @@ describe('/api/feed university filtering', () => {
     expect(page2.posts.map((p) => p.id)).toEqual(['ada_legacy_1']);
     expect(page2.nextCursor).toBeNull();
   });
+
+  it('queries single-author profile posts directly by authorId and respects audience visibility', async () => {
+    seedPost('ada_public', 'u_ada', 1, { universityId: 'ada', audience: ['AUTHOR:u_ada', 'PUBLIC'] });
+    seedPost('ada_secret', 'u_ada', 2, {
+      universityId: 'ada',
+      visibility: 'FOLLOWERS',
+      audience: ['AUTHOR:u_ada', 'FOLLOWERS:u_ada'],
+    });
+    seedPost('bdu_other', 'u_bdu', 3, { universityId: 'bdu', audience: ['AUTHOR:u_bdu', 'PUBLIC'] });
+
+    const res = await GET(new NextRequest('http://localhost/api/feed?authorId=u_ada&limit=5'));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { posts: { id: string }[]; nextCursor: string | null };
+    expect(body.posts.map((p) => p.id)).toEqual(['ada_public']);
+    expect(body.nextCursor).toBeNull();
+  });
 });

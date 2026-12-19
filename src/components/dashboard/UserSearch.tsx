@@ -22,8 +22,8 @@ export type UserHit = ChatPeer & {
 export type UserPage = { users: UserHit[]; nextCursor: string | null };
 export type UniversityOption = { id: string; code: string; nameAz?: string; nameEn?: string; nameRu?: string };
 
-/** Long enough to skip the keystrokes of a word being typed, short enough to feel live. */
-const DEBOUNCE_MS = 200;
+/** Long enough to skip keystrokes while typing, reducing search Firestore reads. */
+const DEBOUNCE_MS = 350;
 /** What a username can contain, as the server matches it (lowercase, no "@"). */
 export const HANDLE_FRAGMENT = /^[a-z0-9_]{1,24}$/;
 /** Rows in the dropdown; the rest are one click away on /search. */

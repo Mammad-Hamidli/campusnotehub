@@ -34,7 +34,10 @@ export async function GET(request: NextRequest) {
 
   const rows = await listInbox(auth.userId);
   const people = await findUsersByIds(rows.map((row) => row.peerId));
-  const relationships = await visibilityRelationshipsFor([...people.keys()], auth.viewer);
+  const avatarCheckIds = [...people.values()]
+    .filter((p) => (p.showAvatar ?? 'PUBLIC') !== 'PUBLIC')
+    .map((p) => p.id);
+  const relationships = await visibilityRelationshipsFor(avatarCheckIds, auth.viewer);
 
   const conversations = rows.flatMap((row) => {
     const peer = people.get(row.peerId);

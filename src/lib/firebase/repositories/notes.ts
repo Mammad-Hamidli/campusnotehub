@@ -4,6 +4,7 @@ import { adminDb } from '../admin.core';
 import { COLLECTIONS, SUBCOLLECTIONS } from '../collections';
 import { deleteAuthenticated, downloadAuthenticated, uploadBuffer } from '@/lib/cloudinary/server';
 import { docToObject, docsToObjects, forFirestore } from '../convert';
+import { getOrLoadServerCache, invalidateServerCache } from '@/lib/cache/server-ttl';
 
 /**
  * Shared notes: listings and their files. Every published note is free to
@@ -104,8 +105,14 @@ export type NoteListFilter = {
  * collection scan, and the listing is capped at 50 rows by its own schema.
  */
 const LIST_SCAN_CEILING = 500;
+const TRENDING_SCAN_CEILING = 150;
+const NOTES_LIST_TTL_MS = 120_000;
 
-export async function listNotes(
+export function invalidateNotesCache(): void {
+  invalidateServerCache('notes:', { prefix: true });
+}
+
+async function runListNotesQuery(
   filter: NoteListFilter,
   sort: 'trending' | 'recent',
   take: number,
@@ -115,7 +122,12 @@ export async function listNotes(
   if (filter.sellerId) query = query.where('sellerId', '==', filter.sellerId);
   if (filter.subject) query = query.where('subject', '==', filter.subject);
 
-  const snap = await query.limit(LIST_SCAN_CEILING).get();
+  const ceiling =
+    sort === 'trending' && !filter.universityId && !filter.subject && !filter.sellerId && take <= 10
+      ? TRENDING_SCAN_CEILING
+      : LIST_SCAN_CEILING;
+
+  const snap = await query.limit(ceiling).get();
   let rows = docsToObjects<NoteRecord>(snap.docs) as NoteRecord[];
   // In memory: covers both `universityIds` (array) and legacy `universityId`
   // without an array-contains + status composite index.
@@ -141,6 +153,20 @@ export async function listNotes(
   }
 
   return rows.slice(0, take);
+}
+
+export async function listNotes(
+  filter: NoteListFilter,
+  sort: 'trending' | 'recent',
+  take: number,
+): Promise<NoteRecord[]> {
+  if (!filter.sellerId && filter.status === NoteStatus.PUBLISHED) {
+    const key = `notes:list:${sort}:${filter.universityId ?? '*'}:${filter.subject ?? '*'}:${take}`;
+    return getOrLoadServerCache(key, () => runListNotesQuery(filter, sort, take), {
+      ttlMs: NOTES_LIST_TTL_MS,
+    });
+  }
+  return runListNotesQuery(filter, sort, take);
 }
 
 /** The duplicate guard: same seller, same bytes, already uploaded. */
@@ -239,6 +265,7 @@ export async function createNote(params: {
   };
 
   await notes().doc(params.id).set(forFirestore(record));
+  invalidateNotesCache();
   return { id: params.id, ...record } as NoteRecord;
 }
 
@@ -274,6 +301,7 @@ export async function deletePendingNote(
     );
   }
   await ref.delete();
+  invalidateNotesCache();
   return 'deleted';
 }
 
@@ -281,6 +309,7 @@ export async function updateNote(id: string, patch: Record<string, unknown>): Pr
   await notes()
     .doc(id)
     .update(forFirestore({ ...patch, updatedAt: new Date() }));
+  invalidateNotesCache();
 }
 
 /** Counts a download. Fire-and-forget: a failed counter never fails a download. */
@@ -288,6 +317,7 @@ export function recordNoteDownload(noteId: string): void {
   notes()
     .doc(noteId)
     .update({ downloadCount: FieldValue.increment(1) })
+    .then(() => invalidateNotesCache())
     .catch((error) => console.error('[notes] download counter failed', error));
 }
 
@@ -360,6 +390,7 @@ export async function upsertNoteReview(p: {
       updatedAt: now,
     });
     tx.update(noteRef, { ratingSum, ratingCount, ratingAvg });
+    invalidateNotesCache();
     return { ratingAvg, ratingCount, rating: p.rating };
   });
 }

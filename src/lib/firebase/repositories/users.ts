@@ -5,6 +5,14 @@ import { usernameKey } from '@/lib/auth/username';
 import { adminDb } from '../admin.core';
 import { COLLECTIONS, SUBCOLLECTIONS } from '../collections';
 import { docToObject, docsToObjects, forFirestore } from '../convert';
+import { invalidateServerCache, peekServerCache, setServerCache } from '@/lib/cache/server-ttl';
+
+const USER_DOC_CACHE_PREFIX = 'user:doc:';
+const USER_DOC_CACHE_TTL_MS = 30_000;
+
+export function invalidateUserCache(id: string): void {
+  invalidateServerCache(`${USER_DOC_CACHE_PREFIX}${id}`);
+}
 
 /**
  * Users, and the credentials that are deliberately NOT stored with them.
@@ -348,12 +356,21 @@ export async function findUsersByIds(ids: string[]): Promise<Map<string, UserRec
    * in one round trip per 30.
    */
   const out = new Map<string, UserRecord>();
-  for (let i = 0; i < unique.length; i += 30) {
-    const chunk = unique.slice(i, i + 30);
+  const missing: string[] = [];
+  for (const id of unique) {
+    const cached = peekServerCache<UserRecord>(`${USER_DOC_CACHE_PREFIX}${id}`);
+    if (cached) out.set(id, cached);
+    else missing.push(id);
+  }
+  for (let i = 0; i < missing.length; i += 30) {
+    const chunk = missing.slice(i, i + 30);
     const snap = await adminDb().getAll(...chunk.map((id) => users().doc(id)));
     for (const doc of snap) {
       const row = docToObject<UserRecord>(doc);
-      if (row) out.set(row.id, row as UserRecord);
+      if (row) {
+        out.set(row.id, row as UserRecord);
+        setServerCache(`${USER_DOC_CACHE_PREFIX}${row.id}`, row, USER_DOC_CACHE_TTL_MS);
+      }
     }
   }
   return out;
@@ -838,6 +855,7 @@ export async function updateUser(id: string, patch: Record<string, unknown>): Pr
     throw new Error('updateUser cannot change a nickname: it is a claimed login identifier');
   }
   await users().doc(id).update(forFirestore({ ...patch, updatedAt: new Date() }));
+  invalidateUserCache(id);
 }
 
 /**
@@ -853,7 +871,7 @@ export async function updateCourseTeachers(
   id: string,
   mutate: (current: CourseTeacherRecord[]) => CourseTeacherRecord[] | null,
 ): Promise<[CourseTeacherRecord[], CourseTeacherRecord[]] | null> {
-  return adminDb().runTransaction(async (tx) => {
+  const result = await adminDb().runTransaction(async (tx) => {
     const ref = users().doc(id);
     const snap = await tx.get(ref);
     if (!snap.exists) return null;
@@ -863,6 +881,8 @@ export async function updateCourseTeachers(
     tx.update(ref, forFirestore({ courseTeachers: next, updatedAt: new Date() }));
     return [current, next] as [CourseTeacherRecord[], CourseTeacherRecord[]];
   });
+  if (result) invalidateUserCache(id);
+  return result;
 }
 
 /**
@@ -873,13 +893,15 @@ export async function updateCourseTeachers(
  * gone, has an avatar, or its owner removed one.
  */
 export async function setAvatarIfEmpty(id: string, avatarUrl: string): Promise<boolean> {
-  return adminDb().runTransaction(async (tx) => {
+  const updated = await adminDb().runTransaction(async (tx) => {
     const ref = users().doc(id);
     const snap = await tx.get(ref);
     if (!snap.exists || snap.get('avatarUrl') || snap.get('avatarRemovedAt')) return false;
     tx.update(ref, forFirestore({ avatarUrl, updatedAt: new Date() }));
     return true;
   });
+  if (updated) invalidateUserCache(id);
+  return updated;
 }
 
 /**
@@ -919,6 +941,7 @@ export async function changeEmailTx(
   const now = new Date();
   tx.update(ref, forFirestore({ email: next.value, emailVerifiedAt: now, updatedAt: now }));
   tx.update(credentials().doc(userId), forFirestore({ emailHash: next.hash }));
+  invalidateUserCache(userId);
   return 'ok';
 }
 
@@ -935,7 +958,7 @@ export async function editHashtagTemplates(
   op: 'add' | 'remove',
 ): Promise<string[] | 'full'> {
   const ref = users().doc(userId);
-  return adminDb().runTransaction(async (tx) => {
+  const result = await adminDb().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const current = ((snap.get('hashtagTemplates') as string[] | undefined) ?? []).filter(Boolean);
     const key = tag.toLowerCase();
@@ -948,6 +971,8 @@ export async function editHashtagTemplates(
     tx.update(ref, { hashtagTemplates: next, updatedAt: new Date() });
     return next;
   });
+  if (Array.isArray(result)) invalidateUserCache(userId);
+  return result;
 }
 
 /**
@@ -1071,6 +1096,8 @@ export async function completeProfile(
   } catch (error) {
     if (error instanceof DuplicateUserError) return error.field;
     throw error;
+  } finally {
+    invalidateUserCache(userId);
   }
 }
 
@@ -1080,13 +1107,15 @@ export async function completeProfile(
  * current one, which is /api/me/password's job, not this function's.
  */
 export async function setInitialPassword(userId: string, passwordHash: string): Promise<'ok' | 'already_set'> {
-  return adminDb().runTransaction(async (tx) => {
+  const result = await adminDb().runTransaction(async (tx) => {
     const cred = await tx.get(credentials().doc(userId));
     if (typeof cred.data()?.passwordHash === 'string') return 'already_set' as const;
     tx.set(credentials().doc(userId), forFirestore({ passwordHash, passwordChangedAt: new Date() }), { merge: true });
     tx.update(users().doc(userId), forFirestore({ passwordSetupRequired: false, updatedAt: new Date() }));
     return 'ok' as const;
   });
+  if (result === 'ok') invalidateUserCache(userId);
+  return result;
 }
 
 /**
@@ -1100,7 +1129,7 @@ export async function renameUser(
   nickname: string,
 ): Promise<'ok' | 'unchanged' | 'incomplete' | 'nickname'> {
   const nextKey = claimKeyFor(nickname);
-  return adminDb().runTransaction(async (tx) => {
+  const result = await adminDb().runTransaction(async (tx) => {
     const ref = users().doc(userId);
     const current = docToObject<UserRecord>(await tx.get(ref)) as UserRecord | null;
     if (!current) throw new Error('renameUser: user not found');
@@ -1132,6 +1161,8 @@ export async function renameUser(
     else tx.create(usernames().doc(nextKey), claimData);
     return 'ok' as const;
   });
+  if (result === 'ok') invalidateUserCache(userId);
+  return result;
 }
 
 export async function updateCredentials(id: string, patch: Record<string, unknown>): Promise<void> {

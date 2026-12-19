@@ -11,8 +11,13 @@ import {
   type NotificationsEventDetail,
 } from '@/components/notifications/LiveNotifications';
 import { useToast } from '@/components/ui/Feedback';
-import { fetchWithSwr } from '@/lib/cache/client-swr';
-import { useFollowing } from '@/components/social/Following';
+import {
+  fetchWithSwr,
+  invalidateClientCache,
+  peekClientCache,
+  seedClientCache,
+} from '@/lib/cache/client-swr';
+import { useFollowing, type FollowedStoryUser } from '@/components/social/Following';
 import { Sidebar, type DashboardTab } from './Sidebar';
 import { Composer } from './Composer';
 import { PostCard, type Post } from './PostCard';
@@ -52,7 +57,7 @@ type UniversityFilter = string;
  * append pages. Seed data below stands in until then.
  */
 
-type Viewer = {
+export type DashboardViewer = {
   id: string;
   nickname: string;
   name: string;
@@ -76,6 +81,8 @@ type Viewer = {
   /** Composer quick-tags; see Composer. */
   hashtagTemplates: string[];
 };
+
+type Viewer = DashboardViewer;
 
 type ApiNote = {
   id: string;
@@ -126,12 +133,24 @@ export function DashboardShell({
   initialTab = 'feed',
   focusPostId = null,
   initialPeer = null,
+  initialViewer = null,
+  initialPosts = null,
+  initialNextCursor = null,
+  initialUniversities = null,
+  initialFollowing = null,
 }: {
   initialTab?: DashboardTab;
   /** From `?post=`: show this one post instead of the feed. See FocusedPost. */
   focusPostId?: string | null;
   /** From `?peer=`: open direct chat with this user immediately. */
   initialPeer?: ChatPeer | null;
+  /** Server-hydrated viewer from RSC page to skip the mount /api/me?lite=1 round trip. */
+  initialViewer?: DashboardViewer | null;
+  /** Server-hydrated page-1 feed posts for instant frame-1 rendering. */
+  initialPosts?: ApiPost[] | null;
+  initialNextCursor?: string | null;
+  initialUniversities?: { id: string; code: string; nameAz?: string; nameEn?: string; nameRu?: string }[] | null;
+  initialFollowing?: { nicknames: string[]; users: FollowedStoryUser[] } | null;
 }) {
   const t = useT();
   const toast = useToast();
@@ -141,18 +160,20 @@ export function DashboardShell({
   const pendingNotifications = live.unread + live.followRequests;
   const [tab, setTab] = useState<DashboardTab>(initialTab);
   const [filter, setFilter] = useState<UniversityFilter>('all');
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState(false);
+  const [posts, setPosts] = useState<Post[]>(() => (initialPosts ? initialPosts.map(toPost) : []));
+  const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor);
+  const [hasMore, setHasMore] = useState(Boolean(initialNextCursor));
   const [feedSwitching, setFeedSwitching] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [trending, setTrending] = useState<TrendingNote[]>([]);
   const [feedAd, setFeedAd] = useState<FeedAd | null>(null);
-  const [viewer, setViewer] = useState<Viewer | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [viewer, setViewer] = useState<Viewer | null>(initialViewer);
+  const [loading, setLoading] = useState(
+    !initialViewer || (!initialPosts && initialTab === 'feed' && !focusPostId),
+  );
   const [universities, setUniversities] = useState<
     { id: string; code: string; nameAz?: string; nameEn?: string; nameRu?: string }[]
-  >([]);
+  >(initialUniversities ?? []);
   const [uniSearchOpen, setUniSearchOpen] = useState(false);
   const [uniSearchQuery, setUniSearchQuery] = useState('');
   const [activity, setActivity] = useState<FeedActivityItem[]>([]);
@@ -164,6 +185,16 @@ export function DashboardShell({
   const [chatPeer, setChatPeer] = useState<ChatPeer | null>(initialPeer);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [bottomBarHidden, setBottomBarHidden] = useState(false);
+  const [isXlDesktop, setIsXlDesktop] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1280px)');
+    const sync = () => setIsXlDesktop(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   const openProfile = useCallback(
     (nickname: string) => {
@@ -216,9 +247,14 @@ export function DashboardShell({
   }, [tab]);
 
   /**
-   * Filter chips come from the database on every load.
+   * Filter chips come from SSR props when hydrated, otherwise SWR /api/universities.
    */
+  const hasInitialUniversities = Boolean(initialUniversities && initialUniversities.length > 0);
   useEffect(() => {
+    if (hasInitialUniversities && initialUniversities) {
+      seedClientCache('universities:active', { universities: initialUniversities }, 'public');
+      return;
+    }
     let active = true;
     fetchWithSwr<{
       universities: { id: string; code: string; nameAz?: string; nameEn?: string; nameRu?: string }[];
@@ -244,7 +280,15 @@ export function DashboardShell({
       .catch(() => {});
 
     return () => { active = false; };
-  }, []);
+  }, [hasInitialUniversities, initialUniversities]);
+
+  // Seed FollowingProvider (and its SWR cache) from SSR before parent effect fires.
+  const seededFollowingRef = useRef(false);
+  useEffect(() => {
+    if (seededFollowingRef.current || !initialFollowing || !following) return;
+    seededFollowingRef.current = true;
+    following.seed(initialFollowing.nicknames, initialFollowing.users);
+  }, [initialFollowing, following]);
 
   const refreshActivity = useCallback(async () => {
     lastActivityFetchRef.current = Date.now();
@@ -281,7 +325,7 @@ export function DashboardShell({
       }
     };
     const onVisible = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastActivityFetchRef.current >= 30_000) {
+      if (document.visibilityState === 'visible' && Date.now() - lastActivityFetchRef.current >= 120_000) {
         void refreshActivity();
       }
     };
@@ -380,76 +424,69 @@ export function DashboardShell({
     [],
   );
 
+  const hasInitialViewer = Boolean(initialViewer);
+  const hasInitialPosts = Boolean(initialPosts);
   useEffect(() => {
+    if (initialPosts && initialViewer) {
+      seedClientCache(
+        'feed:p1:all',
+        { posts: initialPosts, nextCursor: initialNextCursor ?? null },
+        `user:${initialViewer.id}`,
+      );
+    }
+    if (hasInitialViewer && hasInitialPosts) {
+      return;
+    }
+
     const controller = new AbortController();
 
     async function load() {
-      // Started alongside the rest but kept out of the Promise.all below: a
-      // sidebar ad must never be able to take the feed down with it.
-      fetch('/api/feed/ad', { signal: controller.signal })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((body: { ads?: FeedAd[] } | null) => {
-          const ads = body?.ads ?? [];
-          // One of the promoted mentors per visit, so each of them gets seen.
-          setFeedAd(ads.length > 0 ? ads[Math.floor(Math.random() * ads.length)] : null);
-        })
-        .catch(() => {});
-
       try {
-        const [meRes, feedRes, notesRes] = await Promise.all([
-          fetch('/api/me', { signal: controller.signal }),
-          fetch(`/api/feed?limit=${FEED_PAGE_SIZE}`, { signal: controller.signal, cache: 'no-store' }),
-          fetch('/api/notes?sort=trending&limit=4', { signal: controller.signal }),
+        const [meRes, feedRes] = await Promise.all([
+          hasInitialViewer
+            ? Promise.resolve(null)
+            : fetch('/api/me?lite=1', { signal: controller.signal }),
+          hasInitialPosts
+            ? Promise.resolve(null)
+            : fetch(`/api/feed?limit=${FEED_PAGE_SIZE}`, { signal: controller.signal, cache: 'no-store' }),
         ]);
 
-        if (meRes.status === 401) {
-          window.location.replace(
-            `/logout?next=${encodeURIComponent('/login?next=/dashboard')}`,
-          );
-          return;
+        if (meRes) {
+          if (meRes.status === 401) {
+            window.location.replace(
+              `/logout?next=${encodeURIComponent('/login?next=/dashboard')}`,
+            );
+            return;
+          }
+
+          if (meRes.ok) {
+            const { user } = await meRes.json();
+            setViewer({
+              id: user.id,
+              nickname: user.nickname,
+              name: user.fullName,
+              initials: user.initials,
+              avatarUrl: typeof user.avatarUrl === 'string' && user.avatarUrl ? user.avatarUrl : null,
+              university: user.university?.code ?? '—',
+              verified: user.isVerified,
+              role: user.role,
+              accountStatus: user.accountStatus,
+              verificationStatus: user.verificationStatus,
+              graduationYear: user.graduationYear ?? undefined,
+              graduationMonth: user.graduationMonth ?? undefined,
+              isMentor: Boolean(user.isMentor),
+              mentorConsole: Boolean(user.mentorConsole),
+              profileIncomplete: Boolean(user.profileIncomplete),
+              hashtagTemplates: Array.isArray(user.hashtagTemplates) ? user.hashtagTemplates : [],
+            });
+          }
         }
 
-        if (meRes.ok) {
-          const { user } = await meRes.json();
-          setViewer({
-            id: user.id,
-            nickname: user.nickname,
-            name: user.fullName,
-            initials: user.initials,
-            avatarUrl: typeof user.avatarUrl === 'string' && user.avatarUrl ? user.avatarUrl : null,
-            university: user.university?.code ?? '—',
-            verified: user.isVerified,
-            role: user.role,
-            accountStatus: user.accountStatus,
-            verificationStatus: user.verificationStatus,
-            graduationYear: user.graduationYear ?? undefined,
-            graduationMonth: user.graduationMonth ?? undefined,
-            isMentor: Boolean(user.isMentor),
-            mentorConsole: Boolean(user.mentorConsole),
-            profileIncomplete: Boolean(user.profileIncomplete),
-            hashtagTemplates: Array.isArray(user.hashtagTemplates) ? user.hashtagTemplates : [],
-          });
-        }
-
-        if (feedRes.ok) {
+        if (feedRes?.ok) {
           const { posts: rows, nextCursor: cursor } = await feedRes.json();
           setPosts((rows as ApiPost[]).map(toPost));
           setNextCursor(cursor ?? null);
           setHasMore(Boolean(cursor));
-        }
-
-        if (notesRes.ok) {
-          const { notes } = await notesRes.json();
-          setTrending(
-            notes.map((n: ApiNote) => ({
-              id: n.id,
-              title: n.title,
-              subject: n.subject,
-              university: n.university?.code ?? '—',
-              rating: n.ratingAvg,
-              downloads: n.downloadCount,
-            })),
-          );
         }
       } catch {
         // Aborted on unmount, or the network failed. The empty states below
@@ -461,7 +498,68 @@ export function DashboardShell({
 
     void load();
     return () => controller.abort();
-  }, []);
+  }, [hasInitialViewer, hasInitialPosts, initialPosts, initialViewer, initialNextCursor]);
+
+  // Desktop-only right rail data: never fetched on phones/tablets below xl (1280px).
+  const loadedDesktopRailRef = useRef(false);
+  useEffect(() => {
+    if (!isXlDesktop || loadedDesktopRailRef.current) return;
+    loadedDesktopRailRef.current = true;
+    let active = true;
+
+    const applyAds = (body: { ads?: FeedAd[] } | null) => {
+      if (!active) return;
+      const ads = body?.ads ?? [];
+      setFeedAd(ads.length > 0 ? ads[Math.floor(Math.random() * ads.length)] : null);
+    };
+
+    const applyTrending = (body: { notes?: ApiNote[] } | null) => {
+      if (!active) return;
+      const notes = body?.notes ?? [];
+      setTrending(
+        notes.map((n) => ({
+          id: n.id,
+          title: n.title,
+          subject: n.subject,
+          university: n.university?.code ?? '—',
+          rating: n.ratingAvg,
+          downloads: n.downloadCount,
+        })),
+      );
+    };
+
+    fetchWithSwr<{ ads?: FeedAd[] }>({
+      key: 'feed:ads:public',
+      scope: 'public',
+      ttlMs: 3 * 60_000,
+      swrMs: 10 * 60_000,
+      fetcher: async () => {
+        const res = await fetch('/api/feed/ad');
+        if (!res.ok) throw new Error(String(res.status));
+        return (await res.json()) as { ads?: FeedAd[] };
+      },
+      onUpdate: applyAds,
+    })
+      .then(applyAds)
+      .catch(() => {});
+
+    fetchWithSwr<{ notes?: ApiNote[] }>({
+      key: 'notes:trending:4',
+      scope: 'public',
+      ttlMs: 3 * 60_000,
+      swrMs: 10 * 60_000,
+      fetcher: async () => {
+        const res = await fetch('/api/notes?sort=trending&limit=4&public=1');
+        if (!res.ok) throw new Error(String(res.status));
+        return (await res.json()) as { notes?: ApiNote[] };
+      },
+      onUpdate: applyTrending,
+    })
+      .then(applyTrending)
+      .catch(() => {});
+
+    return () => { active = false; };
+  }, [isXlDesktop]);
 
   /** Re-reads the first batch of 10 posts for the current filter. */
   const refreshFeed = useCallback(
@@ -470,6 +568,13 @@ export function DashboardShell({
         const response = await fetch(buildFeedUrl(selectedFilter), { signal, cache: 'no-store' });
         if (!response.ok) return;
         const { posts: rows, nextCursor: cursor } = await response.json();
+        if (viewer?.id) {
+          seedClientCache(
+            `feed:p1:${selectedFilter}`,
+            { posts: rows as ApiPost[], nextCursor: cursor ?? null },
+            `user:${viewer.id}`,
+          );
+        }
         setPosts((rows as ApiPost[]).map(toPost));
         setNextCursor(cursor ?? null);
         setHasMore(Boolean(cursor));
@@ -477,25 +582,41 @@ export function DashboardShell({
         // Offline or aborted.
       }
     },
-    [buildFeedUrl, filter],
+    [buildFeedUrl, filter, viewer?.id],
   );
 
-  // Re-fetch batch 1 (limit 10) whenever the university filter pill changes.
+  // Instant SWR filter switching: paint cached page-1 immediately and revalidate in background.
   useEffect(() => {
     if (!didMountFilter.current) {
       didMountFilter.current = true;
       return;
     }
     const controller = new AbortController();
-    setFeedSwitching(true);
-    setPosts([]);
-    setNextCursor(null);
-    setHasMore(false);
-    void refreshFeed(filter, controller.signal).finally(() => {
-      if (!controller.signal.aborted) setFeedSwitching(false);
-    });
+    const cached = viewer?.id
+      ? peekClientCache<{ posts: ApiPost[]; nextCursor: string | null }>(
+          `feed:p1:${filter}`,
+          `user:${viewer.id}`,
+          10 * 60_000,
+        )
+      : null;
+
+    if (cached) {
+      setPosts(cached.posts.map(toPost));
+      setNextCursor(cached.nextCursor ?? null);
+      setHasMore(Boolean(cached.nextCursor));
+      setFeedSwitching(false);
+      void refreshFeed(filter, controller.signal);
+    } else {
+      setFeedSwitching(true);
+      setPosts([]);
+      setNextCursor(null);
+      setHasMore(false);
+      void refreshFeed(filter, controller.signal).finally(() => {
+        if (!controller.signal.aborted) setFeedSwitching(false);
+      });
+    }
     return () => controller.abort();
-  }, [filter, refreshFeed]);
+  }, [filter, refreshFeed, viewer?.id]);
 
   const loadMorePosts = useCallback(async () => {
     if (!hasMore || !nextCursor || loadingMoreRef.current || feedSwitching) return;
@@ -696,6 +817,7 @@ export function DashboardShell({
         // author carries a nickname. This is what fixes `row.tags.map` on a
         // freshly created post.
         const created = payload.post as ApiPost;
+        if (viewer?.id) invalidateClientCache('feed:p1:all', `user:${viewer.id}`);
         setPosts((prev) => [toPost(created), ...prev]);
         setActivity((prev) => [
           {
@@ -878,6 +1000,7 @@ export function DashboardShell({
                       onFindPeople={() => setTab('search')}
                       unseenAuthorIds={unseenAuthorIds}
                       onMarkAuthorSeen={(authorId) => markAuthorSeen(authorId)}
+                      initialUsers={initialFollowing?.users ?? null}
                     />
                   </div>
 
@@ -1039,7 +1162,7 @@ export function DashboardShell({
                   ) : (
                     <>
                       <div className="space-y-3 px-3 md:space-y-5 md:px-0">
-                        {posts.map((post) => (
+                        {posts.map((post, index) => (
                           <div
                             key={post.id}
                             data-feed-post-author={post.authorId}
@@ -1049,8 +1172,12 @@ export function DashboardShell({
                               post={post}
                               viewerId={viewer.id}
                               readOnly={viewer.profileIncomplete}
+                              priority={index === 0}
                               onOpenProfile={openProfile}
-                              onDeleted={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}
+                              onDeleted={(id) => {
+                                if (viewer?.id) invalidateClientCache('feed:p1:all', `user:${viewer.id}`);
+                                setPosts((prev) => prev.filter((p) => p.id !== id));
+                              }}
                             />
                           </div>
                         ))}
@@ -1120,8 +1247,8 @@ export function DashboardShell({
             )}
           </div>
 
-          {/* Right rail. Hidden below xl and hidden on full-width Messages tab. */}
-          {tab !== 'messages' && (
+          {/* Right rail. Only mounted on xl desktop so mobile never fetches desktop-only widgets. */}
+          {tab !== 'messages' && isXlDesktop && (
             <aside className="hidden w-80 shrink-0 space-y-5 xl:block">
               <MessagesPanel openPeer={chatPeer} onOpenPeer={setChatPeer} />
               {viewer.graduationYear && viewer.graduationMonth && (

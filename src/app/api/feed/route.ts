@@ -20,6 +20,7 @@ import { visibilityRelationshipsFor } from '@/lib/profile/visibility.server';
 import { notifyMentionedUsers } from '@/lib/mentions/mentions';
 import { notifyFriendsAboutPost } from '@/lib/feed/friendPostNotifications';
 import { afterResponse } from '@/lib/after-response';
+import { getOrLoadServerCache, invalidateServerCache } from '@/lib/cache/server-ttl';
 
 export const runtime = 'nodejs';
 
@@ -107,99 +108,110 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  let visible: PostRecord[] = [];
-  let authors = new Map<string, UserRecord>();
-  let nextCursor: string | null = null;
+  const isCacheablePublicFirstPage =
+    !viewer &&
+    !cursor &&
+    !tag &&
+    !authorId &&
+    (filter === 'all' || Boolean(narrowUniversityId));
 
-  if (narrowUniversityId && !authorId) {
-    const target = limit + 1;
-    const batchSize = Math.min(80, Math.max(limit * 4, 40));
-    const matched: PostRecord[] = [];
-    let scanBefore = cursorDate;
-    let lastScanned: PostRecord | null = null;
-    let scanHasMore = false;
+  const buildFeedPayload = async () => {
+    let visible: PostRecord[] = [];
+    let authors = new Map<string, UserRecord>();
+    let nextCursor: string | null = null;
 
-    for (let attempt = 0; attempt < 5 && matched.length < target; attempt++) {
-      const batch = await feedPage({
+    if (narrowUniversityId && !authorId) {
+      const target = limit + 1;
+      const batchSize = Math.min(60, Math.max(limit * 3, 30));
+      const matched: PostRecord[] = [];
+      let scanBefore = cursorDate;
+      let lastScanned: PostRecord | null = null;
+      let scanHasMore = false;
+
+      for (let attempt = 0; attempt < 3 && matched.length < target; attempt++) {
+        const batch = await feedPage({
+          tokens: audience.tokens,
+          limit: batchSize,
+          before: scanBefore,
+          authorIds: filteredAuthors,
+          tagSlug: tag ? tag.toLowerCase() : null,
+        });
+
+        if (batch.rows.length === 0) {
+          scanHasMore = false;
+          break;
+        }
+
+        const missingAuthorIds = [...new Set(batch.rows.map((p) => p.authorId))].filter((id) => !authors.has(id));
+        if (missingAuthorIds.length > 0) {
+          const loadedAuthors = await findUsersByIds(missingAuthorIds);
+          for (const [id, record] of loadedAuthors.entries()) authors.set(id, record);
+        }
+
+        for (const post of batch.rows) {
+          const author = authors.get(post.authorId);
+          if (!isPubliclyVisible(author)) continue;
+          const postMatchesUni =
+            post.universityId === narrowUniversityId ||
+            (!post.universityId && author?.universityId === narrowUniversityId);
+          if (!postMatchesUni) continue;
+          matched.push(post);
+          if (matched.length >= target) break;
+        }
+
+        const tail = batch.rows[batch.rows.length - 1];
+        lastScanned = tail;
+        scanHasMore = batch.hasMore;
+        if (!batch.hasMore) break;
+        if (scanBefore && tail.createdAt.getTime() >= scanBefore.getTime()) {
+          scanHasMore = false;
+          break;
+        }
+        scanBefore = tail.createdAt;
+      }
+
+      const hasMoreResult = matched.length > limit || scanHasMore;
+      visible = matched.length > limit ? matched.slice(0, limit) : matched;
+      const cursorAnchor = matched.length > limit ? visible[visible.length - 1] : lastScanned;
+      nextCursor =
+        hasMoreResult && cursorAnchor
+          ? `${cursorAnchor.createdAt.toISOString()}_${cursorAnchor.id}`
+          : null;
+    } else {
+      const { rows, hasMore } = await feedPage({
         tokens: audience.tokens,
-        limit: batchSize,
-        before: scanBefore,
-        authorIds: filteredAuthors,
+        limit,
+        before: cursorDate,
+        universityId: authorId ? narrowUniversityId : null,
+        // A profile's own list narrows the same way the 'following' tab does: a
+        // presentation filter over posts the audience tokens already allow.
+        authorIds: authorId ? [authorId] : filteredAuthors,
         tagSlug: tag ? tag.toLowerCase() : null,
       });
 
-      if (batch.rows.length === 0) {
-        scanHasMore = false;
-        break;
-      }
-
-      const missingAuthorIds = [...new Set(batch.rows.map((p) => p.authorId))].filter((id) => !authors.has(id));
-      if (missingAuthorIds.length > 0) {
-        const loadedAuthors = await findUsersByIds(missingAuthorIds);
-        for (const [id, record] of loadedAuthors.entries()) authors.set(id, record);
-      }
-
-      for (const post of batch.rows) {
-        const author = authors.get(post.authorId);
-        if (!isPubliclyVisible(author)) continue;
-        const postMatchesUni =
-          post.universityId === narrowUniversityId ||
-          (!post.universityId && author?.universityId === narrowUniversityId);
-        if (!postMatchesUni) continue;
-        matched.push(post);
-        if (matched.length >= target) break;
-      }
-
-      const tail = batch.rows[batch.rows.length - 1];
-      lastScanned = tail;
-      scanHasMore = batch.hasMore;
-      if (!batch.hasMore) break;
-      if (scanBefore && tail.createdAt.getTime() >= scanBefore.getTime()) {
-        scanHasMore = false;
-        break;
-      }
-      scanBefore = tail.createdAt;
+      authors = await findUsersByIds(rows.map((p) => p.authorId));
+      visible = rows.filter((post) => isPubliclyVisible(authors.get(post.authorId)));
+      const lastScanned = rows.at(-1);
+      nextCursor =
+        hasMore && lastScanned
+          ? `${lastScanned.createdAt.toISOString()}_${lastScanned.id}`
+          : null;
     }
 
-    const hasMoreResult = matched.length > limit || scanHasMore;
-    visible = matched.length > limit ? matched.slice(0, limit) : matched;
-    const cursorAnchor = matched.length > limit ? visible[visible.length - 1] : lastScanned;
-    nextCursor =
-      hasMoreResult && cursorAnchor
-        ? `${cursorAnchor.createdAt.toISOString()}_${cursorAnchor.id}`
-        : null;
-  } else {
-    const { rows, hasMore } = await feedPage({
-      tokens: audience.tokens,
-      limit,
-      before: cursorDate,
-      universityId: authorId ? narrowUniversityId : null,
-      // A profile's own list narrows the same way the 'following' tab does: a
-      // presentation filter over posts the audience tokens already allow.
-      authorIds: authorId ? [authorId] : filteredAuthors,
-      tagSlug: tag ? tag.toLowerCase() : null,
-    });
+    const avatarCheckAuthorIds = [...authors.values()]
+      .filter((a) => (a.showAvatar ?? 'PUBLIC') !== 'PUBLIC')
+      .map((a) => a.id);
 
-    authors = await findUsersByIds(rows.map((p) => p.authorId));
-    visible = rows.filter((post) => isPubliclyVisible(authors.get(post.authorId)));
-    const lastScanned = rows.at(-1);
-    nextCursor =
-      hasMore && lastScanned
-        ? `${lastScanned.createdAt.toISOString()}_${lastScanned.id}`
-        : null;
-  }
+    const [universities, liked, saved, relationships] = await Promise.all([
+      findUniversitiesByIds(
+        [...authors.values()].map((a) => a.universityId).filter((id): id is string => Boolean(id)),
+      ),
+      viewer ? likedPostIds(visible.map((p) => p.id), viewer.id) : Promise.resolve(new Set<string>()),
+      viewer ? findSavedPostIds(viewer.id, visible.map((p) => p.id)) : Promise.resolve(new Set<string>()),
+      visibilityRelationshipsFor(avatarCheckAuthorIds, viewer),
+    ]);
 
-  const [universities, liked, saved, relationships] = await Promise.all([
-    findUniversitiesByIds(
-      [...authors.values()].map((a) => a.universityId).filter((id): id is string => Boolean(id)),
-    ),
-    viewer ? likedPostIds(visible.map((p) => p.id), viewer.id) : Promise.resolve(new Set<string>()),
-    viewer ? findSavedPostIds(viewer.id, visible.map((p) => p.id)) : Promise.resolve(new Set<string>()),
-    visibilityRelationshipsFor([...authors.keys()], viewer),
-  ]);
-
-  return NextResponse.json(
-    {
+    return {
       // One serialiser for both routes - see src/lib/feed/serialize.ts for why
       // hand-spreading the row here was the source of the `tags is undefined`
       // crash on newly created posts.
@@ -218,9 +230,21 @@ export async function GET(request: NextRequest) {
         });
       }),
       nextCursor,
-    },
-    { headers: { 'Cache-Control': 'no-store' } },
-  );
+    };
+  };
+
+  if (isCacheablePublicFirstPage) {
+    const cacheKey = `feed:public:v1:${narrowUniversityId ?? 'all'}:${limit}`;
+    const payload = await getOrLoadServerCache(cacheKey, buildFeedPayload, {
+      ttlMs: 30_000,
+      shared: true,
+    });
+    return NextResponse.json(payload, {
+      headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' },
+    });
+  }
+
+  return NextResponse.json(await buildFeedPayload(), { headers: { 'Cache-Control': 'no-store' } });
 }
 
 const createSchema = z.object({
@@ -386,6 +410,7 @@ export async function POST(request: NextRequest) {
       position: i,
     })),
   });
+  invalidateServerCache('feed:', { prefix: true });
 
   /**
    * Serialised through the SAME function the feed listing uses, so a created

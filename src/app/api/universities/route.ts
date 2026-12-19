@@ -24,6 +24,6 @@ export async function GET() {
           a.code === 'EXCHANGE' ? -1 : b.code === 'EXCHANGE' ? 1 : a.code.localeCompare(b.code),
         ),
     },
-    { headers: { 'Cache-Control': 'no-store' } },
+    { headers: { 'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400' } },
   );
 }

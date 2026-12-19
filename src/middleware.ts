@@ -222,11 +222,22 @@ export async function middleware(request: NextRequest) {
     ...(isDev ? [`ws:`] : []),
   ].join(' ');
 
+  const mediaOrigin = (() => {
+    const raw = (process.env.NEXT_PUBLIC_MEDIA_CDN_URL ?? process.env.R2_PUBLIC_URL)?.trim();
+    if (!raw) return null;
+    try {
+      const parsed = new URL(raw);
+      return parsed.protocol === 'https:' ? parsed.origin : null;
+    } catch {
+      return null;
+    }
+  })();
+
   const csp = [
     `default-src 'self'`,
     `script-src ${scriptSrc}`,
     `style-src 'self' 'unsafe-inline'`, // Tailwind emits inline styles for animations
-    `img-src 'self' data: blob:`,
+    `img-src 'self' data: blob:${mediaOrigin ? ` ${mediaOrigin}` : ''}`,
     `media-src 'self' blob:`,
     `font-src 'self' data:`,
     `connect-src ${connectSrc}`,

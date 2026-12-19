@@ -1,4 +1,4 @@
-import { mediaUrlFromKey } from '@/lib/media/constants';
+import { mediaThumbUrlFromKey, mediaUrlFromKey } from '@/lib/media/constants';
 import { initialsOf } from '@/components/ui/UserAvatar';
 import type { Post } from './PostCard';
 
@@ -93,6 +93,7 @@ export function toPost(row: ApiPost): Post {
     media: row.media.map((m) => ({
       id: m.id,
       url: mediaUrlFromKey(m.storageKey),
+      thumbUrl: mediaThumbUrlFromKey(m.storageKey),
       width: m.width,
       height: m.height,
       alt: m.altText,

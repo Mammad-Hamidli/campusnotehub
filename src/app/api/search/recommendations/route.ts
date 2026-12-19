@@ -22,6 +22,7 @@ import { afterResponse } from '@/lib/after-response';
 import { findContactsLink } from '@/lib/firebase/repositories/contactsLinks';
 import { syncGoogleContactsForUser } from '@/lib/contacts/match.server';
 import { providerConfig } from '@/lib/auth/oauth/providers';
+import { getOrLoadServerCache } from '@/lib/cache/server-ttl';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -47,11 +48,15 @@ async function serializeRecommended(
   distanceMap?: Map<string, number>,
 ) {
   if (users.length === 0) return [];
+  const checkRelationshipIds = users
+    .filter((u) => (u.showAvatar ?? 'PUBLIC') !== 'PUBLIC' || (u.showUniversity ?? 'PUBLIC') !== 'PUBLIC')
+    .map((u) => u.id);
+
   const [universities, relationships, pending] = await Promise.all([
     findUniversitiesByIds(
       users.map((u) => u.universityId).filter((id): id is string => Boolean(id)),
     ),
-    visibilityRelationshipsFor(users.map((u) => u.id), viewer),
+    visibilityRelationshipsFor(checkRelationshipIds, viewer),
     Promise.all(
       users.map((u) =>
         !followingSet.has(u.id) ? hasPendingRequest(viewerId, u.id) : Promise.resolve(false),
@@ -138,7 +143,11 @@ export async function GET(request: NextRequest) {
   const distanceMap = new Map<string, number>();
 
   if (viewerShowLocation && viewerHasLocation) {
-    const candidates = await listUsersWithLocation(300);
+    const candidates = await getOrLoadServerCache(
+      'users:with-location',
+      () => listUsersWithLocation(200),
+      { ttlMs: 5 * 60_000 },
+    );
     nearbyUsers = candidates
       .filter(
         (u) =>

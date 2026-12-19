@@ -1,10 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { AccountStatus } from '@/lib/enums';
 import { requireSession, UnauthorizedError } from '@/lib/auth/session';
 import { followingIds } from '@/lib/firebase/repositories/follows';
-import { findUsersByIds } from '@/lib/firebase/repositories/users';
-import { visibleAvatar } from '@/lib/profile/visibility';
-import { visibilityRelationshipsFor } from '@/lib/profile/visibility.server';
+import { loadFollowingSummary } from '@/lib/feed/initial';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,26 +22,8 @@ export async function GET(request: NextRequest) {
     throw error;
   }
 
-  const people = await findUsersByIds(await followingIds(userId));
-  const active = [...people.values()].filter(
-    (u) =>
-      !u.deletedAt &&
-      u.accountStatus !== AccountStatus.BANNED &&
-      u.accountStatus !== AccountStatus.DELETED &&
-      u.profileIncomplete !== true,
-  );
-  const relationships = await visibilityRelationshipsFor(active.map((u) => u.id), viewer);
+  const follows = await followingIds(userId);
+  const summary = await loadFollowingSummary({ viewer, followingIds: follows });
 
-  const nicknames = active.map((u) => u.nicknameLower);
-  const users = active
-    .map((u) => ({
-      id: u.id,
-      nickname: u.nickname,
-      avatarUrl: visibleAvatar(u, viewer, relationships.get(u.id)),
-      isVerified: u.isVerified,
-      exchangeCountry: (u as { exchangeCountry?: string | null }).exchangeCountry ?? null,
-    }))
-    .sort((a, b) => a.nickname.localeCompare(b.nickname));
-
-  return NextResponse.json({ nicknames, users }, { headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.json(summary, { headers: { 'Cache-Control': 'no-store' } });
 }

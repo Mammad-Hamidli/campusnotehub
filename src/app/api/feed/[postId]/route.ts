@@ -10,6 +10,7 @@ import { serializePost } from '@/lib/feed/serialize';
 import { rateLimit, clientIp } from '@/lib/security/ratelimit';
 import { mediaIdFromKey } from '@/lib/media/constants';
 import { visibilityRelationshipsFor } from '@/lib/profile/visibility.server';
+import { invalidateServerCache } from '@/lib/cache/server-ttl';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -48,11 +49,12 @@ export async function GET(
   }
   const { post, author } = found;
 
+  const needsAvatarRel = (author.showAvatar ?? 'PUBLIC') !== 'PUBLIC';
   const [universities, liked, saved, relationships] = await Promise.all([
     findUniversitiesByIds(author.universityId ? [author.universityId] : []),
     viewer ? likedPostIds([post.id], viewer.id) : Promise.resolve(new Set<string>()),
     viewer ? findSavedPostIds(viewer.id, [post.id]) : Promise.resolve(new Set<string>()),
-    visibilityRelationshipsFor([author.id], viewer),
+    needsAvatarRel ? visibilityRelationshipsFor([author.id], viewer) : Promise.resolve(new Map()),
   ]);
 
   return NextResponse.json(
@@ -110,6 +112,7 @@ export async function DELETE(
   }
 
   await softDeletePost(postId);
+  invalidateServerCache('feed:', { prefix: true });
 
   // Best effort: a failed image delete must not resurrect the post.
   for (const media of post.media ?? []) {

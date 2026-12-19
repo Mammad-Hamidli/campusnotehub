@@ -131,6 +131,43 @@ export async function feedPage(query: FeedQuery): Promise<{
     return { rows: [], hasMore: false };
   }
 
+  // Fast path for single-author profile queries: uses the dedicated (authorId ASC, createdAt DESC)
+  // index instead of over-fetching global feed posts and filtering in memory.
+  if (query.authorIds && query.authorIds.length === 1) {
+    const targetAuthorId = query.authorIds[0];
+    const allowedTokens = new Set(query.tokens);
+    const take = query.limit + 1;
+    const collected: PostRecord[] = [];
+    let cursorBefore = query.before ?? null;
+
+    for (let attempt = 0; attempt < 3 && collected.length < take; attempt++) {
+      const batchSize = Math.min(Math.max(take * 2, 24), 60);
+      let q: FirebaseFirestore.Query = posts().where('authorId', '==', targetAuthorId);
+      if (cursorBefore) q = q.where('createdAt', '<', cursorBefore);
+
+      const snap = await q.orderBy('createdAt', 'desc').limit(batchSize).get();
+      const rows = docsToObjects<PostRecord>(snap.docs) as PostRecord[];
+      if (rows.length === 0) break;
+
+      for (const p of rows) {
+        if (p.isDeleted) continue;
+        if (!(p.audience ?? []).some((t) => allowedTokens.has(t))) continue;
+        if (query.universityId && p.universityId !== query.universityId) continue;
+        if (query.tagSlug && !(p.tagSlugs ?? []).includes(query.tagSlug)) continue;
+        collected.push(p);
+        if (collected.length >= take) break;
+      }
+
+      if (rows.length < batchSize) break;
+      const tail = rows[rows.length - 1];
+      if (cursorBefore && tail.createdAt.getTime() >= cursorBefore.getTime()) break;
+      cursorBefore = tail.createdAt;
+    }
+
+    const hasMore = collected.length > query.limit;
+    return { rows: hasMore ? collected.slice(0, query.limit) : collected, hasMore };
+  }
+
   const chunks = chunkViewerTokens(query.tokens);
 
   /**

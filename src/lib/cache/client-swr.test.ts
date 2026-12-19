@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearUserClientCache, fetchWithSwr, invalidateClientCache } from './client-swr';
+import {
+  clearUserClientCache,
+  fetchWithSwr,
+  invalidateClientCache,
+  peekClientCache,
+  seedClientCache,
+} from './client-swr';
 
 describe('client-swr cache', () => {
   beforeEach(() => {
@@ -87,5 +93,28 @@ describe('client-swr cache', () => {
     expect(userFetcher).toHaveBeenCalledTimes(1);
 
     invalidateClientCache('unis', 'public');
+  });
+
+  it('supports seeding and synchronous peeking with optional maxAgeMs', async () => {
+    vi.useFakeTimers();
+    seedClientCache('feed:p1:all', { posts: ['a'] }, 'user:u1', false);
+
+    expect(peekClientCache('feed:p1:all', 'user:u1', 5000)).toEqual({ posts: ['a'] });
+    expect(peekClientCache('missing', 'user:u1')).toBeNull();
+
+    const fetcher = vi.fn(async () => ({ posts: ['b'] }));
+    expect(
+      await fetchWithSwr({
+        key: 'feed:p1:all',
+        scope: 'user:u1',
+        ttlMs: 5000,
+        persist: false,
+        fetcher,
+      }),
+    ).toEqual({ posts: ['a'] });
+    expect(fetcher).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(6000);
+    expect(peekClientCache('feed:p1:all', 'user:u1', 5000)).toBeNull();
   });
 });

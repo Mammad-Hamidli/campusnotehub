@@ -155,11 +155,13 @@ export async function GET(request: NextRequest) {
    * `university` and `faculty` are null when unset, exactly as the relation
    * was - the response shape the client already parses does not change.
    */
+  const lite = request.nextUrl.searchParams.get('lite') === '1';
+
   const [university, faculty, counts, stats, mentor] = await Promise.all([
     user.universityId ? findUniversityById(user.universityId) : null,
-    user.facultyId ? findFacultyById(user.facultyId) : null,
-    profileCounts(userId),
-    creatorStatsFor([userId]),
+    !lite && user.facultyId ? findFacultyById(user.facultyId) : null,
+    lite ? null : profileCounts(userId),
+    lite ? new Map() : creatorStatsFor([userId]),
     findMentorByUserId(userId),
   ]);
 

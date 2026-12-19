@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { UserCheck } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
+import { fetchWithSwr, invalidateClientCache, seedClientCache } from '@/lib/cache/client-swr';
 
 export type FollowedStoryUser = {
   id: string;
@@ -19,6 +20,8 @@ type FollowingState = {
   followedUsers: FollowedStoryUser[];
   loaded: boolean;
   refresh: () => Promise<void>;
+  /** Seeds following state & SWR cache from SSR-hydrated dashboard props. */
+  seed: (nicknames: string[], users: FollowedStoryUser[]) => void;
 };
 
 const FollowingContext = createContext<FollowingState | null>(null);
@@ -33,23 +36,39 @@ export function FollowingProvider({ viewerId, children }: { viewerId: string | n
   const [loaded, setLoaded] = useState(false);
 
   const loadFollowing = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal?: AbortSignal, force = false) => {
       if (!viewerId) {
         setFollowed(new Set());
         setFollowedUsers([]);
         setLoaded(true);
         return;
       }
-      try {
-        const res = await fetch('/api/me/following', { signal, cache: 'no-store' });
-        const body = (res.ok ? await res.json() : { nicknames: [], users: [] }) as {
-          nicknames?: string[];
-          users?: FollowedStoryUser[];
-        };
+      const apply = (body: { nicknames?: string[]; users?: FollowedStoryUser[] }) => {
         if (signal?.aborted) return;
         setFollowed(new Set(body.nicknames ?? []));
         setFollowedUsers(Array.isArray(body.users) ? body.users : []);
         setLoaded(true);
+      };
+      try {
+        if (force) {
+          invalidateClientCache('me:following', `user:${viewerId}`);
+        }
+        const body = await fetchWithSwr<{ nicknames?: string[]; users?: FollowedStoryUser[] }>({
+          key: 'me:following',
+          scope: `user:${viewerId}`,
+          ttlMs: 2 * 60_000,
+          swrMs: 10 * 60_000,
+          fetcher: async () => {
+            const res = await fetch('/api/me/following', { cache: 'no-store' });
+            if (!res.ok) throw new Error(String(res.status));
+            return (await res.json()) as {
+              nicknames?: string[];
+              users?: FollowedStoryUser[];
+            };
+          },
+          onUpdate: apply,
+        });
+        apply(body);
       } catch {
         if (!signal?.aborted) setLoaded(true);
       }
@@ -64,8 +83,20 @@ export function FollowingProvider({ viewerId, children }: { viewerId: string | n
   }, [loadFollowing]);
 
   const refresh = useCallback(async () => {
-    await loadFollowing();
+    await loadFollowing(undefined, true);
   }, [loadFollowing]);
+
+  const seed = useCallback(
+    (nicknames: string[], users: FollowedStoryUser[]) => {
+      if (viewerId) {
+        seedClientCache('me:following', { nicknames, users }, `user:${viewerId}`);
+      }
+      setFollowed(new Set(nicknames));
+      setFollowedUsers(users);
+      setLoaded(true);
+    },
+    [viewerId],
+  );
 
   const isFollowing = useCallback(
     (nickname: string | null | undefined) => Boolean(nickname) && followed.has(nickname!.toLowerCase()),
@@ -73,6 +104,7 @@ export function FollowingProvider({ viewerId, children }: { viewerId: string | n
   );
   const setFollowing = useCallback((nickname: string, following: boolean) => {
     const key = nickname.toLowerCase();
+    if (viewerId) invalidateClientCache('me:following', `user:${viewerId}`);
     setFollowed((prev) => {
       if (prev.has(key) === following) return prev;
       const next = new Set(prev);
@@ -83,11 +115,11 @@ export function FollowingProvider({ viewerId, children }: { viewerId: string | n
     if (!following) {
       setFollowedUsers((prev) => prev.filter((u) => u.nickname.toLowerCase() !== key));
     }
-  }, []);
+  }, [viewerId]);
 
   const value = useMemo(
-    () => ({ isFollowing, setFollowing, followedUsers, loaded, refresh }),
-    [isFollowing, setFollowing, followedUsers, loaded, refresh],
+    () => ({ isFollowing, setFollowing, followedUsers, loaded, refresh, seed }),
+    [isFollowing, setFollowing, followedUsers, loaded, refresh, seed],
   );
   return <FollowingContext.Provider value={value}>{children}</FollowingContext.Provider>;
 }

@@ -17,16 +17,20 @@ export function FollowingStoriesBar({
   onFindPeople,
   unseenAuthorIds,
   onMarkAuthorSeen,
+  initialUsers = null,
 }: {
   onSelectUser?: (nickname: string) => void;
   onFindPeople?: () => void;
   unseenAuthorIds?: ReadonlySet<string>;
   onMarkAuthorSeen?: (authorId: string) => void;
+  initialUsers?: FollowedStoryUser[] | null;
 }) {
   const t = useT();
   const following = useFollowing();
-  const rawUsers: FollowedStoryUser[] = following?.followedUsers ?? [];
-  const loaded = following?.loaded ?? false;
+  const rawUsers: FollowedStoryUser[] = following?.loaded
+    ? following.followedUsers
+    : (initialUsers ?? []);
+  const loaded = Boolean(following?.loaded || initialUsers);
 
   // Put accounts with unseen posts first while keeping relative order within each group.
   const users =

@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
  * plus up to 20k note reads), so each instance rebuilds it at most every ten
  * minutes instead of on every dashboard load.
  */
-const TTL_MS = 10 * 60 * 1000;
+const TTL_MS = 30 * 60 * 1000;
 const RANKINGS_CACHE_KEY = 'dashboard:rankings';
 
 /** Dashboard community rankings, based on active students and published notes. */
@@ -27,7 +27,10 @@ export async function GET(request: NextRequest) {
     throw error;
   }
 
-  const body = await getOrLoadServerCache(RANKINGS_CACHE_KEY, buildRankings, { ttlMs: TTL_MS });
+  const body = await getOrLoadServerCache(RANKINGS_CACHE_KEY, buildRankings, {
+    ttlMs: TTL_MS,
+    shared: true,
+  });
   return NextResponse.json(body, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 
@@ -54,7 +57,7 @@ async function buildRankings() {
   const noteRows = await db.collection(COLLECTIONS.notes)
     .where('status', '==', NoteStatus.PUBLISHED)
     .select('sellerId')
-    .limit(20000)
+    .limit(3000)
     .get();
   const noteCounts = new Map<string, number>();
   for (const row of noteRows.docs) {

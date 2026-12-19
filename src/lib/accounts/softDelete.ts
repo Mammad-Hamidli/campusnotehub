@@ -1,7 +1,7 @@
 import 'server-only';
 import type { NextRequest } from 'next/server';
 import { AccountStatus, UserRole } from '@/lib/enums';
-import { countUsers, findUserById, updateUser } from '@/lib/firebase/repositories/users';
+import { countUsers, findUserById, invalidateUserCache, updateUser } from '@/lib/firebase/repositories/users';
 import { revokeUserSessions } from '@/lib/firebase/repositories/sessions';
 import { writeModerationAction } from '@/lib/firebase/repositories/moderation';
 import { adminAudit } from '@/lib/auth/admin';
@@ -52,6 +52,7 @@ export async function softDeleteAccount(p: {
   // The act, then the record: an audit row for a deletion that then failed
   // would be a false statement in the one table that must be true.
   await updateUser(p.userId, { deletedAt: now, accountStatus: AccountStatus.DELETED });
+  invalidateUserCache(p.userId);
   await revokeUserSessions(p.userId);
   // A mentor's Google Calendar and Google Contacts grants must not outlive the account.
   await disconnectCalendar(p.userId).catch((error) => console.error('[delete] calendar revoke failed', error));

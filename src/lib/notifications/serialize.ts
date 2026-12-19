@@ -5,7 +5,7 @@ import type { NotificationRecord } from '@/lib/firebase/repositories/notificatio
 import type { PostRecord } from '@/lib/firebase/repositories/posts';
 import { findUserByNickname, type UserRecord } from '@/lib/firebase/repositories/users';
 import { usernameKey } from '@/lib/auth/username';
-import { mediaUrlFromKey } from '@/lib/media/constants';
+import { mediaThumbUrlFromKey } from '@/lib/media/constants';
 import { MENTOR_DASHBOARD_PATH } from '@/lib/site';
 
 /**
@@ -190,7 +190,7 @@ export async function enrichNotifications(rows: NotificationRecord[]): Promise<S
     const firstMedia = Array.isArray(post.media) && post.media.length > 0
       ? post.media.slice().sort((a, b) => (a.position ?? 0) - (b.position ?? 0))[0]
       : null;
-    const thumbUrl = firstMedia?.storageKey ? mediaUrlFromKey(firstMedia.storageKey) : null;
+    const thumbUrl = firstMedia?.storageKey ? mediaThumbUrlFromKey(firstMedia.storageKey) : null;
     const trimmed = typeof post.body === 'string' ? post.body.trim() : '';
     const snippet = trimmed ? trimmed.slice(0, 80) : null;
     posts.set(post.id, {

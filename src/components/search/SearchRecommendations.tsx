@@ -8,6 +8,7 @@ import { useToast } from '@/components/ui/Feedback';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
 import { SearchFollowButton } from '@/components/dashboard/UserSearch';
+import { fetchWithSwr } from '@/lib/cache/client-swr';
 import { hashContactsClientSide, parseContactsText } from '@/lib/contacts/normalize';
 import { getLocationDeniedMessageKey } from '@/lib/push/client';
 import { AZ_NEIGHBOURHOODS, formatLocationLabel } from '@/lib/location/reverse-geocode';
@@ -78,10 +79,32 @@ export function SearchRecommendations({
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void load(controller.signal);
-    return () => controller.abort();
-  }, [load]);
+    let active = true;
+    fetchWithSwr<RecommendationsResponse>({
+      key: 'search:recommendations',
+      scope: 'user:recommendations',
+      ttlMs: 3 * 60_000,
+      swrMs: 10 * 60_000,
+      fetcher: async () => {
+        const res = await fetch('/api/search/recommendations', { cache: 'no-store' });
+        if (!res.ok) throw new Error(String(res.status));
+        return (await res.json()) as RecommendationsResponse;
+      },
+      onUpdate: (body) => {
+        if (active) setData(body);
+      },
+    })
+      .then((body) => {
+        if (active) setData(body);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

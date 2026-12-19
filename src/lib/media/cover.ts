@@ -58,7 +58,7 @@ export async function processCover(input: Buffer): Promise<ImageResult> {
     const bytes = await pipeline
       .rotate()
       .resize({ width, height, fit: 'cover', position: 'centre' })
-      .webp({ quality: 84 })
+      .webp({ quality: 84, effort: 5, smartSubsample: true })
       .toBuffer();
 
     return { ok: true, image: { bytes, mime: 'image/webp', width, height } };

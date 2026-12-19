@@ -165,7 +165,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           nonce={nonce}
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
-            __html: `${THEME_INIT_SCRIPT};try{if(sessionStorage.getItem('cnh_splash_shown')){document.documentElement.classList.add('cnh-splash-skip');}}catch{}`,
+            __html: `${THEME_INIT_SCRIPT};try{var standalone=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;if(standalone||sessionStorage.getItem('cnh_splash_shown')){document.documentElement.classList.add('cnh-splash-skip');}}catch{}`,
           }}
         />
       </head>

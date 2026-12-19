@@ -208,6 +208,15 @@ export function LiveNotificationsProvider({ viewerId, children }: { viewerId: st
       wasConnected = connected;
     });
 
+    let pollDebounceTimer: number | null = null;
+    const scheduleDebouncedPoll = () => {
+      if (pollDebounceTimer !== null) return;
+      pollDebounceTimer = window.setTimeout(() => {
+        pollDebounceTimer = null;
+        void poll();
+      }, 1_500);
+    };
+
     const unsubEvents = realtimeClient.subscribe((event) => {
       if (owner.current !== viewerId) return;
       if (event.type === 'notification:new') {
@@ -245,17 +254,16 @@ export function LiveNotificationsProvider({ viewerId, children }: { viewerId: st
 
       if (
         event.type === 'dm:new' ||
-        event.type === 'dm:edit' ||
-        event.type === 'dm:delete' ||
         event.type === 'dm:read' ||
         event.type === 'follow_requests:changed'
       ) {
-        void poll();
+        scheduleDebouncedPoll();
       }
     });
 
     realtimeClient.start(viewerId);
     return () => {
+      if (pollDebounceTimer !== null) window.clearTimeout(pollDebounceTimer);
       unsubEvents();
       unsubStatus();
       realtimeClient.stop();

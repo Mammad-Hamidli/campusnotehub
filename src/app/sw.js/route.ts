@@ -14,6 +14,9 @@ export const dynamic = 'force-dynamic';
 const script = (buildId: string) => `/* campusnotehub service worker - build ${buildId} */
 const BUILD = ${JSON.stringify(buildId)};
 const CACHE = 'cnh-offline-' + BUILD;
+const STATIC_CACHE = 'cnh-static-' + BUILD;
+const MEDIA_CACHE = 'cnh-media-v1';
+const MAX_MEDIA_ENTRIES = 400;
 const OFFLINE_HTML = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline</title><style>body{font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;margin:0;background:#0B0D16;color:#fff}button{margin-top:16px;padding:10px 20px;border:0;border-radius:999px;font-size:16px}</style></head><body><div><h1>You are offline</h1><p>Check your connection and try again.</p><button onclick="location.reload()">Retry</button></div></body></html>';
 
 self.addEventListener('install', (event) => {
@@ -29,7 +32,14 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    await Promise.all(
+      keys
+        .filter((k) => k !== CACHE && k !== STATIC_CACHE && k !== MEDIA_CACHE)
+        .map((k) => caches.delete(k)),
+    );
+    if (self.registration.navigationPreload) {
+      await self.registration.navigationPreload.enable().catch(() => {});
+    }
     await self.clients.claim();
     const clients = await self.clients.matchAll({ type: 'window' });
     clients.forEach((client) => client.postMessage({ type: 'CNH_UPDATED', build: BUILD }));
@@ -53,8 +63,49 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+  if (event.request.method === 'GET' && url.origin === self.location.origin && url.pathname.startsWith('/_next/static/')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(STATIC_CACHE);
+      const cached = await cache.match(event.request);
+      if (cached) return cached;
+      const response = await fetch(event.request);
+      if (response.ok) {
+        event.waitUntil(cache.put(event.request, response.clone()));
+      }
+      return response;
+    })());
+    return;
+  }
+  if (event.request.method === 'GET' && url.origin === self.location.origin && url.pathname.startsWith('/api/media/')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(MEDIA_CACHE);
+      const cached = await cache.match(event.request);
+      if (cached) return cached;
+      const response = await fetch(event.request);
+      if (response.ok) {
+        const clone = response.clone();
+        event.waitUntil((async () => {
+          await cache.put(event.request, clone);
+          const keys = await cache.keys();
+          if (keys.length > MAX_MEDIA_ENTRIES) {
+            await Promise.all(keys.slice(0, keys.length - MAX_MEDIA_ENTRIES).map((k) => cache.delete(k)));
+          }
+        })());
+      }
+      return response;
+    })());
+    return;
+  }
   if (event.request.mode !== 'navigate') return;
-  event.respondWith(fetch(event.request).catch(async () => (await caches.match('/__offline')) || Response.error()));
+  event.respondWith((async () => {
+    try {
+      const preload = await event.preloadResponse;
+      if (preload) return preload;
+      return await fetch(event.request);
+    } catch {
+      return (await caches.match('/__offline')) || Response.error();
+    }
+  })());
 });
 
 self.addEventListener('push', (event) => {

@@ -10,7 +10,13 @@
  */
 import 'server-only';
 import sharp, { type Metadata } from 'sharp';
-import { ACCEPTED_IMAGE_MIME, FEED_IMAGE_MAX_WIDTH, MAX_IMAGE_BYTES, clampFeedAspect } from './constants';
+import {
+  ACCEPTED_IMAGE_MIME,
+  FEED_IMAGE_MAX_WIDTH,
+  FEED_THUMB_MAX_WIDTH,
+  MAX_IMAGE_BYTES,
+  clampFeedAspect,
+} from './constants';
 
 /**
  * Re-exported so server code has one import for everything image-related,
@@ -143,7 +149,7 @@ export async function processImage(input: Buffer): Promise<ImageResult> {
       // out-of-range one. The box never exceeds the source, so nothing is
       // upscaled.
       .resize({ width, height, fit: 'cover', position: 'centre' })
-      .webp({ quality: 82 })
+      .webp({ quality: 82, effort: 5, smartSubsample: true })
       .toBuffer();
 
     // Re-read from the OUTPUT rather than scaling the input dimensions in JS.
@@ -199,13 +205,30 @@ export async function processAvatar(input: Buffer): Promise<ImageResult> {
     const bytes = await pipeline
       .rotate()
       .resize({ width: side, height: side, fit: 'cover', position: 'attention' })
-      .webp({ quality: 82 })
+      .webp({ quality: 82, effort: 5, smartSubsample: true })
       .toBuffer();
 
     return { ok: true, image: { bytes, mime: 'image/webp', width: side, height: side } };
   } catch {
     return { ok: false, reason: 'DECODE_FAILED' };
   }
+}
+
+/**
+ * Builds a smaller WebP thumbnail variant for multi-photo grids and
+ * notification previews. Returns null for animated images or images already
+ * within FEED_THUMB_MAX_WIDTH so we never upscale or store redundant copies.
+ */
+export async function createFeedThumbnail(
+  fullBytes: Buffer,
+  width: number,
+  isAnimated = false,
+): Promise<Buffer | null> {
+  if (isAnimated || width <= FEED_THUMB_MAX_WIDTH) return null;
+  return sharp(fullBytes, { limitInputPixels: MAX_INPUT_PIXELS, animated: false })
+    .resize({ width: FEED_THUMB_MAX_WIDTH, withoutEnlargement: true })
+    .webp({ quality: 80, effort: 5, smartSubsample: true })
+    .toBuffer();
 }
 
 /**

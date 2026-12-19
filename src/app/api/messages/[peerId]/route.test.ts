@@ -26,7 +26,7 @@ const { GET, POST } = await import('./route');
 const { POST: RESPOND } = await import('./respond/route');
 
 const as = (id: string, extra: Record<string, unknown> = {}) => {
-  viewer = { id, role: 'STUDENT', accountStatus: 'ACTIVE', verificationStatus: 'UNVERIFIED', ...extra };
+  viewer = { id, role: 'STUDENT', accountStatus: 'ACTIVE', verificationStatus: 'VERIFIED', ...extra };
 };
 const user = (id: string, extra: Record<string, unknown> = {}) =>
   fake.store.set(`users/${id}`, {

@@ -128,6 +128,36 @@ export async function fetchWithSwr<T>(options: ClientSwrOptions<T>): Promise<T> 
 }
 
 /**
+ * Reads a cached value synchronously without invoking a fetcher.
+ * Returns null if missing or older than `maxAgeMs` (when provided).
+ */
+export function peekClientCache<T>(
+  key: string,
+  scope: 'public' | `user:${string}` = 'public',
+  maxAgeMs?: number,
+): T | null {
+  const cached = readStored<T>(fullKey(key, scope), true);
+  if (!cached) return null;
+  if (maxAgeMs !== undefined && Date.now() - cached.fetchedAt > maxAgeMs) {
+    return null;
+  }
+  return cached.value;
+}
+
+/**
+ * Seeds the client SWR cache (e.g. from SSR-hydrated initial props) so
+ * subsequent reads and mount effects hit immediately with 0 network calls.
+ */
+export function seedClientCache<T>(
+  key: string,
+  value: T,
+  scope: 'public' | `user:${string}` = 'public',
+  persist = true,
+): void {
+  writeStored(fullKey(key, scope), value, persist);
+}
+
+/**
  * Invalidates a specific key (or prefix) from memory and localStorage.
  */
 export function invalidateClientCache(key: string, scope: 'public' | `user:${string}` = 'public'): void {

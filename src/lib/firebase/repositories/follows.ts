@@ -1,6 +1,7 @@
 import { adminDb } from '../admin.core';
 import { SUBCOLLECTIONS } from '../collections';
 import { forFirestore } from '../convert';
+import { getOrLoadServerCache, invalidateServerCache } from '@/lib/cache/server-ttl';
 
 /**
  * The follow graph.
@@ -36,15 +37,33 @@ const followers = (userId: string) => adminDb().collection(SUBCOLLECTIONS.userFo
  * hundreds of queries per page.
  */
 export const MAX_FOLLOWING_FOR_FEED = 1000;
+const FOLLOW_LIST_CACHE_TTL_MS = 45_000;
+
+export function invalidateFollowCache(userId: string): void {
+  invalidateServerCache(`follows:following:${userId}`);
+  invalidateServerCache(`follows:followers:${userId}`);
+}
 
 export async function followingIds(userId: string): Promise<string[]> {
-  const snap = await following(userId).select().limit(MAX_FOLLOWING_FOR_FEED).get();
-  return snap.docs.map((doc) => doc.id);
+  return getOrLoadServerCache(
+    `follows:following:${userId}`,
+    async () => {
+      const snap = await following(userId).select().limit(MAX_FOLLOWING_FOR_FEED).get();
+      return snap.docs.map((doc) => doc.id);
+    },
+    { ttlMs: FOLLOW_LIST_CACHE_TTL_MS },
+  );
 }
 
 export async function followerIds(userId: string): Promise<string[]> {
-  const snap = await followers(userId).select().limit(MAX_FOLLOWING_FOR_FEED).get();
-  return snap.docs.map((doc) => doc.id);
+  return getOrLoadServerCache(
+    `follows:followers:${userId}`,
+    async () => {
+      const snap = await followers(userId).select().limit(MAX_FOLLOWING_FOR_FEED).get();
+      return snap.docs.map((doc) => doc.id);
+    },
+    { ttlMs: FOLLOW_LIST_CACHE_TTL_MS },
+  );
 }
 
 /** Mutual follows (follower AND following together = Friends). */
@@ -88,6 +107,8 @@ export function writeFollowEdges(
 ): void {
   writer.set(following(followerId).doc(followeeId), forFirestore({ userId: followeeId, createdAt: now }));
   writer.set(followers(followeeId).doc(followerId), forFirestore({ userId: followerId, createdAt: now }));
+  invalidateFollowCache(followerId);
+  invalidateFollowCache(followeeId);
 }
 
 export async function unfollow(followerId: string, followeeId: string): Promise<void> {
@@ -95,6 +116,8 @@ export async function unfollow(followerId: string, followeeId: string): Promise<
   batch.delete(following(followerId).doc(followeeId));
   batch.delete(followers(followeeId).doc(followerId));
   await batch.commit();
+  invalidateFollowCache(followerId);
+  invalidateFollowCache(followeeId);
 }
 
 /** Exact follower count via the count() aggregation - see profileCounts(). */

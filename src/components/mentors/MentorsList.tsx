@@ -95,11 +95,49 @@ export function MentorsList({
     return () => { active = false; };
   }, []);
 
+  const isDefaultFilter =
+    !query.trim() && !industry && !university && !minYears && !maxPrice && !acceptingOnly;
+
   const load = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
       setError(null);
       try {
+        if (isDefaultFilter) {
+          const apply = (data: {
+            mentors?: Mentor[];
+            viewerCanBook?: boolean;
+            viewerSignedIn?: boolean;
+          }) => {
+            if (signal?.aborted) return;
+            setMentors(data.mentors ?? []);
+            setCanBook(Boolean(data.viewerCanBook));
+            setSignedIn(Boolean(data.viewerSignedIn));
+          };
+          const data = await fetchWithSwr<{
+            mentors?: Mentor[];
+            viewerCanBook?: boolean;
+            viewerSignedIn?: boolean;
+          }>({
+            key: 'mentors:default',
+            scope: 'user:current',
+            ttlMs: 2 * 60_000,
+            swrMs: 5 * 60_000,
+            fetcher: async () => {
+              const response = await fetch('/api/mentors');
+              if (!response.ok) throw new Error(String(response.status));
+              return (await response.json()) as {
+                mentors?: Mentor[];
+                viewerCanBook?: boolean;
+                viewerSignedIn?: boolean;
+              };
+            },
+            onUpdate: apply,
+          });
+          apply(data);
+          return;
+        }
+
         const params = new URLSearchParams();
         if (query.trim()) params.set('q', query.trim());
         if (industry) params.set('industry', industry);
@@ -124,22 +162,25 @@ export function MentorsList({
         setLoading(false);
       }
     },
-    [query, industry, university, minYears, maxPrice, acceptingOnly],
+    [isDefaultFilter, query, industry, university, minYears, maxPrice, acceptingOnly],
   );
 
   /**
-   * Debounced so typing a search does not fire a request per keystroke. The
-   * industry filter goes through the same timer, which costs it 300ms and
-   * saves a second code path.
+   * Default unfiltered load runs immediately via SWR; filtered searches are
+   * debounced so typing does not fire a request per keystroke.
    */
   useEffect(() => {
     const controller = new AbortController();
+    if (isDefaultFilter) {
+      void load(controller.signal);
+      return () => controller.abort();
+    }
     const timer = setTimeout(() => void load(controller.signal), 300);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [load]);
+  }, [isDefaultFilter, load]);
 
   return (
     <div className={embedded ? 'w-full' : 'mx-auto w-full max-w-5xl px-4 py-8 sm:px-6'}>

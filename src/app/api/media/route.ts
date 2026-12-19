@@ -11,6 +11,7 @@ import { rateLimit, clientIp } from '@/lib/security/ratelimit';
 import {
   IMAGE_REJECTION_KEY,
   MAX_IMAGE_BYTES,
+  createFeedThumbnail,
   mediaStorageKey,
   processImage,
 } from '@/lib/media/images';
@@ -156,6 +157,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const isGif = input[0] === 0x47 && input[1] === 0x49 && input[2] === 0x46;
+    const thumbBytes = await createFeedThumbnail(bytes, width, isGif).catch(() => null);
+
     /**
      * The id is minted BEFORE the write, because the object path in Storage is
      * derived from it - the repository needs to know where the bytes go before
@@ -172,6 +176,7 @@ export async function POST(request: NextRequest) {
       sha256,
       altText: altText ?? null,
       bytes,
+      thumbBytes,
     });
 
     return NextResponse.json(
