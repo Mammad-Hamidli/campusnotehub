@@ -190,6 +190,8 @@ export const SUBCOLLECTIONS = {
   savedNotes: (userId: string) => `${COLLECTIONS.users}/${userId}/savedNotes`,
   /** Private post bookmarks, keyed by post id. */
   savedPosts: (userId: string) => `${COLLECTIONS.users}/${userId}/savedPosts`,
+  /** Mirror of posts this user liked, keyed by post id, for fast profile Likes listing. */
+  likedPosts: (userId: string) => `${COLLECTIONS.users}/${userId}/likedPosts`,
   /** Availability rules belong to exactly one mentor and are read with them. */
   availability: (mentorId: string) => `${COLLECTIONS.mentorProfiles}/${mentorId}/availability`,
   /**

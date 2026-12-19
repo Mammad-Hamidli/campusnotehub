@@ -50,6 +50,7 @@ const listSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   cursor: z.string().optional(),
   parentId: z.string().min(1).max(64).optional(),
+  focusCommentId: z.string().min(1).max(64).optional(),
 });
 
 const createSchema = z.object({
@@ -129,7 +130,7 @@ export async function GET(
   if (!parsed.success) {
     return NextResponse.json({ error: 'errors.validationFailed' }, { status: 400 });
   }
-  const { limit, cursor, parentId } = parsed.data;
+  const { limit, cursor, parentId, focusCommentId } = parsed.data;
 
   const post = await findVisiblePost(postId, viewer);
   if (!post) return NextResponse.json({ error: 'errors.notFound' }, { status: 404 });
@@ -145,6 +146,31 @@ export async function GET(
     parentId ?? null,
   );
 
+  // If deep-linking to a specific comment/reply on initial top-level load,
+  // ensure its top-level anchor is included and tell the client its parentId so
+  // nested replies auto-expand and scroll smoothly to the target.
+  let focusedTarget: { id: string; parentId: string | null; rootId: string | null } | null = null;
+  let extraFocusRow: CommentRecord | null = null;
+  if (!parentId && !cursorTime && focusCommentId) {
+    const target = await findCommentById(focusCommentId);
+    if (target && target.postId === postId) {
+      focusedTarget = {
+        id: target.id,
+        parentId: target.parentId ?? null,
+        rootId: target.rootId ?? null,
+      };
+      const topLevelId = target.rootId ?? target.parentId ?? target.id;
+      if (!rows.some((r) => r.id === topLevelId)) {
+        const anchor = topLevelId === target.id ? target : await findCommentById(topLevelId);
+        if (anchor && anchor.postId === postId && !anchor.parentId) {
+          extraFocusRow = anchor;
+        }
+      }
+    }
+  }
+
+  const allRowsForLookup = extraFocusRow ? [...rows, extraFocusRow] : rows;
+
   /**
    * The authors, in one batched read.
    *
@@ -152,10 +178,12 @@ export async function GET(
    * them in batches of 30 is a fixed handful of round trips per page rather
    * than one per comment.
    */
-  const authors = await findUsersByIds(rows.map((c) => c.authorId));
+  const authors = await findUsersByIds(allRowsForLookup.map((c) => c.authorId));
   const [relationships, likedSet] = await Promise.all([
     visibilityRelationshipsFor([...authors.keys()], viewer),
-    viewer ? likedCommentIds(rows.map((c) => c.id), viewer.id) : Promise.resolve(new Set<string>()),
+    viewer
+      ? likedCommentIds(allRowsForLookup.map((c) => c.id), viewer.id)
+      : Promise.resolve(new Set<string>()),
   ]);
 
   /**
@@ -163,13 +191,16 @@ export async function GET(
    * matching how the feed listing treats posts. Applied after the read because
    * Firestore cannot filter one collection by a field on another.
    */
-  const visible = rows.filter((row) => isPubliclyVisible(authors.get(row.authorId)));
-
   const hasMore = rows.length > limit;
-  const page = hasMore ? visible.slice(0, limit) : visible;
+  const scanned = hasMore ? rows.slice(0, limit) : rows;
+  const page = scanned.filter((row) => isPubliclyVisible(authors.get(row.authorId)));
+  if (extraFocusRow && isPubliclyVisible(authors.get(extraFocusRow.authorId))) {
+    page.push(extraFocusRow);
+    page.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  }
   // Derived from the last row SCANNED, not the last shown: a page whose
   // comments were all filtered out would otherwise loop on the same cursor.
-  const lastScanned = (hasMore ? rows.slice(0, limit) : rows).at(-1);
+  const lastScanned = scanned.at(-1);
 
   return NextResponse.json(
     {
@@ -194,6 +225,7 @@ export async function GET(
         hasMore && lastScanned
           ? `${lastScanned.createdAt.toISOString()}_${lastScanned.id}`
           : null,
+      ...(focusedTarget ? { focusedTarget } : {}),
     },
     { headers: { 'Cache-Control': 'no-store' } },
   );

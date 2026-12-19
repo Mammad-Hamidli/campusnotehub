@@ -95,7 +95,7 @@ export function DataExportPanel() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-8">
+    <div className="mx-auto w-full max-w-xl px-4 pb-8 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)]">
       <div className="mb-6">
         <BackLink fallbackHref="/settings" />
         <h1 className="mt-3 text-2xl font-semibold tracking-tight text-fg">{t('settings.export.title')}</h1>

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, X } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
+import { fetchWithSwr, peekClientCache } from '@/lib/cache/client-swr';
 import type { PublicProfile } from '@/lib/profile/public';
 import { PublicProfileView } from './PublicProfileView';
 import type { ChatPeer } from '@/components/messages/MessagesPanel';
@@ -43,27 +44,50 @@ export function ProfileModal({
     };
     window.addEventListener('keydown', onKey);
 
-    const controller = new AbortController();
-    setLoading(true);
+    let active = true;
+    const scope = viewerId ? (`user:${viewerId}` as const) : ('public' as const);
+    const cacheKey = `profile:public:${nickname.toLowerCase()}`;
+    const cached = peekClientCache<PublicProfile>(cacheKey, scope, 10 * 60_000);
     setError(false);
-    setProfile(null);
-    fetch(`/api/users/${encodeURIComponent(nickname)}`, { signal: controller.signal, cache: 'no-store' })
-      .then(async (res) => {
+    if (cached) {
+      setProfile(cached);
+      setLoading(false);
+    } else {
+      setProfile(null);
+      setLoading(true);
+    }
+
+    fetchWithSwr<PublicProfile>({
+      key: cacheKey,
+      scope,
+      ttlMs: 60_000,
+      swrMs: 10 * 60_000,
+      fetcher: async () => {
+        const res = await fetch(`/api/users/${encodeURIComponent(nickname)}`, { cache: 'no-store' });
         if (!res.ok) throw new Error('failed');
-        return (await res.json()) as { profile: PublicProfile };
+        const data = (await res.json()) as { profile: PublicProfile };
+        return data.profile;
+      },
+      onUpdate: (fresh) => {
+        if (active) setProfile(fresh);
+      },
+    })
+      .then((data) => {
+        if (active) setProfile(data);
       })
-      .then((data) => setProfile(data.profile))
-      .catch((err: Error) => {
-        if (err.name !== 'AbortError') setError(true);
+      .catch(() => {
+        if (active && !cached) setError(true);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
     return () => {
-      controller.abort();
+      active = false;
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
-  }, [nickname, onClose]);
+  }, [nickname, onClose, viewerId]);
 
   if (!nickname || typeof document === 'undefined') return null;
 

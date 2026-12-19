@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BackLink } from '@/components/ui/BackLink';
-import { CalendarDays, Clock, GraduationCap, Lock, MapPin, MessageCircle, Pencil, UserCheck, UserPlus } from 'lucide-react';
+import { CalendarDays, Clock, GraduationCap, Heart, LayoutGrid, Lock, MapPin, MessageCircle, MessageSquare, Pencil, UserCheck, UserPlus } from 'lucide-react';
 import { useLocale, useT } from '@/lib/i18n/LocaleProvider';
 import { formatDate } from '@/lib/i18n/dates';
 import { useToast } from '@/components/ui/Feedback';
@@ -15,11 +15,13 @@ import { type Post } from '@/components/dashboard/PostCard';
 import { toPost, type ApiPost } from '@/components/dashboard/postMapping';
 import type { PublicProfile } from '@/lib/profile/public';
 import { cleanProfilePart } from '@/lib/profile/format';
+import { fetchWithSwr } from '@/lib/cache/client-swr';
 import { FollowingBadge, useFollowing } from '@/components/social/Following';
 import { useConfirmUnfollow } from '@/components/social/UnfollowConfirm';
 import { ConnectionsModal } from './ConnectionsModal';
 import { AvatarLightbox } from './AvatarLightbox';
 import { ProfilePostsGrid } from './ProfilePostsGrid';
+import { ProfileCommentsList, type ProfileCommentActivityItem } from './ProfileActivityList';
 import type { ChatPeer } from '@/components/messages/MessagesPanel';
 
 /**
@@ -54,20 +56,114 @@ export function PublicProfileView({
   const router = useRouter();
   const [followers, setFollowers] = useState(profile.counts.followers);
   const [posts, setPosts] = useState<Post[] | null>(null);
+  const [activeTab, setActiveTab] = useState<'posts' | 'comments' | 'likes'>('posts');
+  const [comments, setComments] = useState<ProfileCommentActivityItem[] | null>(null);
+  const [likes, setLikes] = useState<Post[] | null>(null);
   const [connectionsModal, setConnectionsModal] = useState<'followers' | 'following' | null>(null);
   const [avatarLightboxOpen, setAvatarLightboxOpen] = useState(false);
   const [hasLikedAvatar, setHasLikedAvatar] = useState(profile.viewer.hasLikedAvatar);
 
+  const canShowComments = Boolean(profile.viewer.isSelf || profile.activity?.showComments);
+  const canShowLikes = Boolean(profile.viewer.isSelf || profile.activity?.showLikedPosts);
+  const hasActivityTabs = canShowComments || canShowLikes;
+
   useEffect(() => {
-    const controller = new AbortController();
-    fetch(`/api/feed?authorId=${encodeURIComponent(profile.id)}&limit=20`, { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : { posts: [] }))
-      .then((body: { posts: ApiPost[] }) => setPosts(body.posts.map(toPost)))
-      .catch((e: Error) => {
-        if (e.name !== 'AbortError') setPosts([]);
-      });
-    return () => controller.abort();
+    setActiveTab('posts');
+    setComments(null);
+    setLikes(null);
   }, [profile.id]);
+
+  const cacheScope = viewerId ? (`user:${viewerId}` as const) : ('public' as const);
+
+  useEffect(() => {
+    if (!canShowComments || activeTab !== 'comments') return;
+    let active = true;
+    fetchWithSwr<ProfileCommentActivityItem[]>({
+      key: `profile:activity:comments:${profile.nickname.toLowerCase()}`,
+      scope: cacheScope,
+      ttlMs: 60_000,
+      swrMs: 10 * 60_000,
+      fetcher: async () => {
+        const res = await fetch(`/api/users/${encodeURIComponent(profile.nickname)}/activity?tab=comments`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { comments?: ProfileCommentActivityItem[] };
+        return body.comments ?? [];
+      },
+      onUpdate: (items) => {
+        if (active) setComments(items);
+      },
+    })
+      .then((items) => {
+        if (active) setComments(items);
+      })
+      .catch(() => {
+        if (active) setComments((curr) => curr ?? []);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, canShowComments, profile.nickname, cacheScope]);
+
+  useEffect(() => {
+    if (!canShowLikes || activeTab !== 'likes') return;
+    let active = true;
+    fetchWithSwr<Post[]>({
+      key: `profile:activity:likes:${profile.nickname.toLowerCase()}`,
+      scope: cacheScope,
+      ttlMs: 60_000,
+      swrMs: 10 * 60_000,
+      fetcher: async () => {
+        const res = await fetch(`/api/users/${encodeURIComponent(profile.nickname)}/activity?tab=likes`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { posts?: ApiPost[] };
+        return (body.posts ?? []).map(toPost);
+      },
+      onUpdate: (items) => {
+        if (active) setLikes(items);
+      },
+    })
+      .then((items) => {
+        if (active) setLikes(items);
+      })
+      .catch(() => {
+        if (active) setLikes((curr) => curr ?? []);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, canShowLikes, profile.nickname, cacheScope]);
+
+  useEffect(() => {
+    let active = true;
+    fetchWithSwr<Post[]>({
+      key: `profile:posts:${profile.id}`,
+      scope: cacheScope,
+      ttlMs: 60_000,
+      swrMs: 10 * 60_000,
+      fetcher: async () => {
+        const res = await fetch(`/api/feed?authorId=${encodeURIComponent(profile.id)}&limit=20`);
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { posts?: ApiPost[] };
+        return (body.posts ?? []).map(toPost);
+      },
+      onUpdate: (items) => {
+        if (active) setPosts(items);
+      },
+    })
+      .then((items) => {
+        if (active) setPosts(items);
+      })
+      .catch(() => {
+        if (active) setPosts((curr) => curr ?? []);
+      });
+    return () => {
+      active = false;
+    };
+  }, [profile.id, cacheScope]);
 
   useEffect(() => {
     setHasLikedAvatar(profile.viewer.hasLikedAvatar);
@@ -86,10 +182,14 @@ export function PublicProfileView({
   }
 
   return (
-    <div className={embedded ? 'w-full' : 'mx-auto w-full max-w-3xl px-4 pb-8 pt-[calc(env(safe-area-inset-top,0px)+1rem)] sm:px-6'}>
-      {!embedded && <BackLink fallbackHref={signedIn ? '/dashboard' : '/'} />}
+    <div className={embedded ? 'w-full' : 'mx-auto w-full max-w-5xl px-0 pb-8 pt-[calc(env(safe-area-inset-top,0px)+1rem)] sm:px-4'}>
+      {!embedded && (
+        <div className="px-3 sm:px-0">
+          <BackLink fallbackHref={signedIn ? '/dashboard' : '/'} />
+        </div>
+      )}
 
-      <header className={`${embedded ? '' : 'card mt-3'} overflow-hidden`}>
+      <header className={`${embedded ? '' : 'mt-3 border-y border-edge bg-surface sm:rounded-2xl sm:border'} overflow-hidden`}>
         {/* Cover banner with warm golden gradient fallback */}
         <div className="relative h-24 overflow-hidden bg-gradient-to-r from-mark/35 via-surface-muted to-accent/15 sm:h-32">
           {profile.coverUrl && (
@@ -103,8 +203,8 @@ export function PublicProfileView({
         </div>
 
         <div className="px-4 pb-5 pt-3 sm:px-5">
-          {/* Instagram-style top row: avatar + compact inline stats */}
-          <div className="flex items-end gap-4 sm:gap-6">
+          {/* Avatar row kept clear of stats so nothing crowds on narrow phones */}
+          <div className="flex items-end justify-between gap-4">
             {profile.avatarUrl ? (
               <button
                 type="button"
@@ -131,61 +231,61 @@ export function PublicProfileView({
                 />
               </span>
             )}
-
-            <dl className="grid flex-1 grid-cols-4 gap-1 pb-1 text-center">
-              <div className="flex min-w-0 flex-col-reverse py-1">
-                <dt className="truncate text-[11px] text-fg-muted">{t('profile.stats.posts')}</dt>
-                <dd className="text-base font-bold tabular-nums text-fg sm:text-lg">{profile.counts.posts}</dd>
-              </div>
-              <div className="flex min-w-0 flex-col-reverse py-1">
-                <dt className="truncate text-[11px] text-fg-muted">{t('profile.stats.notes')}</dt>
-                <dd className="text-base font-bold tabular-nums text-fg sm:text-lg">{profile.counts.notes}</dd>
-              </div>
-              {profile.viewer.canViewConnections ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => openConnections('followers')}
-                    className="flex min-w-0 flex-col-reverse rounded-xl py-1 transition hover:bg-surface-muted"
-                  >
-                    <dt className="truncate text-[11px] font-medium text-accent">{t('profile.stats.followers')}</dt>
-                    <dd className="text-base font-bold tabular-nums text-fg sm:text-lg">{followers}</dd>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openConnections('following')}
-                    className="flex min-w-0 flex-col-reverse rounded-xl py-1 transition hover:bg-surface-muted"
-                  >
-                    <dt className="truncate text-[11px] font-medium text-accent">{t('profile.stats.following')}</dt>
-                    <dd className="text-base font-bold tabular-nums text-fg sm:text-lg">{profile.counts.following}</dd>
-                  </button>
-                </>
-              ) : (
-                <>
-                  <div
-                    title={t('profile.connectionsMutualOnly')}
-                    className="flex min-w-0 flex-col-reverse py-1 opacity-80"
-                  >
-                    <dt className="inline-flex items-center justify-center gap-0.5 truncate text-[11px] text-fg-muted">
-                      <Lock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{t('profile.stats.followers')}</span>
-                    </dt>
-                    <dd className="text-base font-bold tabular-nums text-fg sm:text-lg">{followers}</dd>
-                  </div>
-                  <div
-                    title={t('profile.connectionsMutualOnly')}
-                    className="flex min-w-0 flex-col-reverse py-1 opacity-80"
-                  >
-                    <dt className="inline-flex items-center justify-center gap-0.5 truncate text-[11px] text-fg-muted">
-                      <Lock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{t('profile.stats.following')}</span>
-                    </dt>
-                    <dd className="text-base font-bold tabular-nums text-fg sm:text-lg">{profile.counts.following}</dd>
-                  </div>
-                </>
-              )}
-            </dl>
           </div>
+
+          <dl className="mt-4 grid grid-cols-4 divide-x divide-edge rounded-2xl border border-edge bg-surface-muted/40 py-2 text-center">
+            <div className="flex min-w-0 flex-col-reverse items-center justify-center gap-0.5 px-1.5 py-1">
+              <dt className="max-w-full truncate text-xs font-medium text-fg-muted">{t('profile.stats.posts')}</dt>
+              <dd className="text-base font-bold tabular-nums text-fg sm:text-lg">{profile.counts.posts}</dd>
+            </div>
+            <div className="flex min-w-0 flex-col-reverse items-center justify-center gap-0.5 px-1.5 py-1">
+              <dt className="max-w-full truncate text-xs font-medium text-fg-muted">{t('profile.stats.notes')}</dt>
+              <dd className="text-base font-bold tabular-nums text-fg sm:text-lg">{profile.counts.notes}</dd>
+            </div>
+            {profile.viewer.canViewConnections ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openConnections('followers')}
+                  className="flex min-w-0 flex-col-reverse items-center justify-center gap-0.5 px-1.5 py-1 transition hover:bg-surface-muted"
+                >
+                  <dt className="max-w-full truncate text-xs font-medium text-fg-muted">{t('profile.stats.followers')}</dt>
+                  <dd className="text-base font-bold tabular-nums text-fg sm:text-lg">{followers}</dd>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openConnections('following')}
+                  className="flex min-w-0 flex-col-reverse items-center justify-center gap-0.5 px-1.5 py-1 transition hover:bg-surface-muted"
+                >
+                  <dt className="max-w-full truncate text-xs font-medium text-fg-muted">{t('profile.stats.following')}</dt>
+                  <dd className="text-base font-bold tabular-nums text-fg sm:text-lg">{profile.counts.following}</dd>
+                </button>
+              </>
+            ) : (
+              <>
+                <div
+                  title={t('profile.connectionsMutualOnly')}
+                  className="flex min-w-0 flex-col-reverse items-center justify-center gap-0.5 px-1.5 py-1 opacity-75"
+                >
+                  <dt className="inline-flex max-w-full items-center justify-center gap-0.5 text-xs font-medium text-fg-muted">
+                    <Lock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{t('profile.stats.followers')}</span>
+                  </dt>
+                  <dd className="text-base font-bold tabular-nums text-fg sm:text-lg">{followers}</dd>
+                </div>
+                <div
+                  title={t('profile.connectionsMutualOnly')}
+                  className="flex min-w-0 flex-col-reverse items-center justify-center gap-0.5 px-1.5 py-1 opacity-75"
+                >
+                  <dt className="inline-flex max-w-full items-center justify-center gap-0.5 text-xs font-medium text-fg-muted">
+                    <Lock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{t('profile.stats.following')}</span>
+                  </dt>
+                  <dd className="text-base font-bold tabular-nums text-fg sm:text-lg">{profile.counts.following}</dd>
+                </div>
+              </>
+            )}
+          </dl>
 
           <h1 className="mt-3 flex flex-wrap items-center gap-1.5 text-lg font-bold tracking-tight text-fg sm:text-xl">
             @{profile.nickname}
@@ -285,14 +385,78 @@ export function PublicProfileView({
         <h2 id="profile-posts" className="sr-only">
           {t('publicProfile.posts')}
         </h2>
-        <ProfilePostsGrid
-          posts={posts}
-          viewerId={viewerId}
-          readOnly={!signedIn || viewOnly}
-          emptyText={t('publicProfile.noPosts')}
-          onOpenProfile={onOpenProfile}
-          onDeleted={(id) => setPosts((prev) => prev?.filter((p) => p.id !== id) ?? prev)}
-        />
+
+        {hasActivityTabs && (
+          <div role="tablist" aria-label={t('publicProfile.posts')} className="card flex gap-1 p-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'posts'}
+              onClick={() => setActiveTab('posts')}
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition ${
+                activeTab === 'posts'
+                  ? 'bg-mark text-mark-fg shadow-xs'
+                  : 'text-fg-muted hover:bg-surface-muted hover:text-fg'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{t('profile.tabs.posts')}</span>
+            </button>
+            {canShowComments && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'comments'}
+                onClick={() => setActiveTab('comments')}
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition ${
+                  activeTab === 'comments'
+                    ? 'bg-mark text-mark-fg shadow-xs'
+                    : 'text-fg-muted hover:bg-surface-muted hover:text-fg'
+                }`}
+              >
+                <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{t('profile.tabs.comments')}</span>
+              </button>
+            )}
+            {canShowLikes && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'likes'}
+                onClick={() => setActiveTab('likes')}
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition ${
+                  activeTab === 'likes'
+                    ? 'bg-mark text-mark-fg shadow-xs'
+                    : 'text-fg-muted hover:bg-surface-muted hover:text-fg'
+                }`}
+              >
+                <Heart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{t('profile.tabs.likes')}</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'comments' && canShowComments ? (
+          <ProfileCommentsList items={comments} emptyText={t('profile.activity.emptyComments')} />
+        ) : activeTab === 'likes' && canShowLikes ? (
+          <ProfilePostsGrid
+            posts={likes}
+            viewerId={viewerId}
+            readOnly={!signedIn || viewOnly}
+            emptyText={t('profile.activity.emptyLikes')}
+            onOpenProfile={onOpenProfile}
+          />
+        ) : (
+          <ProfilePostsGrid
+            posts={posts}
+            viewerId={viewerId}
+            readOnly={!signedIn || viewOnly}
+            emptyText={t('publicProfile.noPosts')}
+            onOpenProfile={onOpenProfile}
+            onDeleted={(id) => setPosts((prev) => prev?.filter((p) => p.id !== id) ?? prev)}
+          />
+        )}
       </section>
 
       <ConnectionsModal

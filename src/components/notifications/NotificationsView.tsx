@@ -25,6 +25,21 @@ import {
 } from './LiveNotifications';
 import { NotificationRow, type PendingBookingRequest } from './NotificationRow';
 import { clearAppBadge } from '@/lib/push/client';
+import {
+  fetchWithSwr,
+  invalidateClientCache,
+  peekClientCache,
+  peekClientCacheWithMeta,
+  seedClientCache,
+} from '@/lib/cache/client-swr';
+import { realtimeClient } from '@/lib/realtime/client';
+
+type CachedNotificationsAll = {
+  newItems: SerializedNotification[];
+  seenItems: SerializedNotification[];
+  seenCursor: string | null;
+  unread: number;
+};
 
 /**
  * The notifications screen.
@@ -50,16 +65,38 @@ import { clearAppBadge } from '@/lib/push/client';
  * mixed-language list. The translation happens at THIS point, on read.
  */
 
-export function NotificationsView() {
+export function NotificationsView({
+  embedded = false,
+  viewerId,
+}: {
+  embedded?: boolean;
+  viewerId?: string;
+} = {}) {
   const t = useT();
   const toast = useToast();
-  const [newItems, setNewItems] = useState<SerializedNotification[]>([]);
-  const [seenItems, setSeenItems] = useState<SerializedNotification[]>([]);
-  const [seenCursor, setSeenCursor] = useState<string | null>(null);
+  const cacheScope: `user:${string}` = viewerId ? `user:${viewerId}` : 'user:self';
+  const [newItems, setNewItems] = useState<SerializedNotification[]>(() => {
+    const cached = peekClientCache<CachedNotificationsAll>('notifications:all', cacheScope, 60 * 60_000);
+    return cached?.newItems ?? [];
+  });
+  const [seenItems, setSeenItems] = useState<SerializedNotification[]>(() => {
+    const cached = peekClientCache<CachedNotificationsAll>('notifications:all', cacheScope, 60 * 60_000);
+    return cached?.seenItems ?? [];
+  });
+  const [seenCursor, setSeenCursor] = useState<string | null>(() => {
+    const cached = peekClientCache<CachedNotificationsAll>('notifications:all', cacheScope, 60 * 60_000);
+    return cached?.seenCursor ?? null;
+  });
   const [loadingMoreSeen, setLoadingMoreSeen] = useState(false);
-  const [unread, setUnread] = useState(0);
+  const [unread, setUnread] = useState(() => {
+    const cached = peekClientCache<CachedNotificationsAll>('notifications:all', cacheScope, 60 * 60_000);
+    return cached?.unread ?? 0;
+  });
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => {
+    const cached = peekClientCache<CachedNotificationsAll>('notifications:all', cacheScope, 60 * 60_000);
+    return !cached;
+  });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** Per-item "new" styling persists for this session until the user leaves. */
@@ -99,10 +136,19 @@ export function NotificationsView() {
   }, [hasRequestRows, loadPending]);
 
   const load = useCallback(
-    async (signal?: AbortSignal) => {
-      setLoading(true);
+    async (signal?: AbortSignal, force = false) => {
+      const cachedAll =
+        filter === 'all'
+          ? peekClientCacheWithMeta<CachedNotificationsAll>('notifications:all', cacheScope, 60 * 60_000)
+          : null;
+      // Skip network fetch when cache is very fresh (< 45s) and live badge shows no new unread items.
+      if (filter === 'all' && !force && cachedAll && cachedAll.ageMs <= 45_000 && live.unread === 0) {
+        setLoading(false);
+        return;
+      }
+      if (!cachedAll) setLoading(true);
       setError(null);
-      setSeenCursor(null);
+      if (filter !== 'all') setSeenCursor(null);
       setLoadingMoreSeen(false);
       try {
         const url =
@@ -158,10 +204,16 @@ export function NotificationsView() {
         // Auto-mark everything read once on opening the notifications page.
         if (!autoMarkedRef.current && (loadedUnread > 0 || unreadIds.length > 0)) {
           autoMarkedRef.current = true;
-          setNewItems(loadedNew.map((row) => ({ ...row, read: true })));
+          const readNew = loadedNew.map((row) => ({ ...row, read: true }));
+          setNewItems(readNew);
           setSeenItems(loadedSeen);
           setSeenCursor(nextSeenCursor);
           setUnread(0);
+          seedClientCache<CachedNotificationsAll>(
+            'notifications:all',
+            { newItems: readNew, seenItems: loadedSeen, seenCursor: nextSeenCursor, unread: 0 },
+            cacheScope,
+          );
           clearAppBadge();
           window.dispatchEvent(new CustomEvent(NOTIFICATIONS_READ_EVENT));
           void fetch('/api/notifications', {
@@ -176,6 +228,11 @@ export function NotificationsView() {
           setSeenItems(loadedSeen);
           setSeenCursor(nextSeenCursor);
           setUnread(loadedUnread);
+          seedClientCache<CachedNotificationsAll>(
+            'notifications:all',
+            { newItems: loadedNew, seenItems: loadedSeen, seenCursor: nextSeenCursor, unread: loadedUnread },
+            cacheScope,
+          );
         }
       } catch (cause) {
         if ((cause as Error)?.name === 'AbortError') return;
@@ -184,7 +241,7 @@ export function NotificationsView() {
         setLoading(false);
       }
     },
-    [filter],
+    [filter, cacheScope, live.unread],
   );
 
   const loadMoreSeen = useCallback(async () => {
@@ -378,8 +435,14 @@ export function NotificationsView() {
   const isAllEmpty = newItems.length === 0 && seenItems.length === 0 && seenCursor === null;
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
-      <BackLink fallbackHref="/dashboard" className="mb-3" />
+    <div
+      className={
+        embedded
+          ? 'w-full px-3 py-3 sm:px-4 md:px-0 md:py-0'
+          : 'mx-auto w-full max-w-3xl px-4 pb-8 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] sm:px-6'
+      }
+    >
+      {!embedded && <BackLink fallbackHref="/dashboard" className="mb-3" />}
       <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-bold tracking-tight text-fg">{t('notifications.title')}</h1>
@@ -401,7 +464,7 @@ export function NotificationsView() {
         )}
       </header>
 
-      <FollowRequests />
+      <FollowRequests cacheScope={cacheScope} />
 
       <div className="mb-3 flex gap-1.5" role="group" aria-label={t('notifications.title')}>
         {(['all', 'unread'] as const).map((option) => (
@@ -533,24 +596,67 @@ type AcceptedRequest = FollowRequest & { followBack: FollowBack };
  * rows live in their own state, so the refetch the accept triggers (the live
  * count drops) cannot wipe them; they last until dismissed or the page is left.
  */
-function FollowRequests() {
+function FollowRequests({ cacheScope }: { cacheScope: `user:${string}` }) {
   const t = useT();
   const toast = useToast();
   const live = useLiveNotifications();
-  const [requests, setRequests] = useState<FollowRequest[] | null>(null);
+  const [requests, setRequests] = useState<FollowRequest[] | null>(() =>
+    peekClientCache<FollowRequest[]>('notifications:follow-requests', cacheScope, 10 * 60_000),
+  );
   const [accepted, setAccepted] = useState<AcceptedRequest[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const lastCountRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetch('/api/me/follow-requests', { signal: controller.signal, cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : { requests: [] }))
-      .then((body: { requests?: FollowRequest[] }) => setRequests(body.requests ?? []))
-      .catch((error) => {
-        if ((error as Error)?.name !== 'AbortError') setRequests([]);
+    let active = true;
+    const countChanged = lastCountRef.current !== null && lastCountRef.current !== live.followRequests;
+    lastCountRef.current = live.followRequests;
+    if (countChanged) {
+      invalidateClientCache('notifications:follow-requests', cacheScope);
+    }
+    fetchWithSwr<FollowRequest[]>({
+      key: 'notifications:follow-requests',
+      scope: cacheScope,
+      ttlMs: 60_000,
+      swrMs: 10 * 60_000,
+      fetcher: async () => {
+        const res = await fetch('/api/me/follow-requests', { cache: 'no-store' });
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { requests?: FollowRequest[] };
+        return body.requests ?? [];
+      },
+      onUpdate: (rows) => {
+        if (active) setRequests(rows);
+      },
+    })
+      .then((rows) => {
+        if (active) setRequests(rows);
+      })
+      .catch(() => {
+        if (active) setRequests((curr) => curr ?? []);
       });
-    return () => controller.abort();
-  }, [live.followRequests]);
+    return () => {
+      active = false;
+    };
+  }, [live.followRequests, cacheScope]);
+
+  useEffect(() => {
+    const unsub = realtimeClient.subscribe((event) => {
+      if (event.type === 'follow_requests:changed') {
+        invalidateClientCache('notifications:follow-requests', cacheScope);
+        void fetch('/api/me/follow-requests', { cache: 'no-store' })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((body: { requests?: FollowRequest[] } | null) => {
+            if (!body) return;
+            const rows = body.requests ?? [];
+            setRequests(rows);
+            seedClientCache('notifications:follow-requests', rows, cacheScope);
+          })
+          .catch(() => {});
+      }
+    });
+    return unsub;
+  }, [cacheScope]);
 
   async function answer(request: FollowRequest, action: 'accept' | 'reject') {
     setBusy(request.requesterId);
@@ -566,7 +672,11 @@ function FollowRequests() {
         toast.error(t(body.error ?? 'errors.generic'));
         return;
       }
-      setRequests((rows) => rows?.filter((row) => row.requesterId !== request.requesterId) ?? rows);
+      setRequests((rows) => {
+        const next = rows?.filter((row) => row.requesterId !== request.requesterId) ?? rows;
+        if (next) seedClientCache('notifications:follow-requests', next, cacheScope);
+        return next;
+      });
       if (res.ok) {
         toast.success(
           t(action === 'accept' ? 'social.requests.accepted' : 'social.requests.rejected', {

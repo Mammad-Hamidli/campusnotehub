@@ -5,12 +5,13 @@ import Link from 'next/link';
 import { CornerDownRight, Heart, Loader2, MessageSquare, Send, Trash2, X } from 'lucide-react';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { formatAge, formatDate } from '@/lib/i18n/dates';
-import { useToast } from '@/components/ui/Feedback';
+import { useConfirm, useToast } from '@/components/ui/Feedback';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
 import { FollowingBadge } from '@/components/social/Following';
 import { VerifiedBadge } from './VerificationBanner';
 import { MentionDropdown, renderTextWithMentions, useMentionAutocomplete } from './MentionAutocomplete';
+import { fetchWithSwr, invalidateClientCache, invalidateClientCachePrefix } from '@/lib/cache/client-swr';
 
 const MAX_COMMENT = 1000;
 const PAGE_SIZE = 20;
@@ -49,6 +50,7 @@ export function CommentThread({
   postId,
   viewerId = null,
   postAuthorId = null,
+  focusCommentId = null,
   onCountChange,
   readOnly = false,
   guestMode = false,
@@ -58,6 +60,8 @@ export function CommentThread({
   postId: string;
   viewerId?: string | null;
   postAuthorId?: string | null;
+  /** From `?comment=`: expands, scrolls to and briefly highlights this comment/reply. */
+  focusCommentId?: string | null;
   /** Lifts the new count so the card's counter stays in step. */
   onCountChange?: (count: number) => void;
   /** View-only viewer (unfinished quick-login profile): no comment box. */
@@ -68,14 +72,17 @@ export function CommentThread({
 }) {
   const { locale, t } = useLocale();
   const toast = useToast();
+  const confirm = useConfirm();
   const [comments, setComments] = useState<ApiComment[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMoreTop, setLoadingMoreTop] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(Boolean(focusCommentId));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [body, setBody] = useState('');
   const [posting, setPosting] = useState(false);
+  const [highlightedCommentId, setHighlightedCommentId] = useState<string | null>(focusCommentId);
+  const scrolledFocusRef = useRef<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   // Nested reply state keyed by parent comment id
@@ -91,42 +98,6 @@ export function CommentThread({
     setValue: setReplyBody,
     inputRef: replyInputRef,
   });
-
-  const loadTopLevel = useCallback(
-    async (cursor?: string | null, signal?: AbortSignal) => {
-      if (cursor) setLoadingMoreTop(true);
-      else setLoading(true);
-      setError(null);
-      try {
-        const qs = new URLSearchParams({ limit: String(PAGE_SIZE) });
-        if (cursor) qs.set('cursor', cursor);
-        const response = await fetch(`/api/feed/${encodeURIComponent(postId)}/comments?${qs.toString()}`, {
-          signal,
-        });
-        if (!response.ok) {
-          setError(t('feed.commentFailed'));
-          return;
-        }
-        const data = (await response.json()) as { comments?: ApiComment[]; nextCursor?: string | null };
-        const incoming = data.comments ?? [];
-        setComments((prev) => (cursor ? [...prev, ...incoming] : incoming));
-        setNextCursor(data.nextCursor ?? null);
-      } catch (cause) {
-        if ((cause as Error)?.name === 'AbortError') return;
-        setError(t('feed.commentFailed'));
-      } finally {
-        setLoading(false);
-        setLoadingMoreTop(false);
-      }
-    },
-    [postId, t],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadTopLevel(null, controller.signal);
-    return () => controller.abort();
-  }, [loadTopLevel]);
 
   const loadReplies = useCallback(
     async (parentId: string, cursor?: string | null) => {
@@ -193,6 +164,107 @@ export function CommentThread({
     },
     [postId, t],
   );
+
+  const cacheScope = viewerId ? (`user:${viewerId}` as const) : ('public' as const);
+  const commentsCacheKey = `feed:comments:${postId}`;
+
+  const loadTopLevel = useCallback(
+    async (cursor?: string | null, signal?: AbortSignal) => {
+      if (cursor) setLoadingMoreTop(true);
+      setError(null);
+      try {
+        if (!cursor && !focusCommentId) {
+          const apply = (data: { comments?: ApiComment[]; nextCursor?: string | null }) => {
+            if (signal?.aborted) return;
+            setComments(data.comments ?? []);
+            setNextCursor(data.nextCursor ?? null);
+            setLoading(false);
+          };
+          const cachedData = await fetchWithSwr<{ comments?: ApiComment[]; nextCursor?: string | null }>({
+            key: commentsCacheKey,
+            scope: cacheScope,
+            ttlMs: 30_000,
+            swrMs: 5 * 60_000,
+            fetcher: async () => {
+              const qs = new URLSearchParams({ limit: String(PAGE_SIZE) });
+              const response = await fetch(`/api/feed/${encodeURIComponent(postId)}/comments?${qs.toString()}`);
+              if (!response.ok) throw new Error('failed');
+              return (await response.json()) as { comments?: ApiComment[]; nextCursor?: string | null };
+            },
+            onUpdate: apply,
+          });
+          apply(cachedData);
+          return;
+        }
+
+        if (!cursor) setLoading(true);
+        const qs = new URLSearchParams({ limit: String(PAGE_SIZE) });
+        if (cursor) qs.set('cursor', cursor);
+        if (!cursor && focusCommentId) qs.set('focusCommentId', focusCommentId);
+        const response = await fetch(`/api/feed/${encodeURIComponent(postId)}/comments?${qs.toString()}`, {
+          signal,
+        });
+        if (!response.ok) {
+          setError(t('feed.commentFailed'));
+          return;
+        }
+        const data = (await response.json()) as {
+          comments?: ApiComment[];
+          nextCursor?: string | null;
+          focusedTarget?: { id: string; parentId: string | null; rootId: string | null } | null;
+        };
+        const incoming = data.comments ?? [];
+        setComments((prev) =>
+          cursor
+            ? [...prev, ...incoming.filter((c) => !prev.some((e) => e.id === c.id))]
+            : incoming,
+        );
+        setNextCursor(data.nextCursor ?? null);
+        if (!cursor && focusCommentId) {
+          setExpanded(true);
+          const target = data.focusedTarget;
+          if (target?.parentId) {
+            void loadReplies(target.parentId);
+          }
+          if (target?.rootId && target.rootId !== target.parentId) {
+            void loadReplies(target.rootId);
+          }
+        }
+      } catch (cause) {
+        if ((cause as Error)?.name === 'AbortError') return;
+        setError(t('feed.commentFailed'));
+      } finally {
+        setLoading(false);
+        setLoadingMoreTop(false);
+      }
+    },
+    [postId, focusCommentId, loadReplies, t, commentsCacheKey, cacheScope],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadTopLevel(null, controller.signal);
+    return () => controller.abort();
+  }, [loadTopLevel]);
+
+  // Scroll & highlight the deep-linked comment once its DOM node is mounted.
+  useEffect(() => {
+    if (!focusCommentId) return;
+    setHighlightedCommentId(focusCommentId);
+    scrolledFocusRef.current = null;
+  }, [focusCommentId]);
+
+  useEffect(() => {
+    if (!focusCommentId || scrolledFocusRef.current === focusCommentId) return;
+    const el = document.getElementById(`comment-${focusCommentId}`);
+    if (!el) return;
+    scrolledFocusRef.current = focusCommentId;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const timer = window.setTimeout(() => {
+      setHighlightedCommentId((curr) => (curr === focusCommentId ? null : curr));
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [focusCommentId, comments, repliesByParent]);
 
   function toggleReplies(comment: ApiComment) {
     const bucket = repliesByParent[comment.id];
@@ -264,6 +336,8 @@ export function CommentThread({
         setExpanded(true);
         onCountChange?.(payload.commentCount ?? comments.length + 1);
       }
+      invalidateClientCache(commentsCacheKey, cacheScope);
+      if (viewerId) invalidateClientCachePrefix('profile:activity:comments:', cacheScope);
       setBody('');
       if (inputRef.current) inputRef.current.style.height = 'auto';
       toast.success(t('feed.commentPosted'));
@@ -298,6 +372,8 @@ export function CommentThread({
 
       const created = payload?.comment as ApiComment | undefined;
       if (created) {
+        invalidateClientCache(commentsCacheKey, cacheScope);
+        if (viewerId) invalidateClientCachePrefix('profile:activity:comments:', cacheScope);
         const parentId = replyTarget.id;
         setRepliesByParent((prev) => {
           const existing = prev[parentId] ?? {
@@ -362,6 +438,7 @@ export function CommentThread({
           likedByViewer: Boolean(data.liked),
           likeCount: data.likeCount,
         }));
+        invalidateClientCache(commentsCacheKey, cacheScope);
       }
     } catch {
       updateCommentEverywhere(comment.id, (c) => ({
@@ -374,6 +451,13 @@ export function CommentThread({
   }
 
   async function handleDeleteComment(comment: ApiComment) {
+    const confirmed = await confirm({
+      title: t('feed.deleteCommentTitle'),
+      body: t('feed.deleteCommentBody'),
+      confirmLabel: t('feed.deleteComment'),
+    });
+    if (!confirmed) return;
+
     try {
       const res = await fetch(
         `/api/feed/${encodeURIComponent(postId)}/comments/${encodeURIComponent(comment.id)}`,
@@ -399,6 +483,8 @@ export function CommentThread({
           }));
         }
       }
+      invalidateClientCache(commentsCacheKey, cacheScope);
+      if (viewerId) invalidateClientCachePrefix('profile:activity:comments:', cacheScope);
       onCountChange?.(data.commentCount);
     } catch {
       toast.error(t('errors.generic'));
@@ -438,9 +524,19 @@ export function CommentThread({
     // and show a "Replying to @nickname" prefix.
     const shouldIndent = depth > 0 && depth <= MAX_VISUAL_DEPTH;
 
+    const isHighlighted = highlightedCommentId === comment.id;
+
     return (
-      <li key={comment.id} className={shouldIndent ? 'ml-5 border-l border-edge pl-3 sm:ml-7' : ''}>
-        <div className="flex gap-2.5">
+      <li
+        key={comment.id}
+        id={`comment-${comment.id}`}
+        className={`${shouldIndent ? 'ml-5 border-l border-edge pl-3 sm:ml-7' : ''} scroll-mt-24`}
+      >
+        <div
+          className={`flex gap-2.5 rounded-xl p-1.5 -m-1.5 transition-colors duration-700 ${
+            isHighlighted ? 'bg-accent-soft/50 ring-2 ring-accent/60' : ''
+          }`}
+        >
           <Link
             href={`/u/${encodeURIComponent(comment.author.nickname)}`}
             tabIndex={-1}

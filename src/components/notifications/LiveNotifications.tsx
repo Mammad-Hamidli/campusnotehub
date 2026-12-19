@@ -4,7 +4,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
 import { PASSIVE_HEADER } from '@/components/auth/SessionKeeper';
-import { clearUserClientCache } from '@/lib/cache/client-swr';
+import {
+  clearUserClientCache,
+  peekClientCache,
+  scheduleIdlePrune,
+  seedClientCache,
+} from '@/lib/cache/client-swr';
 import type { SerializedNotification } from '@/lib/notifications/serialize';
 import { displayParams } from '@/lib/notifications/params';
 import { realtimeClient } from '@/lib/realtime/client';
@@ -16,10 +21,12 @@ export type NotificationsEventDetail = { latest: SerializedNotification[] };
 /** Fired on window when all notifications are marked read optimistically. */
 export const NOTIFICATIONS_READ_EVENT = 'campusnotehub:notifications-read';
 
-const ACTIVE_POLL_MS = 15_000;
-const IDLE_POLL_MS = 30_000;
-const DEEP_IDLE_POLL_MS = 60_000;
-const MAX_BACKOFF_MS = 120_000;
+const ACTIVE_POLL_MS = 30_000;
+const IDLE_POLL_MS = 60_000;
+const DEEP_IDLE_POLL_MS = 120_000;
+const MAX_BACKOFF_MS = 180_000;
+const WS_POLL_COOLDOWN_MS = 45_000;
+const FALLBACK_POLL_COOLDOWN_MS = 12_000;
 const IDLE_AFTER_MS = 2 * 60_000;
 const DEEP_IDLE_AFTER_MS = 5 * 60_000;
 /** Re-asks a few seconds back each time; rows already seen are skipped by id. */
@@ -27,6 +34,7 @@ const OVERLAP_MS = 5_000;
 /** Toasted as they arrive; everything else only moves the badge. */
 const TOASTED = new Set([
   'POST_LIKE',
+  'COMMENT_LIKE',
   'POST_REPLY',
   'COMMENT_REPLY',
   'AVATAR_LIKE',
@@ -108,16 +116,37 @@ function emitNotificationRows(
  * Uses adaptive, visibility-aware polling (4 s while active and visible,
  * backing off to 12 s / 25 s when idle, and paused when hidden).
  */
+type LiveBadgeCache = {
+  unread: number;
+  followRequests: number;
+  messages: MessageCounts;
+};
+
+const LIVE_BADGE_CACHE_KEY = 'notifications:live-counts';
+
 export function LiveNotificationsProvider({ viewerId, children }: { viewerId: string | null; children: ReactNode }) {
   const t = useT();
   const toast = useToast();
-  const [unread, setUnread] = useState(0);
-  const [followRequests, setFollowRequests] = useState(0);
-  const [messages, setMessages] = useState<MessageCounts>(NO_MESSAGES);
+  const cacheScope: `user:${string}` | null = viewerId ? `user:${viewerId}` : null;
+  const [unread, setUnread] = useState(() => {
+    if (!cacheScope) return 0;
+    return peekClientCache<LiveBadgeCache>(LIVE_BADGE_CACHE_KEY, cacheScope, 5 * 60_000)?.unread ?? 0;
+  });
+  const [followRequests, setFollowRequests] = useState(() => {
+    if (!cacheScope) return 0;
+    return peekClientCache<LiveBadgeCache>(LIVE_BADGE_CACHE_KEY, cacheScope, 5 * 60_000)?.followRequests ?? 0;
+  });
+  const [messages, setMessages] = useState<MessageCounts>(() => {
+    if (!cacheScope) return NO_MESSAGES;
+    return peekClientCache<LiveBadgeCache>(LIVE_BADGE_CACHE_KEY, cacheScope, 5 * 60_000)?.messages ?? NO_MESSAGES;
+  });
   const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const realtimeConnectedRef = useRef(false);
+  realtimeConnectedRef.current = realtimeConnected;
   const since = useRef<string>(new Date().toISOString());
   const seen = useRef<Set<string>>(new Set());
   const inFlight = useRef(false);
+  const lastPollAtRef = useRef(0);
   const errorStreak = useRef(0);
   const lastActivity = useRef<number>(Date.now());
   /** The account the counts on screen belong to. */
@@ -129,6 +158,10 @@ export function LiveNotificationsProvider({ viewerId, children }: { viewerId: st
   }, [t, toast]);
 
   useEffect(() => {
+    scheduleIdlePrune();
+  }, []);
+
+  useEffect(() => {
     if (owner.current !== viewerId) {
       clearUserClientCache();
     }
@@ -136,11 +169,28 @@ export function LiveNotificationsProvider({ viewerId, children }: { viewerId: st
     since.current = new Date().toISOString();
     seen.current = new Set();
     inFlight.current = false;
+    lastPollAtRef.current = 0;
     lastActivity.current = Date.now();
-    setUnread(0);
-    setFollowRequests(0);
-    setMessages(NO_MESSAGES);
+    if (!viewerId) {
+      setUnread(0);
+      setFollowRequests(0);
+      setMessages(NO_MESSAGES);
+      return;
+    }
+    const cached = peekClientCache<LiveBadgeCache>(LIVE_BADGE_CACHE_KEY, `user:${viewerId}`, 5 * 60_000);
+    setUnread(cached?.unread ?? 0);
+    setFollowRequests(cached?.followRequests ?? 0);
+    setMessages(cached?.messages ?? NO_MESSAGES);
   }, [viewerId]);
+
+  useEffect(() => {
+    if (!viewerId) return;
+    seedClientCache<LiveBadgeCache>(
+      LIVE_BADGE_CACHE_KEY,
+      { unread, followRequests, messages },
+      `user:${viewerId}`,
+    );
+  }, [viewerId, unread, followRequests, messages]);
 
   useEffect(() => {
     const onCleared = () => setUnread(0);
@@ -148,14 +198,19 @@ export function LiveNotificationsProvider({ viewerId, children }: { viewerId: st
     return () => window.removeEventListener(NOTIFICATIONS_READ_EVENT, onCleared);
   }, []);
 
-  const poll = useCallback(async () => {
+  const poll = useCallback(async (force = false) => {
     if (!viewerId || inFlight.current || document.visibilityState !== 'visible') return;
+    if (!force && lastPollAtRef.current > 0) {
+      const minCooldown = realtimeConnectedRef.current ? WS_POLL_COOLDOWN_MS : FALLBACK_POLL_COOLDOWN_MS;
+      if (Date.now() - lastPollAtRef.current < minCooldown) return;
+    }
     inFlight.current = true;
     try {
       const response = await fetch(`/api/notifications/live?since=${encodeURIComponent(since.current)}`, {
         headers: { [PASSIVE_HEADER]: '1' },
         cache: 'no-store',
       });
+      lastPollAtRef.current = Date.now();
       if (!response.ok) {
         errorStreak.current = Math.min(errorStreak.current + 1, 5);
         return;
@@ -326,7 +381,7 @@ export function LiveNotificationsProvider({ viewerId, children }: { viewerId: st
     };
   }, [viewerId, poll, realtimeConnected]);
 
-  const refresh = useCallback(() => void poll(), [poll]);
+  const refresh = useCallback(() => void poll(true), [poll]);
   const value = useMemo(
     () => ({ unread, followRequests, messages, realtimeConnected, refresh }),
     [unread, followRequests, messages, realtimeConnected, refresh],

@@ -37,6 +37,7 @@ import { CourseTeacherSettings } from './CourseTeacherSettings';
 import { getLocationDeniedMessageKey } from '@/lib/push/client';
 import { AZ_NEIGHBOURHOODS, formatLocationLabel } from '@/lib/location/reverse-geocode';
 import { PushSettingsCard } from './PushSettingsCard';
+import { BiometricPanel } from './BiometricPanel';
 
 type Section = 'profile' | 'verification' | 'privacy' | 'appearance' | 'account';
 
@@ -61,6 +62,8 @@ export type SettingsData = {
   locationCity?: string | null;
   discoverableByContacts: boolean;
   allowMentionsFrom: 'EVERYONE' | 'FOLLOWING' | 'NONE';
+  showComments: boolean;
+  showLikedPosts: boolean;
   privacy: {
     showAvatar: Visibility;
     showRealName: Visibility;
@@ -118,6 +121,8 @@ const EMPTY: SettingsData = {
   locationCity: null,
   discoverableByContacts: true,
   allowMentionsFrom: 'EVERYONE',
+  showComments: false,
+  showLikedPosts: false,
   privacy: {
     showAvatar: 'PUBLIC',
     showRealName: 'VERIFIED_ONLY',
@@ -214,6 +219,8 @@ export function SettingsView() {
             u.allowMentionsFrom === 'FOLLOWING' || u.allowMentionsFrom === 'NONE'
               ? u.allowMentionsFrom
               : 'EVERYONE',
+          showComments: u.showComments === true,
+          showLikedPosts: u.showLikedPosts === true,
           privacy: {
             showAvatar: asVisibility(u.showAvatar, EMPTY.privacy.showAvatar),
             showRealName: asVisibility(u.showRealName, EMPTY.privacy.showRealName),
@@ -314,6 +321,12 @@ export function SettingsView() {
       if (data.allowMentionsFrom !== baseline.allowMentionsFrom) {
         patch.allowMentionsFrom = data.allowMentionsFrom;
       }
+      if (data.showComments !== baseline.showComments) {
+        patch.showComments = data.showComments;
+      }
+      if (data.showLikedPosts !== baseline.showLikedPosts) {
+        patch.showLikedPosts = data.showLikedPosts;
+      }
 
       for (const key of [
         'showAvatar',
@@ -383,8 +396,8 @@ export function SettingsView() {
 
   return (
     <div className="min-h-dvh overflow-x-clip">
-      <header className="sticky top-0 z-30 border-b border-edge bg-surface/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-shell items-center justify-between gap-3 px-3 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-30 border-b border-edge bg-surface/90 pt-[env(safe-area-inset-top,0px)] backdrop-blur">
+        <div className="mx-auto flex min-h-14 max-w-shell items-center justify-between gap-3 px-3 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Logo href="/dashboard" />
             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden="true" />
@@ -475,10 +488,14 @@ export function SettingsView() {
                 locationCity={data.locationCity ?? null}
                 discoverableByContacts={data.discoverableByContacts}
                 allowMentionsFrom={data.allowMentionsFrom}
+                showComments={data.showComments}
+                showLikedPosts={data.showLikedPosts}
                 onChange={patchPrivacy}
                 onToggleLocation={(next) => patch({ showLocation: next })}
                 onToggleDiscoverable={(next) => patch({ discoverableByContacts: next })}
                 onChangeMentions={(next) => patch({ allowMentionsFrom: next })}
+                onToggleComments={(next) => patch({ showComments: next })}
+                onToggleLikedPosts={(next) => patch({ showLikedPosts: next })}
                 onLocationSaved={(city) => {
                   setData((prev) => ({ ...prev, hasLocation: true, locationCity: city ?? null }));
                   setBaseline((prev) => ({ ...prev, hasLocation: true, locationCity: city ?? null }));
@@ -725,10 +742,14 @@ function PrivacySection({
   locationCity,
   discoverableByContacts,
   allowMentionsFrom,
+  showComments,
+  showLikedPosts,
   onChange,
   onToggleLocation,
   onToggleDiscoverable,
   onChangeMentions,
+  onToggleComments,
+  onToggleLikedPosts,
   onLocationSaved,
   onLocationCleared,
 }: {
@@ -738,10 +759,14 @@ function PrivacySection({
   locationCity: string | null;
   discoverableByContacts: boolean;
   allowMentionsFrom: 'EVERYONE' | 'FOLLOWING' | 'NONE';
+  showComments: boolean;
+  showLikedPosts: boolean;
   onChange: (patch: Partial<SettingsData['privacy']>) => void;
   onToggleLocation: (next: boolean) => void;
   onToggleDiscoverable: (next: boolean) => void;
   onChangeMentions: (next: 'EVERYONE' | 'FOLLOWING' | 'NONE') => void;
+  onToggleComments: (next: boolean) => void;
+  onToggleLikedPosts: (next: boolean) => void;
   onLocationSaved: (city?: string | null) => void;
   onLocationCleared: () => void;
 }) {
@@ -951,6 +976,55 @@ function PrivacySection({
         </div>
       </Card>
 
+      <Card
+        title={t('settings.privacy.activityTitle')}
+        description={t('settings.privacy.activityDescription')}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-fg">{t('settings.privacy.showComments')}</p>
+            <p className="mt-0.5 text-xs text-fg-muted">{t('settings.privacy.showCommentsHint')}</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showComments}
+            onClick={() => onToggleComments(!showComments)}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+              showComments ? 'bg-accent' : 'bg-surface-inset'
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                showComments ? 'translate-x-5' : 'translate-x-0.5'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-fg">{t('settings.privacy.showLikedPosts')}</p>
+            <p className="mt-0.5 text-xs text-fg-muted">{t('settings.privacy.showLikedPostsHint')}</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showLikedPosts}
+            onClick={() => onToggleLikedPosts(!showLikedPosts)}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+              showLikedPosts ? 'bg-accent' : 'bg-surface-inset'
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                showLikedPosts ? 'translate-x-5' : 'translate-x-0.5'
+              }`}
+            />
+          </button>
+        </div>
+      </Card>
+
       <Card title={t('settings.privacy.title')} description={t('settings.privacy.description')}>
       <p className="rounded-lg bg-surface-muted px-3 py-2.5 text-xs leading-relaxed text-fg-muted">
         {t('settings.privacy.note')}
@@ -1095,6 +1169,7 @@ function AccountSection() {
   return (
     <>
       <PushSettingsCard />
+      <BiometricPanel embedded />
 
       <Card title={t('settings.account.title')} description={t('settings.account.description')}>
         <ul className="divide-y divide-edge">

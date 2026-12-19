@@ -72,6 +72,10 @@ export type UserRecord = {
   coverUrl?: string | null;
   /** Whether profile views by this user are shown to profile owners (default true). */
   showProfileViews?: boolean;
+  /** Whether this user's liked posts tab is visible to other users (default false). */
+  showLikedPosts?: boolean;
+  /** Whether this user's comments tab is visible to other users (default false). */
+  showComments?: boolean;
   headline: string | null;
   bio: string | null;
   locale: string;

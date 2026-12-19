@@ -110,6 +110,8 @@ function selfProjection(user: UserRecord) {
     discoverableByContacts: user.discoverableByContacts !== false,
     allowMentionsFrom: user.allowMentionsFrom ?? 'EVERYONE',
     showProfileViews: user.showProfileViews !== false,
+    showLikedPosts: user.showLikedPosts === true,
+    showComments: user.showComments === true,
     hasLocation: typeof user.locationLat === 'number' && typeof user.locationLng === 'number',
     locationCity: user.locationCity ?? null,
     exchangeCountry: user.exchangeCountry ?? null,
@@ -290,6 +292,8 @@ const patchSchema = z
     discoverableByContacts: z.boolean().optional(),
     allowMentionsFrom: z.enum(['EVERYONE', 'FOLLOWING', 'NONE']).optional(),
     showProfileViews: z.boolean().optional(),
+    showLikedPosts: z.boolean().optional(),
+    showComments: z.boolean().optional(),
     exchangeCountry: z.string().trim().length(2).toUpperCase().nullable().optional(),
     exchangeUniversity: z.string().trim().max(120).nullable().optional(),
   })
@@ -379,6 +383,8 @@ export async function PATCH(request: NextRequest) {
     }
   }
   if (input.showProfileViews !== undefined) data.showProfileViews = input.showProfileViews;
+  if (input.showLikedPosts !== undefined) data.showLikedPosts = input.showLikedPosts;
+  if (input.showComments !== undefined) data.showComments = input.showComments;
   if (input.exchangeCountry !== undefined) data.exchangeCountry = input.exchangeCountry;
   if (input.exchangeUniversity !== undefined) {
     data.exchangeUniversity = input.exchangeUniversity ? input.exchangeUniversity.replace(/\s+/g, ' ') : null;
@@ -494,6 +500,8 @@ export async function PATCH(request: NextRequest) {
         showGraduationYear: user.showGraduationYear,
         showAvatar: user.showAvatar ?? 'PUBLIC',
         showProfileViews: user.showProfileViews !== false,
+    showLikedPosts: user.showLikedPosts === true,
+    showComments: user.showComments === true,
         coverUrl: user.coverUrl ?? null,
         facultyLabel: cleanProfilePart(facultyLabel(user.facultySlug, user.facultyOther)),
       },

@@ -14,7 +14,7 @@ import { useToast } from '@/components/ui/Feedback';
 import {
   fetchWithSwr,
   invalidateClientCache,
-  peekClientCache,
+  peekClientCacheWithMeta,
   seedClientCache,
 } from '@/lib/cache/client-swr';
 import { useFollowing, type FollowedStoryUser } from '@/components/social/Following';
@@ -37,6 +37,7 @@ import { FEED_UPLOAD_MAX_SIDE, uploadImage } from '@/lib/media/browser-upload';
 import { DashboardAnnouncement } from './DashboardAnnouncement';
 import { ProfileModal } from '@/components/profile/ProfileModal';
 import { ProfileView } from '@/components/profile/ProfileView';
+import { NotificationsView } from '@/components/notifications/NotificationsView';
 import { haptic } from '@/lib/ui/haptics';
 
 /** 'all' or a university code. The codes are loaded from /api/universities. */
@@ -133,6 +134,7 @@ function writeTimestampMap(storageKey: string, map: Record<string, number>): voi
 export function DashboardShell({
   initialTab = 'feed',
   focusPostId = null,
+  focusCommentId = null,
   initialPeer = null,
   initialViewer = null,
   initialPosts = null,
@@ -145,6 +147,8 @@ export function DashboardShell({
   initialTab?: DashboardTab;
   /** From `?post=`: show this one post instead of the feed. See FocusedPost. */
   focusPostId?: string | null;
+  /** From `?comment=`: expand and scroll to this comment/reply inside FocusedPost. */
+  focusCommentId?: string | null;
   /** From `?peer=`: open direct chat with this user immediately. */
   initialPeer?: ChatPeer | null;
   /** Server-hydrated viewer from RSC page to skip the mount /api/me?lite=1 round trip. */
@@ -299,17 +303,39 @@ export function DashboardShell({
     following.seed(initialFollowing.nicknames, initialFollowing.users);
   }, [initialFollowing, following]);
 
-  const refreshActivity = useCallback(async () => {
+  const refreshActivity = useCallback(async (force = false) => {
+    if (!viewer?.id) return;
     lastActivityFetchRef.current = Date.now();
+    const scope = `user:${viewer.id}` as const;
     try {
-      const response = await fetch('/api/feed/activity', { cache: 'no-store' });
-      if (!response.ok) return;
-      const body = (await response.json()) as { recent?: FeedActivityItem[] };
-      if (Array.isArray(body.recent)) setActivity(body.recent);
+      if (force) {
+        const response = await fetch('/api/feed/activity', { cache: 'no-store' });
+        if (!response.ok) return;
+        const body = (await response.json()) as { recent?: FeedActivityItem[] };
+        if (Array.isArray(body.recent)) {
+          setActivity(body.recent);
+          seedClientCache('feed:activity', body.recent, scope);
+        }
+        return;
+      }
+      const items = await fetchWithSwr<FeedActivityItem[]>({
+        key: 'feed:activity',
+        scope,
+        ttlMs: 90_000,
+        swrMs: 15 * 60_000,
+        fetcher: async () => {
+          const response = await fetch('/api/feed/activity', { cache: 'no-store' });
+          if (!response.ok) throw new Error(String(response.status));
+          const body = (await response.json()) as { recent?: FeedActivityItem[] };
+          return Array.isArray(body.recent) ? body.recent : [];
+        },
+        onUpdate: (fresh) => setActivity(fresh),
+      });
+      setActivity(items);
     } catch {
       // Best-effort badge refresh
     }
-  }, []);
+  }, [viewer?.id]);
 
   useEffect(() => {
     if (!viewer?.id) return;
@@ -331,7 +357,7 @@ export function DashboardShell({
       const { latest } = (event as CustomEvent<NotificationsEventDetail>).detail;
       if (latest.some((n) => n.type === 'FRIEND_POST')) {
         setNewPostsCount((n) => n + 1);
-        void refreshActivity();
+        void refreshActivity(true);
       }
     };
     const onVisible = () => {
@@ -604,7 +630,7 @@ export function DashboardShell({
     }
     const controller = new AbortController();
     const cached = viewer?.id
-      ? peekClientCache<{ posts: ApiPost[]; nextCursor: string | null }>(
+      ? peekClientCacheWithMeta<{ posts: ApiPost[]; nextCursor: string | null }>(
           `feed:p1:${filter}`,
           `user:${viewer.id}`,
           10 * 60_000,
@@ -612,11 +638,14 @@ export function DashboardShell({
       : null;
 
     if (cached) {
-      setPosts(cached.posts.map(toPost));
-      setNextCursor(cached.nextCursor ?? null);
-      setHasMore(Boolean(cached.nextCursor));
+      setPosts(cached.value.posts.map(toPost));
+      setNextCursor(cached.value.nextCursor ?? null);
+      setHasMore(Boolean(cached.value.nextCursor));
       setFeedSwitching(false);
-      void refreshFeed(filter, controller.signal);
+      // Fresh (< 45s): zero network requests. Older: revalidate quietly in background.
+      if (cached.ageMs > 45_000) {
+        void refreshFeed(filter, controller.signal);
+      }
     } else {
       setFeedSwitching(true);
       setPosts([]);
@@ -982,17 +1011,24 @@ export function DashboardShell({
       >
         {/* Slim desktop top header with notification bell + unread badge */}
         <header className="sticky top-0 z-30 hidden h-16 items-center justify-end gap-2 border-b border-edge bg-canvas/85 px-6 pt-2 backdrop-blur-xl lg:flex lg:px-10">
-          <Link
-            href="/notifications"
+          <button
+            type="button"
+            onClick={() => {
+              setTab('notifications');
+              if (focusPostId) closeFocus();
+            }}
+            aria-current={tab === 'notifications' ? 'page' : undefined}
             aria-label={
               pendingNotifications > 0
                 ? t('notifications.unreadCount', { count: pendingNotifications })
                 : t('nav.notifications')
             }
             title={t('nav.notifications')}
-            className="btn-ghost relative h-9 w-9 p-0"
+            className={`btn-ghost relative h-9 w-9 p-0 ${
+              tab === 'notifications' ? 'bg-mark text-mark-fg' : ''
+            }`}
           >
-            <Bell className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
+            <Bell className="h-[1.125rem] w-[1.125rem]" strokeWidth={tab === 'notifications' ? 2.25 : 1.75} aria-hidden="true" />
             {pendingNotifications > 0 && (
               <span
                 className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg ring-2 ring-canvas"
@@ -1001,7 +1037,7 @@ export function DashboardShell({
                 {pendingNotifications > 99 ? '99+' : pendingNotifications}
               </span>
             )}
-          </Link>
+          </button>
         </header>
 
         <div
@@ -1049,10 +1085,11 @@ export function DashboardShell({
             )}
 
             {tab === 'feed' && focusPostId ? (
-              <div className="px-4 md:px-0">
+              <div className="px-0">
                 <FocusedPost
-                  key={focusPostId}
+                  key={`${focusPostId}:${focusCommentId ?? ''}`}
                   postId={focusPostId}
+                  focusCommentId={focusCommentId}
                   viewerId={viewer.id}
                   readOnly={viewer.profileIncomplete}
                   onClose={closeFocus}
@@ -1242,7 +1279,7 @@ export function DashboardShell({
                     </div>
                   ) : (
                     <>
-                      <div className="space-y-3 px-3 md:space-y-5 md:px-0">
+                      <div className="space-y-2 px-0 md:space-y-5">
                         {posts.map((post, index) => (
                           <div
                             key={post.id}
@@ -1310,10 +1347,14 @@ export function DashboardShell({
               </div>
             ) : tab === 'messages' ? (
               <div className="w-full">
-                <MessagesPanel openPeer={chatPeer} onOpenPeer={setChatPeer} tall />
+                <MessagesPanel openPeer={chatPeer} onOpenPeer={setChatPeer} viewerId={viewer.id} tall />
+              </div>
+            ) : tab === 'notifications' ? (
+              <div className="w-full px-0">
+                <NotificationsView embedded viewerId={viewer.id} />
               </div>
             ) : tab === 'profile' ? (
-              <div className="px-3 md:px-0">
+              <div className="px-0">
                 <ProfileView
                   embedded
                   viewerId={viewer.id}
@@ -1331,7 +1372,7 @@ export function DashboardShell({
           {/* Right rail. Only mounted on xl desktop so mobile never fetches desktop-only widgets. */}
           {tab !== 'messages' && isXlDesktop && (
             <aside className="hidden w-80 shrink-0 space-y-5 xl:block">
-              <MessagesPanel openPeer={chatPeer} onOpenPeer={setChatPeer} />
+              <MessagesPanel openPeer={chatPeer} onOpenPeer={setChatPeer} viewerId={viewer.id} />
               {viewer.graduationYear && viewer.graduationMonth && (
                 <GraduationCountdown year={viewer.graduationYear} month={viewer.graduationMonth} />
               )}

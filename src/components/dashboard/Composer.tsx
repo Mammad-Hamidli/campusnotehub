@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Bookmark, Camera, Hash, ImagePlus, Loader2, Send, X } from 'lucide-react';
+import { Bookmark, Camera, Crop, Hash, ImagePlus, Loader2, Send, X } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { useToast } from '@/components/ui/Feedback';
 import { IMAGE_ACCEPT_ATTRIBUTE, MAX_SOURCE_IMAGE_BYTES, MAX_SOURCE_IMAGE_MB } from '@/lib/media/constants';
 import { completedHashtags, extractHashtags, MAX_POST_TAGS } from '@/lib/feed/hashtags';
 import { MentionDropdown, useMentionAutocomplete } from './MentionAutocomplete';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import { ImageCropModal } from '@/components/profile/ImageCropModal';
 
 const MAX_CHARS = 2000;
 const SUGGESTED_TAGS = ['ExamAlert', 'Career', 'Notes', 'Internship', 'Scholarship', 'Deadline'];
@@ -67,6 +68,8 @@ export function Composer({
   const declined = useRef<Set<string> | null>(null);
   const [tags, setTags] = useState<string[]>([]);
   const [image, setImage] = useState<File | null>(initialImage);
+  const [rawImage, setRawImage] = useState<File | null>(initialImage);
+  const [cropFile, setCropFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
@@ -82,9 +85,12 @@ export function Composer({
       if (file.size > MAX_SOURCE_IMAGE_BYTES) {
         setError('feed.image.errors.tooLarge');
         setImage(null);
+        setRawImage(null);
+        setCropFile(null);
       } else {
         setError(null);
-        setImage(file);
+        setRawImage(file);
+        setCropFile(file);
       }
     }
     e.target.value = '';
@@ -225,6 +231,8 @@ export function Composer({
       setTags([]);
       setOffer(null);
       setImage(null);
+      setRawImage(null);
+      setCropFile(null);
       setTagPickerOpen(false);
       if (textareaRef.current) textareaRef.current.style.height = 'auto';
     } catch (cause) {
@@ -371,7 +379,18 @@ export function Composer({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setImage(null)}
+                  onClick={() => setCropFile(rawImage ?? image)}
+                  className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-2xs font-medium text-fg shadow-xs ring-1 ring-edge transition hover:bg-surface-inset"
+                >
+                  <Crop className="h-3 w-3" aria-hidden="true" />
+                  <span>{t('feed.image.crop')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImage(null);
+                    setRawImage(null);
+                  }}
                   aria-label={t('common.delete')}
                   className="rounded p-1 text-fg-subtle transition hover:bg-surface-inset hover:text-fg"
                 >
@@ -497,6 +516,28 @@ export function Composer({
           </div>
         </div>
       </div>
+
+      <ImageCropModal
+        file={cropFile}
+        shape="rect"
+        allowAspectPicker
+        maxOutputSide={1600}
+        outputWidth={1200}
+        outputHeight={1200}
+        title={t('feed.image.cropTitle')}
+        onCancel={() => {
+          setCropFile(null);
+          if (!image) setRawImage(null);
+        }}
+        onSkipOriginal={(original) => {
+          setImage(original);
+          setCropFile(null);
+        }}
+        onConfirm={(cropped) => {
+          setImage(cropped);
+          setCropFile(null);
+        }}
+      />
     </div>
   );
 }

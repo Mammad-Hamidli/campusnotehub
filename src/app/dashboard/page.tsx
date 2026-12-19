@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 // Local on purpose: a value imported from a 'use client' module is a client
 // reference in a Server Component, not the array.
-const TABS: DashboardTab[] = ['feed', 'search', 'notes', 'saved', 'mentors', 'messages', 'profile'];
+const TABS: DashboardTab[] = ['feed', 'search', 'notes', 'saved', 'mentors', 'messages', 'notifications', 'profile'];
 
 /** Session state is per-request; this page must never be prerendered or cached. */
 export const dynamic = 'force-dynamic';
@@ -47,7 +47,7 @@ export const dynamic = 'force-dynamic';
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; post?: string; peer?: string; compose?: string; shared?: string }>;
+  searchParams: Promise<{ tab?: string; post?: string; comment?: string; peer?: string; compose?: string; shared?: string }>;
 }) {
   const viewer = await requirePageSession('/dashboard');
   const params = await searchParams;
@@ -58,6 +58,8 @@ export default async function DashboardPage({
 
   const focusPostId =
     typeof params.post === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(params.post) ? params.post : null;
+  const focusCommentId =
+    typeof params.comment === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(params.comment) ? params.comment : null;
 
   const [user, follows, mentor, rawUniversities, initialPeer] = await Promise.all([
     findUserById(viewer.id),
@@ -116,6 +118,7 @@ export default async function DashboardPage({
     <DashboardShell
       initialTab={tab}
       focusPostId={focusPostId}
+      focusCommentId={focusCommentId}
       initialPeer={initialPeer}
       initialViewer={initialViewer}
       initialPosts={initialFeed?.posts ?? null}

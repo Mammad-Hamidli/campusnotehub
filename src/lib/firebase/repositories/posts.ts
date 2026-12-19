@@ -74,6 +74,7 @@ export type CommentRecord = {
 const posts = () => adminDb().collection(COLLECTIONS.posts);
 const comments = () => adminDb().collection(COLLECTIONS.comments);
 const savedPosts = (userId: string) => adminDb().collection(SUBCOLLECTIONS.savedPosts(userId));
+const likedPosts = (userId: string) => adminDb().collection(SUBCOLLECTIONS.likedPosts(userId));
 
 export function newPostId(): string {
   return posts().doc().id;
@@ -368,6 +369,11 @@ export async function listSavedPostIds(userId: string, take = 100): Promise<stri
   return snap.docs.map((doc) => doc.id);
 }
 
+export async function listLikedPostIds(userId: string, take = 60): Promise<string[]> {
+  const snap = await likedPosts(userId).orderBy('createdAt', 'desc').select().limit(take).get();
+  return snap.docs.map((doc) => doc.id);
+}
+
 export async function findPostsByIds(ids: string[]): Promise<PostRecord[]> {
   if (!ids.length) return [];
   const snaps = await adminDb().getAll(...ids.map((id) => posts().doc(id)));
@@ -469,11 +475,15 @@ export async function setPostLike(
   if (alreadyLiked === liked) return { likeCount: Math.max(0, current), changed: false };
 
   const batch = adminDb().batch();
+  const userLikeRef = likedPosts(userId).doc(postId);
+  const now = new Date();
   if (liked) {
-    batch.set(likeRef, forFirestore({ userId, postId, createdAt: new Date() }));
+    batch.set(likeRef, forFirestore({ userId, postId, createdAt: now }));
+    batch.set(userLikeRef, forFirestore({ postId, createdAt: now }));
     batch.update(postRef, { likeCount: FieldValue.increment(1) });
   } else {
     batch.delete(likeRef);
+    batch.delete(userLikeRef);
     batch.update(postRef, { likeCount: FieldValue.increment(-1) });
   }
   await batch.commit();
@@ -514,6 +524,36 @@ export async function listComments(
 
 export async function findCommentById(id: string): Promise<CommentRecord | null> {
   return docToObject<CommentRecord>(await comments().doc(id).get()) as CommentRecord | null;
+}
+
+/**
+ * Lists a user's non-deleted comments, newest first.
+ * Uses the (authorId ASC, createdAt DESC) composite index when available and
+ * falls back cleanly to a single-field query if the index has not been
+ * deployed yet.
+ */
+export async function listCommentsByAuthor(authorId: string, take = 60): Promise<CommentRecord[]> {
+  try {
+    const snap = await comments()
+      .where('authorId', '==', authorId)
+      .orderBy('createdAt', 'desc')
+      .limit(Math.min(take * 2, 150))
+      .get();
+    const rows = docsToObjects<CommentRecord>(snap.docs) as CommentRecord[];
+    return rows.filter((c) => !c.isDeleted).slice(0, take);
+  } catch (error) {
+    const code = (error as { code?: unknown })?.code;
+    const message = error instanceof Error ? error.message : String(error);
+    if (code !== 9 && !message.includes('FAILED_PRECONDITION') && !message.includes('requires an index')) {
+      throw error;
+    }
+    const snap = await comments().where('authorId', '==', authorId).limit(250).get();
+    const rows = docsToObjects<CommentRecord>(snap.docs) as CommentRecord[];
+    return rows
+      .filter((c) => !c.isDeleted)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, take);
+  }
 }
 
 export async function likedCommentIds(commentIds: string[], viewerId: string): Promise<Set<string>> {

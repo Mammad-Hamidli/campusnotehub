@@ -193,7 +193,7 @@
     },
     "login": {
       "title": "Xoş gəlmisiniz",
-      "identifier": "E-poçt və ya istifadəçi adı",
+      "identifier": "E-poçt",
       "password": "Şifrə",
       "forgotPassword": "Şifrəni unutmusunuz?",
       "submit": "Daxil ol",
@@ -218,7 +218,11 @@
       "enableBtn": "Aktivləşdir",
       "disableBtn": "Söndür",
       "enabled": "Biometrik kilid aktivləşdirildi",
-      "disabled": "Biometrik kilid söndürüldü"
+      "disabled": "Biometrik kilid söndürüldü",
+      "unsupportedHint": "Bu cihazda HTTPS və Face ID, Touch ID və ya ekran kilidi tələb olunur (Safari və Chrome-da dəstəklənir).",
+      "enableThisDevice": "Bu cihazda aktiv et",
+      "activeBadge": "Aktivdir",
+      "cancelled": "Biometrik təsdiq ləğv edildi."
     },
     "errors": {
       "invalidCredentials": "İstifadəçi adı (e-poçt) və ya şifrə yanlışdır",
@@ -517,7 +521,11 @@
         "decodeFailed": "Şəkil oxuna bilmədi. Başqa fayl sınayın.",
         "uploadFailed": "Şəkil yüklənmədi. Yenidən cəhd edin.",
         "invalidKey": "Bu şəkil artıq mövcud deyil. Yenidən əlavə edin."
-      }
+      },
+      "crop": "Kəs",
+      "cropTitle": "Şəkli kəs",
+      "cropOriginal": "Orijinal",
+      "useOriginal": "Orijinalı istifadə et"
     },
     "menu": {
       "label": "Paylaşım əməliyyatları",
@@ -583,7 +591,9 @@
     "loadMoreReplies": "Daha çox cavab yüklə",
     "replyingTo": "@{nickname} istifadəçisinə cavab",
     "replyPlaceholder": "Cavab yazın...",
-    "deleteComment": "Şərhi sil"
+    "deleteComment": "Şərhi sil",
+    "deleteCommentTitle": "Şərhi silmək istəyirsiniz?",
+    "deleteCommentBody": "Bu şərhi silmək istədiyinizə əminsiniz? Bu əməliyyat geri qaytarıla bilməz."
   },
   "notes": {
     "title": "UniNotes",
@@ -1220,6 +1230,10 @@
     "mentorPromotionEnded": {
       "title": "Lentdəki reklamınız başa çatdı",
       "body": "Mentor profilinizin lentdəki «Seçilmiş mentor» blokunda reklam müddəti bitdi."
+    },
+    "commentLike": {
+      "title": "Şərhiniz bəyənildi",
+      "body": "{actorNickname} şərhinizi bəyəndi"
     }
   },
   "errors": {
@@ -2062,7 +2076,13 @@
       "allowMentionsHint": "Paylaşımlarda və şərhlərdə sizi @istifadəçi adı ilə kimin işarələyə biləcəyini seçin.",
       "mentionsEveryone": "Hamı",
       "mentionsFollowing": "İzlədiklərim",
-      "mentionsNone": "Heç kim"
+      "mentionsNone": "Heç kim",
+      "activityTitle": "Profil fəaliyyətinin görünməsi",
+      "activityDescription": "Şərhləriniz və bəyəndiyiniz paylaşımlar varsayılan olaraq gizlidir. Yalnız başqalarının görməsini istəsəniz aktiv edin.",
+      "showComments": "Şərhlərim bölməsini göstər",
+      "showCommentsHint": "Digər istifadəçilərin açıq paylaşımlardakı şərhlərinizi görməsinə icazə verin.",
+      "showLikedPosts": "Bəyəndiyim paylaşımları göstər",
+      "showLikedPostsHint": "Digər istifadəçilərin bəyəndiyiniz paylaşımları görməsinə icazə verin."
     },
     "theme": {
       "label": "Mövzu",
@@ -2282,14 +2302,18 @@
       "like": "Bəyən",
       "unlike": "Bəyənməni geri al",
       "liked": "Bəyənildi",
-      "likesCount": "{count} bəyənmə"
+      "likesCount": "{count} bəyənmə",
+      "removeTitle": "Profil şəklini silmək istəyirsiniz?",
+      "removeBody": "Profil şəklinizi silmək istədiyinizə əminsiniz?"
     },
     "cover": {
       "upload": "Üzlük əlavə et",
       "change": "Üzlüyü dəyiş",
       "remove": "Üzlüyü sil",
       "updated": "Üzlük şəkli yeniləndi",
-      "removed": "Üzlük şəkli silindi"
+      "removed": "Üzlük şəkli silindi",
+      "removeTitle": "Örtük şəklini silmək istəyirsiniz?",
+      "removeBody": "Örtük şəklinizi silmək istədiyinizə əminsiniz?"
     },
     "crop": {
       "avatarTitle": "Profil şəklini kəs",
@@ -2311,11 +2335,43 @@
     "tabs": {
       "posts": "Postlar",
       "views": "Baxışlar",
-      "about": "Haqqında"
+      "about": "Haqqında",
+      "comments": "Şərhlər",
+      "likes": "Bəyənmələr"
     },
     "viewMode": {
       "grid": "Tor",
       "list": "Lent"
+    },
+    "activity": {
+      "onlyYou": "Yalnız sizə görünür",
+      "publicVisible": "Açıq profilinizdə görünür",
+      "toggleComments": "Başqalarına göstər",
+      "toggleLikes": "Başqalarına göstər",
+      "emptyComments": "Hələ heç bir şərhiniz yoxdur.",
+      "emptyLikes": "Hələ bəyəndiyiniz paylaşım yoxdur.",
+      "openPost": "Posta keç",
+      "commentOnPost": "{author} paylaşımına şərh"
+    },
+    "cache": {
+      "button": "Keş",
+      "title": "Keşlənmiş məlumatlar",
+      "description": "Bu cihazda saxlanılan müvəqqəti fayllara baxın və lazımsız keşi təhlükəsiz təmizləyin.",
+      "totalLabel": "Təmizlənə bilən keş",
+      "itemsCount": "{count} keş elementi",
+      "empty": "Bu cihazda lazımsız keş yoxdur.",
+      "protectedNote": "Giriş sessiyanız, Face ID/biometrik ayarlarınız, dil, tema və seçimləriniz qorunur və silinməyəcək.",
+      "clearButton": "Lazımsız keşi təmizlə",
+      "confirmTitle": "Keş təmizlənsin?",
+      "confirmBody": "Təxminən {size} müvəqqəti keş məlumatı silinəcək. Hesabınız, girişiniz, Face ID və ayarlarınız olduğu kimi qalacaq.",
+      "clearedToast": "{size} keş məlumatı təmizləndi.",
+      "categories": {
+        "media": "Keşlənmiş şəkillər və media",
+        "feed": "Lent və hekayələr keşi",
+        "notifications": "Bildirişlər keşi",
+        "messages": "Mesajlar keşi",
+        "other": "Digər müvəqqəti məlumatlar"
+      }
     }
   },
   "legal": {
@@ -2585,7 +2641,12 @@
     "iosAddConfirm": "Əlavə et",
     "otherSteps": "Brauzer menyusunu aç və «Tətbiqi yüklə» ya da «Əsas ekrana əlavə et» seçimini seç.",
     "offlineBanner": "Oflaynsınız — keşlənmiş məzmun göstərilir",
-    "backOnline": "Yenidən onlaynsınız"
+    "backOnline": "Yenidən onlaynsınız",
+    "iosGuide": {
+      "guideNoticeTitle": "Bu yalnız təlimat bələdçisidir",
+      "guideNoticeBody": "Aşağıdakı düymələr nümunədir və kliklənmir. Telefonun ən aşağısındakı Safarinin ƏSL Paylaş və ya «···» düyməsinə toxunun.",
+      "mockupCaption": "Nümunə görüntü — Safarinin aşağıdakı əsl düymələrinə toxunun"
+    }
   },
   "guest": {
     "signInToInteract": "Şərh yazmaq və ya bəyənmək üçün daxil olun",

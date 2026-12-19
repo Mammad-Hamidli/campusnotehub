@@ -152,7 +152,7 @@ export function TwoFactorPanel() {
 
   if (loadError) {
     return (
-      <div className="mx-auto w-full max-w-xl px-4 py-8">
+      <div className="mx-auto w-full max-w-xl px-4 pb-8 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)]">
         {header}
         <p role="alert" className="alert-danger">
           <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -164,7 +164,7 @@ export function TwoFactorPanel() {
 
   if (!status) {
     return (
-      <div className="mx-auto flex w-full max-w-xl justify-center px-4 py-16">
+      <div className="mx-auto flex w-full max-w-xl justify-center px-4 pb-16 pt-[calc(env(safe-area-inset-top,0px)+4rem)]">
         <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" aria-hidden="true" />
       </div>
     );
@@ -175,7 +175,7 @@ export function TwoFactorPanel() {
   const arrivedRequired = params.get('mfa') === 'required';
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-8">
+    <div className="mx-auto w-full max-w-xl px-4 pb-8 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)]">
       {header}
 
       <section className="card p-6">

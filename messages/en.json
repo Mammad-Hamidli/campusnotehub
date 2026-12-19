@@ -193,7 +193,7 @@
     },
     "login": {
       "title": "Welcome back",
-      "identifier": "Email or username",
+      "identifier": "Email",
       "password": "Password",
       "forgotPassword": "Forgot your password?",
       "submit": "Log in",
@@ -218,7 +218,11 @@
       "enableBtn": "Enable",
       "disableBtn": "Disable",
       "enabled": "Biometric lock enabled",
-      "disabled": "Biometric lock disabled"
+      "disabled": "Biometric lock disabled",
+      "unsupportedHint": "Requires HTTPS and Face ID, Touch ID, or a screen lock on this device (supported in Safari and Chrome).",
+      "enableThisDevice": "Enable on this device",
+      "activeBadge": "Active",
+      "cancelled": "Biometric prompt cancelled."
     },
     "errors": {
       "invalidCredentials": "Username (email) or password is incorrect",
@@ -517,7 +521,11 @@
         "decodeFailed": "That image could not be read. Try a different file.",
         "uploadFailed": "The image could not be uploaded. Try again.",
         "invalidKey": "That image is no longer available. Attach it again."
-      }
+      },
+      "crop": "Crop",
+      "cropTitle": "Crop photo",
+      "cropOriginal": "Original",
+      "useOriginal": "Use original"
     },
     "menu": {
       "label": "Post actions",
@@ -583,7 +591,9 @@
     "loadMoreReplies": "Load more replies",
     "replyingTo": "Replying to @{nickname}",
     "replyPlaceholder": "Write a reply...",
-    "deleteComment": "Delete comment"
+    "deleteComment": "Delete comment",
+    "deleteCommentTitle": "Delete comment?",
+    "deleteCommentBody": "Are you sure you want to delete this comment? This cannot be undone."
   },
   "notes": {
     "title": "UniNotes",
@@ -1220,6 +1230,10 @@
     "mentorPromotionEnded": {
       "title": "Your feed promotion has ended",
       "body": "Your mentor profile's time in the feed's Featured mentor spot is over."
+    },
+    "commentLike": {
+      "title": "Comment liked",
+      "body": "{actorNickname} liked your comment"
     }
   },
   "errors": {
@@ -2062,7 +2076,13 @@
       "allowMentionsHint": "Choose who can tag you with @username in posts and comments.",
       "mentionsEveryone": "Everyone",
       "mentionsFollowing": "People I follow",
-      "mentionsNone": "Nobody"
+      "mentionsNone": "Nobody",
+      "activityTitle": "Profile activity visibility",
+      "activityDescription": "Your comments and liked posts are private by default. Turn these on only if you want others to see them on your profile.",
+      "showComments": "Show my comments tab",
+      "showCommentsHint": "Let other users view the comments you wrote on public posts.",
+      "showLikedPosts": "Show my liked posts tab",
+      "showLikedPostsHint": "Let other users view the posts you have liked."
     },
     "theme": {
       "label": "Theme",
@@ -2282,14 +2302,18 @@
       "like": "Like",
       "unlike": "Unlike",
       "liked": "Liked",
-      "likesCount": "{count} likes"
+      "likesCount": "{count} likes",
+      "removeTitle": "Remove profile photo?",
+      "removeBody": "Are you sure you want to remove your profile photo?"
     },
     "cover": {
       "upload": "Add cover",
       "change": "Change cover",
       "remove": "Remove cover",
       "updated": "Cover image updated",
-      "removed": "Cover image removed"
+      "removed": "Cover image removed",
+      "removeTitle": "Remove cover photo?",
+      "removeBody": "Are you sure you want to remove your cover photo?"
     },
     "crop": {
       "avatarTitle": "Crop profile picture",
@@ -2311,11 +2335,43 @@
     "tabs": {
       "posts": "Posts",
       "views": "Views",
-      "about": "About"
+      "about": "About",
+      "comments": "Comments",
+      "likes": "Likes"
     },
     "viewMode": {
       "grid": "Grid",
       "list": "Feed"
+    },
+    "activity": {
+      "onlyYou": "Only visible to you",
+      "publicVisible": "Visible on your public profile",
+      "toggleComments": "Show publicly",
+      "toggleLikes": "Show publicly",
+      "emptyComments": "No comments yet.",
+      "emptyLikes": "No liked posts yet.",
+      "openPost": "Open post",
+      "commentOnPost": "Commented on {author}'s post"
+    },
+    "cache": {
+      "button": "Cache",
+      "title": "Cached data",
+      "description": "See what is stored on this device and clear unnecessary cache safely.",
+      "totalLabel": "Clearable cache",
+      "itemsCount": "{count} cached items",
+      "empty": "No unnecessary cache stored on this device.",
+      "protectedNote": "Your sign-in session, Face ID/biometric settings, language, theme, and saved preferences are protected and will not be deleted.",
+      "clearButton": "Clear unnecessary cache",
+      "confirmTitle": "Clear cached data?",
+      "confirmBody": "This will free about {size} of temporary cached data. Your account, login, Face ID, and settings stay untouched.",
+      "clearedToast": "Cleared {size} of cached data.",
+      "categories": {
+        "media": "Cached images & media",
+        "feed": "Feed & stories cache",
+        "notifications": "Notifications cache",
+        "messages": "Messages cache",
+        "other": "Other temporary data"
+      }
     }
   },
   "legal": {
@@ -2585,7 +2641,12 @@
     "iosAddConfirm": "Add",
     "otherSteps": "Open your browser menu and choose “Install app” or “Add to Home screen”.",
     "offlineBanner": "You're offline — showing cached content",
-    "backOnline": "Back online"
+    "backOnline": "Back online",
+    "iosGuide": {
+      "guideNoticeTitle": "Instruction guide only",
+      "guideNoticeBody": "The buttons below are examples and are not clickable. Tap Safari's REAL Share or \"···\" button at the bottom of your screen.",
+      "mockupCaption": "Example preview — tap Safari's real buttons at the bottom"
+    }
   },
   "guest": {
     "signInToInteract": "Sign in to like or comment",

@@ -99,6 +99,13 @@ function bufferToB64Url(buf: ArrayBuffer): string {
   return window.btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+function isUserCancellationError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = (err as { name?: unknown }).name;
+  const message = (err as { message?: unknown }).message;
+  return name === 'NotAllowedError' || name === 'AbortError' || message === 'cancelled';
+}
+
 export async function registerBiometricCredential(nickname?: string): Promise<string> {
   const optRes = await fetch('/api/auth/biometric/register/options', { method: 'POST' });
   if (!optRes.ok) throw new Error('options_failed');
@@ -133,7 +140,13 @@ export async function registerBiometricCredential(nickname?: string): Promise<st
     })),
   };
 
-  const cred = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null;
+  let cred: PublicKeyCredential | null;
+  try {
+    cred = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null;
+  } catch (err) {
+    if (isUserCancellationError(err)) throw new Error('cancelled');
+    throw err;
+  }
   if (!cred) throw new Error('cancelled');
   const response = cred.response as AuthenticatorAttestationResponse;
 
@@ -197,15 +210,22 @@ export async function authenticateWithBiometric(deviceFingerprint?: string): Pro
       : {}),
   };
 
-  const assertion = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null;
+  let assertion: PublicKeyCredential | null;
+  try {
+    assertion = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null;
+  } catch (err) {
+    if (isUserCancellationError(err)) return { ok: false, error: 'cancelled' };
+    throw err;
+  }
   if (!assertion) return { ok: false, error: 'cancelled' };
   const response = assertion.response as AuthenticatorAssertionResponse;
+  const rawCredentialId = bufferToB64Url(assertion.rawId);
 
   const verifyRes = await fetch('/api/auth/biometric/login/verify', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      credentialId: bufferToB64Url(assertion.rawId),
+      credentialId: rawCredentialId,
       clientDataJSON: bufferToB64Url(response.clientDataJSON),
       authenticatorData: bufferToB64Url(response.authenticatorData),
       signature: bufferToB64Url(response.signature),
@@ -214,9 +234,19 @@ export async function authenticateWithBiometric(deviceFingerprint?: string): Pro
   });
   const body = (await verifyRes.json().catch(() => ({}))) as {
     error?: string;
+    nickname?: string;
     next?: { href?: string };
   };
-  if (!verifyRes.ok) return { ok: false, error: body.error ?? 'auth.errors.invalidCredentials' };
+  if (!verifyRes.ok) {
+    if (verifyRes.status === 401 && body.error === 'errors.notFound') {
+      setStoredBiometric(null);
+    }
+    return { ok: false, error: body.error ?? 'auth.errors.invalidCredentials' };
+  }
+  setStoredBiometric({
+    credentialId: rawCredentialId,
+    nickname: typeof body.nickname === 'string' ? body.nickname : (stored?.nickname ?? ''),
+  });
   markSessionBiometricUnlocked();
   return { ok: true, nextHref: body.next?.href ?? '/dashboard' };
 }

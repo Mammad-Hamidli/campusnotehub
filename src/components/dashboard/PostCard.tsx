@@ -19,6 +19,7 @@ import { PostLikesModal } from './PostLikesModal';
 import { splitHashtags } from '@/lib/feed/hashtags';
 import { renderTextWithMentions } from './MentionAutocomplete';
 import { haptic } from '@/lib/ui/haptics';
+import { invalidateClientCache, invalidateClientCachePrefix } from '@/lib/cache/client-swr';
 
 export type Post = {
   id: string;
@@ -63,6 +64,7 @@ export function PostCard({
   onGuestInteract,
   onOpenProfile,
   defaultShowComments = false,
+  focusCommentId = null,
   priority = false,
   onDeleted,
   onSavedChange,
@@ -78,6 +80,8 @@ export function PostCard({
   onOpenProfile?: (nickname: string) => void;
   /** Opens with the thread expanded - the single-post view a notification links to. */
   defaultShowComments?: boolean;
+  /** Deep-link target comment/reply id to expand, scroll to and highlight. */
+  focusCommentId?: string | null;
   /** Prioritizes above-the-fold feed image loading for instant first paint. */
   priority?: boolean;
   onDeleted?: (postId: string) => void;
@@ -91,7 +95,7 @@ export function PostCard({
   const [saving, setSaving] = useState(false);
   const [likeCount, setLikeCount] = useState(post.likeCount);
   const [commentCount, setCommentCount] = useState(post.commentCount);
-  const [showComments, setShowComments] = useState(defaultShowComments);
+  const [showComments, setShowComments] = useState(Boolean(defaultShowComments || focusCommentId));
   const [likesModalOpen, setLikesModalOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   /** Set only when the clipboard refused the link, so it can be copied by hand. */
@@ -105,6 +109,10 @@ export function PostCard({
   const burstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const likingRef = useRef(false);
   const sharingRef = useRef(false);
+
+  useEffect(() => {
+    if (focusCommentId) setShowComments(true);
+  }, [focusCommentId]);
 
   useEffect(() => {
     return () => {
@@ -138,6 +146,7 @@ export function PostCard({
       const result: { postId?: string; saved?: boolean } = await response.json();
       if (result.postId !== post.id || result.saved !== next) throw new Error('save response mismatch');
       setSaved(result.saved);
+      if (viewerId) invalidateClientCache('feed:saved', `user:${viewerId}`);
       onSavedChange?.(post.id, result.saved);
     } catch {
       setSaved(!next);
@@ -181,6 +190,7 @@ export function PostCard({
         setLikeCount(payload.likeCount);
         setLiked(Boolean(payload.liked));
       }
+      if (viewerId) invalidateClientCachePrefix('profile:activity:likes:', `user:${viewerId}`);
     } catch {
       setLiked(false);
       setLikeCount((c) => Math.max(0, c - 1));
@@ -245,6 +255,7 @@ export function PostCard({
         setLikeCount(payload.likeCount);
         setLiked(Boolean(payload.liked));
       }
+      if (viewerId) invalidateClientCachePrefix('profile:activity:likes:', `user:${viewerId}`);
     } catch {
       setLiked(!next);
       setLikeCount((c) => c + (next ? -1 : 1));
@@ -351,7 +362,7 @@ export function PostCard({
   return (
     <article
       id={`post-${post.id}`}
-      className={`w-full rounded-2xl border border-edge/90 bg-surface p-4 shadow-[0_2px_10px_rgba(120,90,10,0.06)] sm:p-6 dark:shadow-raised ${
+      className={`w-full rounded-none border-y border-edge/90 bg-surface p-4 shadow-none md:rounded-2xl md:border md:p-6 md:shadow-[0_2px_10px_rgba(120,90,10,0.06)] dark:md:shadow-raised ${
         deleting ? 'opacity-60' : ''
       }`}
     >
@@ -733,6 +744,7 @@ export function PostCard({
           postId={post.id}
           viewerId={viewerId}
           postAuthorId={post.authorId}
+          focusCommentId={focusCommentId}
           onCountChange={setCommentCount}
           readOnly={readOnly}
           guestMode={guestMode}

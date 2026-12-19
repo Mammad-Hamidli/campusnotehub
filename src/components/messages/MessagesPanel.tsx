@@ -27,6 +27,9 @@ import { useLiveNotifications } from '@/components/notifications/LiveNotificatio
 import { realtimeClient } from '@/lib/realtime/client';
 import { UserSearch } from '@/components/dashboard/UserSearch';
 import { haptic } from '@/lib/ui/haptics';
+import { invalidateClientCache, peekClientCache, peekClientCacheWithMeta, seedClientCache } from '@/lib/cache/client-swr';
+
+type CachedThread = { meta: ThreadMeta; messages: ChatMessage[]; hasMore: boolean };
 
 /** The other person in a conversation, as the API returns them. */
 export type ChatPeer = { id: string; nickname: string; avatarUrl: string | null; isVerified: boolean; exchangeCountry?: string | null };
@@ -80,25 +83,32 @@ const MAX_LENGTH = 2000;
 export function MessagesPanel({
   openPeer,
   onOpenPeer,
+  viewerId,
   tall = false,
   className = '',
 }: {
   openPeer: ChatPeer | null;
   onOpenPeer: (peer: ChatPeer | null) => void;
+  viewerId?: string;
   /** The full-width tab: a taller thread. */
   tall?: boolean;
   className?: string;
 }) {
   const { locale, t } = useLocale();
   const live = useLiveNotifications();
+  const cacheScope: `user:${string}` = viewerId ? `user:${viewerId}` : 'user:self';
   const [view, setView] = useState<View>('chats');
-  const [inbox, setInbox] = useState<InboxItem[] | null>(null);
+  const [inbox, setInbox] = useState<InboxItem[] | null>(() =>
+    peekClientCache<InboxItem[]>('messages:inbox', cacheScope, 24 * 60 * 60_000),
+  );
   const [failed, setFailed] = useState(false);
   const [composing, setComposing] = useState(false);
   const [realtimeTick, setRealtimeTick] = useState(0);
   const [swipeX, setSwipeX] = useState(0);
   const swipeStartRef = useRef<{ x: number; y: number; active: boolean } | null>(null);
   const loadedOnce = useRef(false);
+  const lastMsgCountsRef = useRef<{ unread: number; requests: number } | null>(null);
+  const prevOpenPeerRef = useRef<ChatPeer | null>(openPeer);
 
   useEffect(() => {
     if (openPeer) return;
@@ -125,7 +135,24 @@ export function MessagesPanel({
 
   // On mount, whenever the heartbeat's counts move, and on coming back from a thread.
   useEffect(() => {
+    const returnedFromPeer = Boolean(prevOpenPeerRef.current && !openPeer);
+    prevOpenPeerRef.current = openPeer;
     if (openPeer) return;
+
+    const prevCounts = lastMsgCountsRef.current;
+    const countsChanged =
+      prevCounts !== null &&
+      (prevCounts.unread !== live.messages.unread || prevCounts.requests !== live.messages.requests);
+    lastMsgCountsRef.current = { unread: live.messages.unread, requests: live.messages.requests };
+
+    if (!returnedFromPeer && !countsChanged && realtimeTick === 0) {
+      const cached = peekClientCacheWithMeta<InboxItem[]>('messages:inbox', cacheScope, 24 * 60 * 60_000);
+      if (cached && cached.ageMs <= 30_000) {
+        loadedOnce.current = true;
+        return;
+      }
+    }
+
     const controller = new AbortController();
     fetch('/api/messages', {
       headers: loadedOnce.current ? PASSIVE : undefined,
@@ -136,13 +163,14 @@ export function MessagesPanel({
       .then((body: { conversations: InboxItem[] }) => {
         loadedOnce.current = true;
         setInbox(body.conversations);
+        seedClientCache('messages:inbox', body.conversations, cacheScope);
         setFailed(false);
       })
       .catch((error: Error) => {
         if (error.name !== 'AbortError') setFailed(true);
       });
     return () => controller.abort();
-  }, [openPeer, live.messages, realtimeTick]);
+  }, [openPeer, live.messages, realtimeTick, cacheScope]);
 
   const [vv, setVv] = useState<{ top: number; height: number } | null>(null);
 
@@ -245,6 +273,7 @@ export function MessagesPanel({
         <Conversation
           key={openPeer.id}
           peer={openPeer}
+          cacheScope={cacheScope}
           tall={tall}
           viewportHeight={vv?.height ?? null}
           onBack={() => {
@@ -466,11 +495,13 @@ function merge(current: ChatMessage[], incoming: ChatMessage[], replacing?: stri
 
 function Conversation({
   peer,
+  cacheScope,
   tall,
   viewportHeight = null,
   onBack,
 }: {
   peer: ChatPeer;
+  cacheScope: `user:${string}`;
   tall: boolean;
   viewportHeight?: number | null;
   onBack: () => void;
@@ -479,9 +510,19 @@ function Conversation({
   const live = useLiveNotifications();
   const toast = useToast();
   const confirm = useConfirm();
-  const [meta, setMeta] = useState<ThreadMeta | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [hasMore, setHasMore] = useState(false);
+  const threadCacheKey = `messages:thread:${peer.id}`;
+  const [meta, setMeta] = useState<ThreadMeta | null>(() => {
+    const cached = peekClientCache<CachedThread>(threadCacheKey, cacheScope, 24 * 60 * 60_000);
+    return cached?.meta ?? null;
+  });
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    const cached = peekClientCache<CachedThread>(threadCacheKey, cacheScope, 24 * 60 * 60_000);
+    return cached?.messages ?? [];
+  });
+  const [hasMore, setHasMore] = useState(() => {
+    const cached = peekClientCache<CachedThread>(threadCacheKey, cacheScope, 24 * 60 * 60_000);
+    return cached?.hasMore ?? false;
+  });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -496,7 +537,12 @@ function Conversation({
   const atBottom = useRef(true);
   /** Set before prepending an earlier page, to keep the reader's place. */
   const anchor = useRef<number | null>(null);
-  const latest = useRef<string | null>(null);
+  const latest = useRef<string | null>(
+    messages.reduce<string | null>((max, m) => {
+      const activity = m.editedAt && m.editedAt > m.createdAt ? m.editedAt : m.createdAt;
+      return !m.pending && (!max || activity > max) ? activity : max;
+    }, null),
+  );
   const typingClearTimer = useRef<number | null>(null);
   const typingStopTimer = useRef<number | null>(null);
   const lastTypingEmit = useRef(0);
@@ -526,10 +572,18 @@ function Conversation({
       }
       const { messages: incoming, hasMore: more, ...rest } = (await response.json()) as ThreadResponse;
       setMeta(rest);
-      setMessages((current) => merge(current, incoming));
+      setMessages((current) => {
+        const merged = merge(current, incoming);
+        seedClientCache<CachedThread>(
+          threadCacheKey,
+          { meta: rest, messages: merged.filter((m) => !m.pending).slice(-50), hasMore: !after ? more : hasMore },
+          cacheScope,
+        );
+        return merged;
+      });
       if (!after) setHasMore(more);
     },
-    [url],
+    [url, threadCacheKey, cacheScope, hasMore],
   );
 
   useEffect(() => {
@@ -709,7 +763,18 @@ function Conversation({
         void refresh(false).catch(() => {});
         return;
       }
-      setMessages((current) => merge(current, [payload.message as ChatMessage], tempId));
+      setMessages((current) => {
+        const merged = merge(current, [payload.message as ChatMessage], tempId);
+        if (meta) {
+          seedClientCache<CachedThread>(
+            threadCacheKey,
+            { meta, messages: merged.filter((m) => !m.pending).slice(-50), hasMore },
+            cacheScope,
+          );
+        }
+        invalidateClientCache('messages:inbox', cacheScope);
+        return merged;
+      });
       // State and the request allowance changed with this message.
       void refresh(false).catch(() => {});
     } catch {
@@ -744,7 +809,18 @@ function Conversation({
       // editedAt. A successful edit is still authoritative; use a local
       // timestamp until the next thread refresh supplies the server value.
       const editedAt = typeof payload?.editedAt === 'string' ? payload.editedAt : new Date().toISOString();
-      setMessages((items) => items.map((item) => item.id === messageId ? { ...item, body, editedAt } : item));
+      setMessages((items) => {
+        const next = items.map((item) => (item.id === messageId ? { ...item, body, editedAt } : item));
+        if (meta) {
+          seedClientCache<CachedThread>(
+            threadCacheKey,
+            { meta, messages: next.filter((m) => !m.pending).slice(-50), hasMore },
+            cacheScope,
+          );
+        }
+        invalidateClientCache('messages:inbox', cacheScope);
+        return next;
+      });
       setEditingId(null);
     } catch {
       toast.error(t('errors.network'));
@@ -761,7 +837,18 @@ function Conversation({
       toast.error(t('messages.failed'));
       return;
     }
-    setMessages((items) => items.map((item) => item.id === messageId ? { ...item, body: '', deleted: true, editedAt: null } : item));
+    setMessages((items) => {
+      const next = items.map((item) => (item.id === messageId ? { ...item, body: '', deleted: true, editedAt: null } : item));
+      if (meta) {
+        seedClientCache<CachedThread>(
+          threadCacheKey,
+          { meta, messages: next.filter((m) => !m.pending).slice(-50), hasMore },
+          cacheScope,
+        );
+      }
+      invalidateClientCache('messages:inbox', cacheScope);
+      return next;
+    });
     void refresh(false).catch(() => {});
   }
 

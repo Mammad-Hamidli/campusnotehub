@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { Camera, Loader2, Trash2 } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
-import { useToast } from '@/components/ui/Feedback';
+import { useConfirm, useToast } from '@/components/ui/Feedback';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { IMAGE_ACCEPT_ATTRIBUTE } from '@/lib/media/constants';
 import { AVATAR_UPLOAD_MAX_SIDE, uploadImage } from '@/lib/media/browser-upload';
@@ -28,6 +28,7 @@ export function AvatarUploader({
 }) {
   const t = useT();
   const toast = useToast();
+  const confirm = useConfirm();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
@@ -53,6 +54,13 @@ export function AvatarUploader({
   }
 
   async function remove() {
+    const confirmed = await confirm({
+      title: t('profile.avatar.removeTitle'),
+      body: t('profile.avatar.removeBody'),
+      confirmLabel: t('profile.avatar.remove'),
+    });
+    if (!confirmed) return;
+
     setBusy(true);
     try {
       const res = await fetch('/api/me/avatar', { method: 'DELETE' });

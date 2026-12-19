@@ -57,6 +57,7 @@ const ICONS: Record<string, { icon: LucideIcon; tone: string }> = {
   POST_REPLY: { icon: MessageCircle, tone: 'text-accent bg-accent-soft' },
   COMMENT_REPLY: { icon: MessageCircle, tone: 'text-accent bg-accent-soft' },
   POST_LIKE: { icon: Heart, tone: 'text-danger bg-danger-soft' },
+  COMMENT_LIKE: { icon: Heart, tone: 'text-danger bg-danger-soft' },
   AVATAR_LIKE: { icon: Heart, tone: 'text-danger bg-danger-soft' },
   PROFILE_VIEW: { icon: Eye, tone: 'text-accent bg-accent-soft' },
   NEW_FOLLOWER: { icon: UserPlus, tone: 'text-accent bg-accent-soft' },
@@ -69,6 +70,7 @@ const ICONS: Record<string, { icon: LucideIcon; tone: string }> = {
 
 const ACTOR_TYPES = new Set([
   'POST_LIKE',
+  'COMMENT_LIKE',
   'POST_REPLY',
   'COMMENT_REPLY',
   'AVATAR_LIKE',
@@ -142,16 +144,26 @@ export const NotificationRow = memo(function NotificationRow({
   const bodyText = t(item.bodyKey, resolvedParams);
   const titleText = t(item.titleKey, resolvedParams);
 
-  const postHref = item.post
-    ? item.linkUrl && item.linkUrl.startsWith('/dashboard')
+  const postHref =
+    item.linkUrl && item.linkUrl.startsWith('/dashboard')
       ? item.linkUrl
-      : `/dashboard?post=${encodeURIComponent(item.post.id)}`
-    : null;
+      : item.post
+        ? `/dashboard?post=${encodeURIComponent(item.post.id)}`
+        : null;
+
+  const postLinkTypes = new Set([
+    'POST_REPLY',
+    'COMMENT_REPLY',
+    'COMMENT_LIKE',
+    'POST_LIKE',
+    'MENTION',
+    'FRIEND_POST',
+  ]);
 
   const rowHref =
     item.type === 'PROFILE_VIEW'
       ? '/profile#profile-views'
-      : item.type === 'FRIEND_POST'
+      : postLinkTypes.has(item.type)
         ? (postHref ?? item.linkUrl)
         : item.actor?.nickname
           ? `/u/${encodeURIComponent(item.actor.nickname)}`

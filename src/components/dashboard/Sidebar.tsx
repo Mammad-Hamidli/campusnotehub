@@ -30,7 +30,7 @@ import { useLiveNotifications } from '@/components/notifications/LiveNotificatio
 import { UserRole } from '@/lib/enums';
 import { MENTOR_DASHBOARD_PATH } from '@/lib/site';
 
-export type DashboardTab = 'feed' | 'search' | 'notes' | 'saved' | 'mentors' | 'messages' | 'profile';
+export type DashboardTab = 'feed' | 'search' | 'notes' | 'saved' | 'mentors' | 'messages' | 'notifications' | 'profile';
 
 type RankingData = {
   universities: { code: string; nameAz: string; nameEn: string; nameRu: string; count: number }[];
@@ -109,9 +109,9 @@ const TABS: { tab: DashboardTab; icon: LucideIcon; labelKey: string; shortKey: s
   { tab: 'messages', icon: Mail, labelKey: 'nav.messages', shortKey: 'nav.short.messages' },
 ];
 
-/** Secondary destinations. All resolve to real 200 pages. */
-const LINKS: { href: string; icon: LucideIcon; labelKey: string }[] = [
-  { href: '/notifications', icon: Bell, labelKey: 'nav.notifications' },
+/** Secondary destinations rendered as in-shell tabs so they open instantly. */
+const SECONDARY_TABS: { tab: DashboardTab; icon: LucideIcon; labelKey: string }[] = [
+  { tab: 'notifications', icon: Bell, labelKey: 'nav.notifications' },
 ];
 
 const RAIL_COLLAPSED_KEY = 'campusnotehub:sidebar-collapsed';
@@ -185,9 +185,9 @@ export function Sidebar({
   const live = useLiveNotifications();
   const pending = live.unread + live.followRequests;
   const messageBadge = live.messages.unread + live.messages.requests;
-  const links = user.mentorConsole
-    ? [{ href: MENTOR_DASHBOARD_PATH, icon: GraduationCap, labelKey: 'nav.mentorPanel' }, ...LINKS]
-    : LINKS;
+  const mentorLinks = user.mentorConsole
+    ? [{ href: MENTOR_DASHBOARD_PATH, icon: GraduationCap, labelKey: 'nav.mentorPanel' }]
+    : [];
 
   const select = (tab: DashboardTab) => {
     onSelect(tab);
@@ -244,7 +244,7 @@ export function Sidebar({
 
   const renderSecondary = (compact: boolean) => (
     <div className="space-y-0.5">
-      {links.map(({ href, icon: Icon, labelKey }) => (
+      {mentorLinks.map(({ href, icon: Icon, labelKey }) => (
         <Link
           key={href}
           href={href}
@@ -254,10 +254,29 @@ export function Sidebar({
         >
           <Icon className="h-[1.125rem] w-[1.125rem] shrink-0" strokeWidth={1.75} aria-hidden="true" />
           {!compact && <span className="min-w-0 truncate">{t(labelKey)}</span>}
-          {href === '/notifications' &&
-            countBadge(pending, t('notifications.unreadCount', { count: pending }), compact)}
         </Link>
       ))}
+      {SECONDARY_TABS.map(({ tab, icon: Icon, labelKey }) => {
+        const isActive = tab === active;
+        return (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => select(tab)}
+            aria-current={isActive ? 'page' : undefined}
+            aria-label={compact ? t(labelKey) : undefined}
+            title={compact ? t(labelKey) : undefined}
+            className={`${rowClass(compact)} ${
+              isActive ? 'is-marked' : 'text-fg-muted hover:bg-fg/[0.05] hover:text-fg'
+            }`}
+          >
+            <Icon className="h-[1.125rem] w-[1.125rem] shrink-0" strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
+            {!compact && <span className="min-w-0 truncate">{t(labelKey)}</span>}
+            {tab === 'notifications' &&
+              countBadge(pending, t('notifications.unreadCount', { count: pending }), compact)}
+          </button>
+        );
+      })}
     </div>
   );
 
@@ -441,13 +460,17 @@ export function Sidebar({
             <Logo href="/dashboard" />
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <Link
-              href="/notifications"
+            <button
+              type="button"
+              onClick={() => select('notifications')}
+              aria-current={active === 'notifications' ? 'page' : undefined}
               aria-label={pending > 0 ? t('notifications.unreadCount', { count: pending }) : t('nav.notifications')}
               title={t('nav.notifications')}
-              className="btn-ghost relative h-9 w-9 p-0"
+              className={`btn-ghost relative h-9 w-9 p-0 ${
+                active === 'notifications' ? 'bg-mark text-mark-fg' : ''
+              }`}
             >
-              <Bell className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
+              <Bell className="h-[1.125rem] w-[1.125rem]" strokeWidth={active === 'notifications' ? 2.25 : 1.75} aria-hidden="true" />
               {pending > 0 && (
                 <span
                   className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] font-semibold leading-4 text-accent-fg ring-2 ring-surface"
@@ -456,7 +479,7 @@ export function Sidebar({
                   {pending > 99 ? '99+' : pending}
                 </span>
               )}
-            </Link>
+            </button>
             <button
               type="button"
               onClick={() => select('messages')}

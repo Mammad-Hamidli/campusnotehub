@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Heart, Images, LayoutGrid, MessageCircle, Rows3, X } from 'lucide-react';
+import Link from 'next/link';
+import { ExternalLink, Heart, Images, LayoutGrid, MessageCircle, Rows3, X } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { PostCard, type Post } from '@/components/dashboard/PostCard';
 
@@ -182,14 +183,26 @@ export function ProfilePostsGrid({
             className="relative max-h-[88dvh] w-full max-w-xl overflow-y-auto rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
-              onClick={() => setActivePostId(null)}
-              aria-label={t('common.close')}
-              className="sticky top-2 z-20 float-right m-2 rounded-full bg-canvas/90 p-1.5 text-fg shadow-md backdrop-blur-xs transition hover:bg-surface-muted"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
+            <div className="sticky top-2 z-20 float-right m-2 flex items-center gap-1.5">
+              <Link
+                href={`/dashboard?post=${encodeURIComponent(activePost.id)}`}
+                onClick={() => setActivePostId(null)}
+                aria-label={t('profile.activity.openPost')}
+                title={t('profile.activity.openPost')}
+                className="inline-flex items-center gap-1 rounded-full bg-canvas/90 px-2.5 py-1.5 text-2xs font-semibold text-fg shadow-md backdrop-blur-xs transition hover:bg-surface-muted"
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('profile.activity.openPost')}</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setActivePostId(null)}
+                aria-label={t('common.close')}
+                className="rounded-full bg-canvas/90 p-1.5 text-fg shadow-md backdrop-blur-xs transition hover:bg-surface-muted"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
             <PostCard
               post={activePost}
               viewerId={viewerId}

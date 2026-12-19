@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
+import { fetchWithSwr, invalidateClientCache, peekClientCache } from '@/lib/cache/client-swr';
 import { PostCard, type Post } from './PostCard';
 import { toPost, type ApiPost } from './postMapping';
 
@@ -25,6 +26,7 @@ type State =
  */
 export function FocusedPost({
   postId,
+  focusCommentId = null,
   viewerId,
   readOnly,
   onClose,
@@ -32,6 +34,7 @@ export function FocusedPost({
   onOpenProfile,
 }: {
   postId: string;
+  focusCommentId?: string | null;
   viewerId: string;
   readOnly: boolean;
   onClose: () => void;
@@ -39,24 +42,49 @@ export function FocusedPost({
   onOpenProfile?: (nickname: string) => void;
 }) {
   const t = useT();
-  const [state, setState] = useState<State>({ status: 'loading' });
+  const cacheScope = `user:${viewerId}` as const;
+  const cacheKey = `feed:post:${postId}`;
+  const [state, setState] = useState<State>(() => {
+    const cached = peekClientCache<Post>(cacheKey, cacheScope, 5 * 60_000);
+    return cached ? { status: 'ready', post: cached } : { status: 'loading' };
+  });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetch(`/api/feed/${encodeURIComponent(postId)}`, { signal: controller.signal, cache: 'no-store' })
-      .then(async (response) => {
+    let active = true;
+    if (attempt > 0) invalidateClientCache(cacheKey, cacheScope);
+
+    fetchWithSwr<Post | null>({
+      key: cacheKey,
+      scope: cacheScope,
+      ttlMs: 30_000,
+      swrMs: 5 * 60_000,
+      fetcher: async () => {
+        const response = await fetch(`/api/feed/${encodeURIComponent(postId)}`, { cache: 'no-store' });
         // 404 covers "deleted" and "not visible to you" alike - see the route.
-        if (response.status === 404) return setState({ status: 'missing' });
-        if (!response.ok) return setState({ status: 'error' });
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error(String(response.status));
         const { post } = (await response.json()) as { post: ApiPost };
-        setState({ status: 'ready', post: toPost(post) });
+        return toPost(post);
+      },
+      onUpdate: (fresh) => {
+        if (!active) return;
+        setState(fresh ? { status: 'ready', post: fresh } : { status: 'missing' });
+      },
+    })
+      .then((post) => {
+        if (!active) return;
+        setState(post ? { status: 'ready', post } : { status: 'missing' });
       })
-      .catch((cause) => {
-        if ((cause as Error)?.name !== 'AbortError') setState({ status: 'error' });
+      .catch(() => {
+        if (!active) return;
+        setState((curr) => (curr.status === 'ready' ? curr : { status: 'error' }));
       });
-    return () => controller.abort();
-  }, [postId, attempt]);
+
+    return () => {
+      active = false;
+    };
+  }, [postId, attempt, cacheKey, cacheScope]);
 
   return (
     <div className="space-y-4">
@@ -74,6 +102,7 @@ export function FocusedPost({
           readOnly={readOnly}
           onOpenProfile={onOpenProfile}
           defaultShowComments
+          focusCommentId={focusCommentId}
           onDeleted={onDeleted}
         />
       ) : (

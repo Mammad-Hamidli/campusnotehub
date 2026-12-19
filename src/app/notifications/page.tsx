@@ -18,11 +18,11 @@ export const dynamic = 'force-dynamic';
  * the session independently - the page guard is convenience, not the control.
  */
 export default async function NotificationsPage() {
-  await requirePageSession('/notifications');
+  const viewer = await requirePageSession('/notifications');
 
   return (
     <main id="main" className="min-h-dvh bg-canvas">
-      <NotificationsView />
+      <NotificationsView viewerId={viewer.id} />
     </main>
   );
 }

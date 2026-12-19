@@ -48,7 +48,8 @@ export async function POST(request: NextRequest) {
     authenticatorSelection: {
       authenticatorAttachment: 'platform' as const,
       userVerification: 'required' as const,
-      residentKey: 'preferred' as const,
+      residentKey: 'required' as const,
+      requireResidentKey: true,
     },
     timeout: 60_000,
     attestation: 'none' as const,

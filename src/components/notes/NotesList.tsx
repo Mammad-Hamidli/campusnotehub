@@ -74,12 +74,24 @@ export function NotesList({
   const load = useCallback(
     (signal?: AbortSignal) => {
       if (source === 'saved') {
-        return fetch('/api/notes/saved', { signal })
-          .then((res) => (res.ok ? res.json() : { notes: [], pendingNotes: [] }))
-          .then((body) => {
-            setNotes(body.notes ?? []);
-            setPendingNotes(Array.isArray(body.pendingNotes) ? body.pendingNotes : []);
-          })
+        const applySaved = (body: { notes?: Note[]; pendingNotes?: Note[] }) => {
+          if (signal?.aborted) return;
+          setNotes(body.notes ?? []);
+          setPendingNotes(Array.isArray(body.pendingNotes) ? body.pendingNotes : []);
+        };
+        return fetchWithSwr<{ notes?: Note[]; pendingNotes?: Note[] }>({
+          key: 'notes:saved',
+          scope: 'user:current',
+          ttlMs: 60_000,
+          swrMs: 15 * 60_000,
+          fetcher: async () => {
+            const res = await fetch('/api/notes/saved', { signal });
+            if (!res.ok) throw new Error(String(res.status));
+            return (await res.json()) as { notes?: Note[]; pendingNotes?: Note[] };
+          },
+          onUpdate: applySaved,
+        })
+          .then(applySaved)
           .catch((e) => {
             if ((e as Error)?.name !== 'AbortError') {
               setNotes([]);
@@ -215,6 +227,7 @@ export function NotesList({
         return;
       }
       invalidateClientCache('notes:recent:50', 'user:current');
+      invalidateClientCache('notes:saved', 'user:current');
       toast.success(t(next ? 'notes.saved.added' : 'notes.saved.removed'));
     } catch {
       broadcast(!next);

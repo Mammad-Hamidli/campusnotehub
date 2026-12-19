@@ -10,11 +10,16 @@ import {
   Check,
   ExternalLink,
   Eye,
+  Globe,
   GraduationCap,
+  HardDrive,
+  Heart,
   LayoutDashboard,
   LayoutGrid,
   Loader2,
+  Lock,
   LogOut,
+  MessageSquare,
   Monitor,
   Moon,
   MoreVertical,
@@ -34,18 +39,20 @@ import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/Menu';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { UserRole } from '@/lib/enums';
-import { useToast } from '@/components/ui/Feedback';
+import { useConfirm, useToast } from '@/components/ui/Feedback';
 import { CreatorHandle, type CreatorStats } from '@/components/notes/CreatorHandle';
 import { cleanProfilePart, joinProfileParts } from '@/lib/profile/format';
 import { IMAGE_ACCEPT_ATTRIBUTE } from '@/lib/media/constants';
 import { uploadImage } from '@/lib/media/browser-upload';
-import { fetchWithSwr } from '@/lib/cache/client-swr';
+import { fetchWithSwr, seedClientCache } from '@/lib/cache/client-swr';
 import type { Post } from '@/components/dashboard/PostCard';
 import { toPost, type ApiPost } from '@/components/dashboard/postMapping';
 import { AvatarUploader } from './AvatarUploader';
 import { ConnectionsModal } from './ConnectionsModal';
 import { ImageCropModal } from './ImageCropModal';
 import { ProfilePostsGrid } from './ProfilePostsGrid';
+import { ProfileCommentsList, type ProfileCommentActivityItem } from './ProfileActivityList';
+import { CacheManagerModal } from './CacheManagerModal';
 
 type Me = {
   id: string;
@@ -71,6 +78,8 @@ type Me = {
   showEmail: string;
   showPhone: string;
   showProfileViews?: boolean;
+  showLikedPosts?: boolean;
+  showComments?: boolean;
   exchangeCountry?: string | null;
   exchangeUniversity?: string | null;
   university: { code: string; nameEn: string; city: string | null } | null;
@@ -206,7 +215,7 @@ function ProfileMoreMenu({ role, onOpenSaved }: { role: string; onOpenSaved?: ()
   );
 }
 
-type ProfileTab = 'posts' | 'views' | 'about';
+type ProfileTab = 'posts' | 'comments' | 'likes' | 'views' | 'about';
 
 export function ProfileView({
   embedded = false,
@@ -222,6 +231,7 @@ export function ProfileView({
   const t = useT();
   const { locale } = useLocale();
   const toast = useToast();
+  const confirm = useConfirm();
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -237,6 +247,100 @@ export function ProfileView({
   const [viewsCursor, setViewsCursor] = useState<string | null>(null);
   const [viewsLoadingMore, setViewsLoadingMore] = useState(false);
   const [privacyBusy, setPrivacyBusy] = useState(false);
+  const [myComments, setMyComments] = useState<ProfileCommentActivityItem[] | null>(null);
+  const [myLikes, setMyLikes] = useState<Post[] | null>(null);
+  const [activityPrivacyBusy, setActivityPrivacyBusy] = useState<'comments' | 'likes' | null>(null);
+  const [cacheModalOpen, setCacheModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!me?.id || !me?.nickname || activeTab !== 'comments') return;
+    let active = true;
+    fetchWithSwr<ProfileCommentActivityItem[]>({
+      key: `profile:activity:comments:${me.nickname.toLowerCase()}`,
+      scope: `user:${me.id}`,
+      ttlMs: 60_000,
+      swrMs: 10 * 60_000,
+      fetcher: async () => {
+        const res = await fetch(`/api/users/${encodeURIComponent(me.nickname)}/activity?tab=comments`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { comments?: ProfileCommentActivityItem[] };
+        return body.comments ?? [];
+      },
+      onUpdate: (items) => {
+        if (active) setMyComments(items);
+      },
+    })
+      .then((items) => {
+        if (active) setMyComments(items);
+      })
+      .catch(() => {
+        if (active) setMyComments((curr) => curr ?? []);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, me?.id, me?.nickname]);
+
+  useEffect(() => {
+    if (!me?.id || !me?.nickname || activeTab !== 'likes') return;
+    let active = true;
+    fetchWithSwr<Post[]>({
+      key: `profile:activity:likes:${me.nickname.toLowerCase()}`,
+      scope: `user:${me.id}`,
+      ttlMs: 60_000,
+      swrMs: 10 * 60_000,
+      fetcher: async () => {
+        const res = await fetch(`/api/users/${encodeURIComponent(me.nickname)}/activity?tab=likes`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { posts?: ApiPost[] };
+        return (body.posts ?? []).map(toPost);
+      },
+      onUpdate: (items) => {
+        if (active) setMyLikes(items);
+      },
+    })
+      .then((items) => {
+        if (active) setMyLikes(items);
+      })
+      .catch(() => {
+        if (active) setMyLikes((curr) => curr ?? []);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, me?.id, me?.nickname]);
+
+  async function toggleActivityVisibility(kind: 'comments' | 'likes', next: boolean) {
+    if (!me || activityPrivacyBusy) return;
+    setActivityPrivacyBusy(kind);
+    const field = kind === 'comments' ? 'showComments' : 'showLikedPosts';
+    const prevValue = Boolean(me[field]);
+    setMe((curr) => (curr ? { ...curr, [field]: next } : curr));
+    try {
+      const res = await fetch('/api/me', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ [field]: next }),
+      });
+      if (!res.ok) throw new Error('failed');
+      setMe((curr) => {
+        if (!curr) return curr;
+        const updated = { ...curr, [field]: next };
+        seedClientCache(`profile:me:${updated.id}`, updated, `user:${updated.id}`);
+        return updated;
+      });
+      toast.success(t(next ? 'profile.activity.publicVisible' : 'profile.activity.onlyYou'));
+    } catch {
+      setMe((curr) => (curr ? { ...curr, [field]: prevValue } : curr));
+      toast.error(t('errors.generic'));
+    } finally {
+      setActivityPrivacyBusy(null);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -302,19 +406,39 @@ export function ProfileView({
   }, [meId]);
 
   useEffect(() => {
-    if (!meId) return;
-    const controller = new AbortController();
-    fetch('/api/me/profile-views?limit=10', { signal: controller.signal, cache: 'no-store' })
-      .then(async (res) => (res.ok ? res.json() : { views: [], nextCursor: null }))
-      .then((data: { views?: ProfileViewerItem[]; nextCursor?: string | null }) => {
-        setViews(data.views ?? []);
-        setViewsCursor(data.nextCursor ?? null);
+    if (!meId || activeTab !== 'views') return;
+    let active = true;
+    fetchWithSwr<{ views: ProfileViewerItem[]; nextCursor: string | null }>({
+      key: 'profile:views',
+      scope: `user:${meId}`,
+      ttlMs: 2 * 60_000,
+      swrMs: 15 * 60_000,
+      fetcher: async () => {
+        const res = await fetch('/api/me/profile-views?limit=10', { cache: 'no-store' });
+        if (!res.ok) throw new Error(String(res.status));
+        const data = (await res.json()) as { views?: ProfileViewerItem[]; nextCursor?: string | null };
+        return { views: data.views ?? [], nextCursor: data.nextCursor ?? null };
+      },
+      onUpdate: (data) => {
+        if (active) {
+          setViews(data.views);
+          setViewsCursor(data.nextCursor);
+        }
+      },
+    })
+      .then((data) => {
+        if (active) {
+          setViews(data.views);
+          setViewsCursor(data.nextCursor);
+        }
       })
-      .catch((e: Error) => {
-        if (e.name !== 'AbortError') setViews([]);
+      .catch(() => {
+        if (active) setViews((curr) => curr ?? []);
       });
-    return () => controller.abort();
-  }, [meId]);
+    return () => {
+      active = false;
+    };
+  }, [meId, activeTab]);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.hash === '#profile-views') {
@@ -341,6 +465,13 @@ export function ProfileView({
   }
 
   async function removeCover() {
+    const confirmed = await confirm({
+      title: t('profile.cover.removeTitle'),
+      body: t('profile.cover.removeBody'),
+      confirmLabel: t('profile.cover.remove'),
+    });
+    if (!confirmed) return;
+
     setCoverBusy(true);
     try {
       const res = await fetch('/api/me/cover', { method: 'DELETE' });
@@ -434,11 +565,11 @@ export function ProfileView({
     <div
       className={
         embedded
-          ? 'mx-auto w-full max-w-2xl pb-6'
-          : 'mx-auto w-full max-w-3xl px-4 pb-8 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] sm:px-6'
+          ? 'w-full pb-6'
+          : 'mx-auto w-full max-w-5xl px-0 pb-8 pt-[calc(env(safe-area-inset-top,0px)+1rem)] sm:px-4'
       }
     >
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-3 flex items-center justify-between gap-2 px-3 md:px-0">
         {embedded ? (
           <div className="flex min-w-0 items-center gap-1.5 px-1">
             <span className="truncate text-base font-bold tracking-tight text-fg">@{me.nickname}</span>
@@ -479,7 +610,7 @@ export function ProfileView({
         </div>
       )}
 
-      <header className="card overflow-hidden">
+      <header className="overflow-hidden border-y border-edge bg-surface md:rounded-2xl md:border">
         {/* Cover banner with warm golden gradient fallback and owner controls */}
         <div className="relative h-24 overflow-hidden bg-gradient-to-r from-mark/35 via-surface-muted to-accent/15 sm:h-32">
           {me.coverUrl && (
@@ -530,8 +661,8 @@ export function ProfileView({
         </div>
 
         <div className="px-4 pb-4 pt-3 sm:px-5 sm:pb-5">
-          {/* Instagram-style top row: overlapping avatar + inline Posts / Followers / Following */}
-          <div className="flex items-end gap-4 sm:gap-6">
+          {/* Avatar row kept clear of stats so Change/Remove controls never crowd numbers */}
+          <div className="flex items-end justify-between gap-3">
             <div className="-mt-12 shrink-0 rounded-full bg-surface p-1 shadow-xs">
               <AvatarUploader
                 nickname={me.nickname}
@@ -543,39 +674,39 @@ export function ProfileView({
                 }
               />
             </div>
+          </div>
 
-            <div className="grid flex-1 grid-cols-3 gap-1 pb-1 text-center">
-              <button
-                type="button"
-                onClick={() => setActiveTab('posts')}
-                className="flex min-w-0 flex-col items-center rounded-xl py-1 transition hover:bg-surface-muted"
-              >
-                <span className="text-base font-bold tabular-nums text-fg sm:text-lg">{me._count.posts}</span>
-                <span className="truncate text-[11px] text-fg-muted">{t('profile.stats.posts')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.innerWidth >= 768) setConnectionsModal('followers');
-                  else router.push(`/u/${encodeURIComponent(me.nickname)}/connections?type=followers`);
-                }}
-                className="flex min-w-0 flex-col items-center rounded-xl py-1 transition hover:bg-surface-muted"
-              >
-                <span className="text-base font-bold tabular-nums text-fg sm:text-lg">{me._count.followers}</span>
-                <span className="truncate text-[11px] font-medium text-accent">{t('profile.stats.followers')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.innerWidth >= 768) setConnectionsModal('following');
-                  else router.push(`/u/${encodeURIComponent(me.nickname)}/connections?type=following`);
-                }}
-                className="flex min-w-0 flex-col items-center rounded-xl py-1 transition hover:bg-surface-muted"
-              >
-                <span className="text-base font-bold tabular-nums text-fg sm:text-lg">{me._count.following}</span>
-                <span className="truncate text-[11px] font-medium text-accent">{t('profile.stats.following')}</span>
-              </button>
-            </div>
+          <div className="mt-4 grid grid-cols-3 divide-x divide-edge rounded-2xl border border-edge bg-surface-muted/40 py-2 text-center">
+            <button
+              type="button"
+              onClick={() => setActiveTab('posts')}
+              className="flex min-w-0 flex-col items-center justify-center gap-0.5 px-2 py-1 transition hover:bg-surface-muted"
+            >
+              <span className="text-base font-bold tabular-nums text-fg sm:text-lg">{me._count.posts}</span>
+              <span className="max-w-full truncate text-xs font-medium text-fg-muted">{t('profile.stats.posts')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (window.innerWidth >= 768) setConnectionsModal('followers');
+                else router.push(`/u/${encodeURIComponent(me.nickname)}/connections?type=followers`);
+              }}
+              className="flex min-w-0 flex-col items-center justify-center gap-0.5 px-2 py-1 transition hover:bg-surface-muted"
+            >
+              <span className="text-base font-bold tabular-nums text-fg sm:text-lg">{me._count.followers}</span>
+              <span className="max-w-full truncate text-xs font-medium text-fg-muted">{t('profile.stats.followers')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (window.innerWidth >= 768) setConnectionsModal('following');
+                else router.push(`/u/${encodeURIComponent(me.nickname)}/connections?type=following`);
+              }}
+              className="flex min-w-0 flex-col items-center justify-center gap-0.5 px-2 py-1 transition hover:bg-surface-muted"
+            >
+              <span className="text-base font-bold tabular-nums text-fg sm:text-lg">{me._count.following}</span>
+              <span className="max-w-full truncate text-xs font-medium text-fg-muted">{t('profile.stats.following')}</span>
+            </button>
           </div>
 
           <div className="mt-3 min-w-0">
@@ -602,7 +733,7 @@ export function ProfileView({
             )}
           </div>
 
-          <div className="mt-4 flex items-center gap-2">
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             <Link href="/settings" className="btn-secondary h-9 flex-1 text-xs font-semibold">
               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
               {t('profile.edit')}
@@ -618,6 +749,16 @@ export function ProfileView({
                 {t('nav.saved')}
               </Link>
             )}
+            <button
+              type="button"
+              onClick={() => setCacheModalOpen(true)}
+              aria-label={t('profile.cache.button')}
+              title={t('profile.cache.button')}
+              className="btn-secondary h-9 shrink-0 px-3 text-xs font-semibold"
+            >
+              <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{t('profile.cache.button')}</span>
+            </button>
             <Link
               href={`/u/${encodeURIComponent(me.nickname)}`}
               aria-label={t('profile.viewPublic')}
@@ -629,6 +770,8 @@ export function ProfileView({
           </div>
         </div>
       </header>
+
+      <CacheManagerModal open={cacheModalOpen} onClose={() => setCacheModalOpen(false)} />
 
       <ImageCropModal
         file={coverCropFile}
@@ -649,15 +792,17 @@ export function ProfileView({
         onClose={() => setConnectionsModal(null)}
       />
 
-      {/* Instagram-style 3-tab switcher: Posts | Views | About */}
+      {/* Profile tab switcher: Posts | Comments | Likes | Views | About */}
       <div
         role="tablist"
         aria-label={t('nav.profile')}
-        className="card mt-3 grid grid-cols-3 gap-1 p-1"
+        className="card mt-3 flex gap-1 overflow-x-auto p-1 [scrollbar-width:none] sm:grid sm:grid-cols-5"
       >
         {(
           [
             { id: 'posts' as const, icon: LayoutGrid, label: t('profile.tabs.posts') },
+            { id: 'comments' as const, icon: MessageSquare, label: t('profile.tabs.comments') },
+            { id: 'likes' as const, icon: Heart, label: t('profile.tabs.likes') },
             { id: 'views' as const, icon: Eye, label: t('profile.tabs.views') },
             { id: 'about' as const, icon: User, label: t('profile.tabs.about') },
           ] as const
@@ -670,7 +815,7 @@ export function ProfileView({
               role="tab"
               aria-selected={selected}
               onClick={() => setActiveTab(id)}
-              className={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition ${
+              className={`flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition sm:shrink sm:px-2 ${
                 selected ? 'bg-mark text-mark-fg shadow-xs' : 'text-fg-muted hover:bg-surface-muted hover:text-fg'
               }`}
             >
@@ -695,6 +840,64 @@ export function ProfileView({
                 prev ? { ...prev, _count: { ...prev._count, posts: Math.max(0, prev._count.posts - 1) } } : prev,
               );
             }}
+          />
+        </div>
+      ) : activeTab === 'comments' ? (
+        <div className="mt-3 space-y-3">
+          <div className="card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-fg-muted">
+              {me.showComments ? (
+                <Globe className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              ) : (
+                <Lock className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden="true" />
+              )}
+              <span className="truncate">
+                {t(me.showComments ? 'profile.activity.publicVisible' : 'profile.activity.onlyYou')}
+              </span>
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-fg">
+              <input
+                type="checkbox"
+                checked={Boolean(me.showComments)}
+                disabled={activityPrivacyBusy === 'comments'}
+                onChange={(e) => void toggleActivityVisibility('comments', e.target.checked)}
+                className="h-4 w-4 rounded border-edge accent-accent"
+              />
+              <span>{t('profile.activity.toggleComments')}</span>
+            </label>
+          </div>
+          <ProfileCommentsList items={myComments} emptyText={t('profile.activity.emptyComments')} />
+        </div>
+      ) : activeTab === 'likes' ? (
+        <div className="mt-3 space-y-3">
+          <div className="card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-fg-muted">
+              {me.showLikedPosts ? (
+                <Globe className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              ) : (
+                <Lock className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden="true" />
+              )}
+              <span className="truncate">
+                {t(me.showLikedPosts ? 'profile.activity.publicVisible' : 'profile.activity.onlyYou')}
+              </span>
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-fg">
+              <input
+                type="checkbox"
+                checked={Boolean(me.showLikedPosts)}
+                disabled={activityPrivacyBusy === 'likes'}
+                onChange={(e) => void toggleActivityVisibility('likes', e.target.checked)}
+                className="h-4 w-4 rounded border-edge accent-accent"
+              />
+              <span>{t('profile.activity.toggleLikes')}</span>
+            </label>
+          </div>
+          <ProfilePostsGrid
+            posts={myLikes}
+            viewerId={me.id}
+            readOnly={false}
+            emptyText={t('profile.activity.emptyLikes')}
+            onOpenProfile={onOpenProfile}
           />
         </div>
       ) : activeTab === 'views' ? (

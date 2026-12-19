@@ -14,7 +14,6 @@ import { isSafeInternalPath } from '@/lib/security/safe-redirect';
 import {
   authenticateWithBiometric,
   detectBiometricKind,
-  getStoredBiometric,
   isBiometricAvailable,
   type BiometricKind,
 } from '@/lib/auth/biometric-client';
@@ -59,8 +58,6 @@ export function LoginForm({ providers = [] }: { providers?: string[] }) {
   const [biometricBusy, setBiometricBusy] = useState(false);
 
   useEffect(() => {
-    const stored = getStoredBiometric();
-    if (!stored) return;
     let active = true;
     void isBiometricAvailable().then((ok) => {
       if (active && ok) {
@@ -312,6 +309,41 @@ export function LoginForm({ providers = [] }: { providers?: string[] }) {
       <h1 className="text-2xl font-semibold tracking-tight text-fg">{t('auth.login.title')}</h1>
       <p className="mt-1.5 text-sm text-fg-muted">{t('auth.register.subtitle')}</p>
 
+      {error && (
+        <p role="alert" className="alert-danger mt-5">
+          <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0">{t(error, { provider: oauthProvider, until: params.get('until') ?? '' })}</span>
+        </p>
+      )}
+
+      {providers.length > 0 && (
+        <>
+          <div className="mt-6 space-y-2">
+            {providers.map((provider) => {
+              // Plain navigation, not fetch: the flow leaves this site for the
+              // provider and comes back through the callback.
+              const next = params.get('next');
+              const returnTo = isSafeInternalPath(next) ? `?returnTo=${encodeURIComponent(next)}` : '';
+              return (
+                <a
+                  key={provider}
+                  href={`/api/auth/oauth/${provider}/start${returnTo}`}
+                  className="btn-secondary w-full justify-center gap-2.5 py-2.5"
+                >
+                  {provider === 'google' && <GoogleMark />}
+                  {t('auth.oauth.continueWith', { provider: PROVIDER_LABELS[provider] ?? provider })}
+                </a>
+              );
+            })}
+          </div>
+          <div className="my-5 flex items-center gap-3 text-xs text-fg-subtle">
+            <span className="h-px flex-1 bg-edge" aria-hidden="true" />
+            {t('auth.oauth.or')}
+            <span className="h-px flex-1 bg-edge" aria-hidden="true" />
+          </div>
+        </>
+      )}
+
       {/*
         Same pre-hydration guard as the register wizard. These inputs carry no
         name= attribute, so a native GET would currently serialise nothing -
@@ -319,27 +351,16 @@ export function LoginForm({ providers = [] }: { providers?: string[] }) {
         password into the URL. method="post" makes the safety structural
         instead of incidental.
       */}
-      <form method="post" onSubmit={submit} className="mt-7 space-y-4" noValidate>
-        {error && (
-          <p role="alert" className="alert-danger">
-            <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="min-w-0">{t(error, { provider: oauthProvider, until: params.get('until') ?? '' })}</span>
-          </p>
-        )}
-
+      <form method="post" onSubmit={submit} className={providers.length > 0 ? 'space-y-4' : 'mt-7 space-y-4'} noValidate>
         <div>
           <label htmlFor="identifier" className="mb-1.5 block text-sm font-medium text-fg">
             {t('auth.login.identifier')}
           </label>
-          {/*
-            type="text", not "email": the browser's email validation would
-            reject a handle. autoComplete="username" is the token password
-            managers pair with current-password, and it covers emails too.
-          */}
           <input
             id="identifier"
-            type="text"
-            autoComplete="username"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
@@ -415,34 +436,6 @@ export function LoginForm({ providers = [] }: { providers?: string[] }) {
           </button>
         )}
       </form>
-
-      {providers.length > 0 && (
-        <>
-          <div className="my-6 flex items-center gap-3 text-xs text-fg-subtle">
-            <span className="h-px flex-1 bg-edge" aria-hidden="true" />
-            {t('auth.oauth.or')}
-            <span className="h-px flex-1 bg-edge" aria-hidden="true" />
-          </div>
-          <div className="space-y-2">
-            {providers.map((provider) => {
-              // Plain navigation, not fetch: the flow leaves this site for the
-              // provider and comes back through the callback.
-              const next = params.get('next');
-              const returnTo = isSafeInternalPath(next) ? `?returnTo=${encodeURIComponent(next)}` : '';
-              return (
-                <a
-                  key={provider}
-                  href={`/api/auth/oauth/${provider}/start${returnTo}`}
-                  className="btn-secondary w-full justify-center gap-2.5 py-2.5"
-                >
-                  {provider === 'google' && <GoogleMark />}
-                  {t('auth.oauth.continueWith', { provider: PROVIDER_LABELS[provider] ?? provider })}
-                </a>
-              );
-            })}
-          </div>
-        </>
-      )}
 
       <p className="mt-6 text-center text-sm text-fg-muted">
         {t('auth.login.noAccount')}{' '}

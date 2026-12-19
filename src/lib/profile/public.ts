@@ -37,6 +37,10 @@ export type PublicProfile = {
   facultyLabel: string | null;
   joinedAt: string;
   counts: { posts: number; notes: number; followers: number; following: number };
+  activity: {
+    showLikedPosts: boolean;
+    showComments: boolean;
+  };
   /** `requested`: the viewer has a follow request pending with this account. */
   viewer: {
     isSelf: boolean;
@@ -107,6 +111,10 @@ export async function loadPublicProfile(
     facultyLabel: resolvedFaculty,
     joinedAt: user.createdAt.toISOString(),
     counts,
+    activity: {
+      showLikedPosts: isSelf || user.showLikedPosts === true,
+      showComments: isSelf || user.showComments === true,
+    },
     viewer: {
       isSelf,
       isFollowing: following,

@@ -135,6 +135,7 @@ export function channelsFor(
   // Email is opt-in for social noise; nobody wants mail for every like.
   const SOCIAL: NotificationType[] = [
     'POST_LIKE',
+    'COMMENT_LIKE',
     'POST_REPLY',
     'COMMENT_REPLY',
     'AVATAR_LIKE',
@@ -167,6 +168,7 @@ const DEDICATED_EMAIL: ReadonlySet<string> = new Set([
 ]);
 const SOCIAL: ReadonlySet<string> = new Set([
   'POST_LIKE',
+  'COMMENT_LIKE',
   'POST_REPLY',
   'COMMENT_REPLY',
   'AVATAR_LIKE',

@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Info,
   Languages,
   MoreHorizontal,
   Share,
@@ -131,6 +132,15 @@ export function IosInstallGuideModal({
 
         <h3 className="mt-3 text-lg font-bold tracking-tight text-fg">{title}</h3>
 
+        {/* Explicit guide-only callout so users tap Safari's real bottom toolbar */}
+        <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-accent/35 bg-accent-soft/70 p-3 text-xs leading-relaxed text-fg">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+          <p>
+            <strong className="font-semibold">{t('pwa.iosGuide.guideNoticeTitle')}: </strong>
+            {t('pwa.iosGuide.guideNoticeBody')}
+          </p>
+        </div>
+
         {/* Non-Safari iOS browser / in-app WebView warning */}
         {nonSafariIos && (
           <div className="mt-3 rounded-2xl border border-warn/40 bg-warn-soft p-3 text-xs text-warn-fg">
@@ -182,6 +192,9 @@ export function IosInstallGuideModal({
                 {t('pwa.iosShareLabel')}
               </p>
             </div>
+            <p className="mt-1.5 text-center text-2xs text-fg-subtle">
+              {t('pwa.iosGuide.mockupCaption')}
+            </p>
 
             {/* Visual Row B: "..." menu path mockup (iOS 26+ compact Safari) */}
             <div className="pointer-events-none mt-2 flex select-none items-center gap-2.5 rounded-xl bg-surface-muted px-2.5 py-2 text-xs text-fg-muted">
