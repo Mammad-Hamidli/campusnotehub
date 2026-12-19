@@ -494,6 +494,7 @@
     },
     "loadNew": "{count} yeni paylaşım",
     "scrollToTop": "Yuxarı qayıt",
+    "newPostsAvailable": "Yeni paylaşımlar",
     "deleted": "Bu paylaşım silinib",
     "characterCount": "{remaining} simvol qalıb",
     "comments": "Şərhlər",
@@ -700,6 +701,8 @@
     "pendingSectionTitle": "Təsdiq gözləyən qeydlərim",
     "pendingBadge": "Gözləmədə",
     "withdrawButton": "Geri çək / Ləğv et",
+    "share": "Konspekti paylaş",
+    "linkCopied": "Konspekt linki kopyalandı",
     "withdrawTitle": "Göndərişi geri çək",
     "withdrawConfirm": "Bu gözləyən qeydi ləğv etmək istədiyinizə əminsiniz? Qeyd silinəcək.",
     "withdrawn": "Qeyd uğurla geri çəkildi.",
@@ -2573,7 +2576,9 @@
     "iosAddHomeButton": "Əsas ekrana əlavə et",
     "iosPointDown": "Safari-nin aşağı panelinə bax",
     "iosNote": "iPhone-da yalnız Safari brauzeri ilə işləyir.",
-    "otherSteps": "Brauzer menyusunu aç və «Tətbiqi yüklə» ya da «Əsas ekrana əlavə et» seçimini seç."
+    "otherSteps": "Brauzer menyusunu aç və «Tətbiqi yüklə» ya da «Əsas ekrana əlavə et» seçimini seç.",
+    "offlineBanner": "Oflaynsınız — keşlənmiş məzmun göstərilir",
+    "backOnline": "Yenidən onlaynsınız"
   },
   "guest": {
     "signInToInteract": "Şərh yazmaq və ya bəyənmək üçün daxil olun",

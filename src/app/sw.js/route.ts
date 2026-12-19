@@ -16,6 +16,7 @@ const BUILD = ${JSON.stringify(buildId)};
 const CACHE = 'cnh-offline-' + BUILD;
 const STATIC_CACHE = 'cnh-static-' + BUILD;
 const MEDIA_CACHE = 'cnh-media-v1';
+const SHARE_CACHE = 'cnh-share-target-v1';
 const MAX_MEDIA_ENTRIES = 400;
 const OFFLINE_HTML = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline</title><style>body{font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;margin:0;background:#0B0D16;color:#fff}button{margin-top:16px;padding:10px 20px;border:0;border-radius:999px;font-size:16px}</style></head><body><div><h1>You are offline</h1><p>Check your connection and try again.</p><button onclick="location.reload()">Retry</button></div></body></html>';
 
@@ -34,7 +35,7 @@ self.addEventListener('activate', (event) => {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter((k) => k !== CACHE && k !== STATIC_CACHE && k !== MEDIA_CACHE)
+        .filter((k) => k !== CACHE && k !== STATIC_CACHE && k !== MEDIA_CACHE && k !== SHARE_CACHE)
         .map((k) => caches.delete(k)),
     );
     if (self.registration.navigationPreload) {
@@ -57,6 +58,51 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
+  if (
+    event.request.method === 'POST' &&
+    url.origin === self.location.origin &&
+    url.pathname === '/dashboard' &&
+    url.searchParams.get('share') === '1'
+  ) {
+    event.respondWith((async () => {
+      try {
+        const form = await event.request.formData();
+        const parts = ['title', 'text', 'url']
+          .map((key) => {
+            const v = form.get(key);
+            return typeof v === 'string' ? v.trim() : '';
+          })
+          .filter(Boolean);
+        const media = form.get('media');
+        const hasImage = Boolean(
+          media && typeof media === 'object' && 'type' in media && typeof media.type === 'string' && media.type.startsWith('image/'),
+        );
+        const cache = await caches.open(SHARE_CACHE);
+        await cache.put(
+          '/__shared-payload',
+          new Response(
+            JSON.stringify({
+              text: parts.join('\\n'),
+              hasImage,
+              fileName: hasImage && 'name' in media && typeof media.name === 'string' ? media.name : 'shared.jpg',
+              fileType: hasImage ? media.type : 'image/jpeg',
+            }),
+            { headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+        if (hasImage) {
+          await cache.put(
+            '/__shared-image',
+            new Response(media, { headers: { 'Content-Type': media.type || 'image/jpeg' } }),
+          );
+        } else {
+          await cache.delete('/__shared-image');
+        }
+      } catch {}
+      return Response.redirect('/dashboard?compose=1&shared=1', 303);
+    })());
+    return;
+  }
   if (url.origin === self.location.origin && url.pathname === '/icons/icon-192.png') {
     event.respondWith(
       caches.match('/icons/icon-192.png').then((cached) => cached || fetch(event.request)),

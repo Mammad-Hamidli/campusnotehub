@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
+import { haptic } from '@/lib/ui/haptics';
 
 const PULL_THRESHOLD = 68;
 const MAX_PULL = 110;
@@ -91,13 +92,7 @@ export function PullToRefresh({
 
       if (damped >= PULL_THRESHOLD && !crossedThreshold) {
         crossedThreshold = true;
-        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-          try {
-            navigator.vibrate(10);
-          } catch {
-            // Ignore unsupported vibration calls
-          }
-        }
+        haptic('light');
       } else if (damped < PULL_THRESHOLD) {
         crossedThreshold = false;
       }

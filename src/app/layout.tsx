@@ -5,6 +5,7 @@ import { LocaleProvider } from '@/lib/i18n/LocaleProvider';
 import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale } from '@/lib/i18n/dictionaries';
 import { ThemeProvider } from '@/lib/theme/ThemeProvider';
 import { PwaManager } from '@/components/pwa/PwaManager';
+import { NetworkStatusBanner } from '@/components/pwa/NetworkStatusBanner';
 import { PushPromptBanner } from '@/components/pwa/PushPromptBanner';
 import { AppSplash } from '@/components/pwa/AppSplash';
 import { BiometricGate } from '@/components/pwa/BiometricGate';
@@ -190,6 +191,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <BiometricGate signedIn={Boolean(viewer)} />
               <SessionKeeper />
               <PwaManager />
+              <NetworkStatusBanner />
               {/* Lets every BackLink tell in-app history from an outside referrer. */}
               <NavigationTrail />
               {/* Renders only inside the desktop app, when a newer build exists. */}

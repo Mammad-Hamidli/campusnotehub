@@ -37,6 +37,7 @@ import { FEED_UPLOAD_MAX_SIDE, uploadImage } from '@/lib/media/browser-upload';
 import { DashboardAnnouncement } from './DashboardAnnouncement';
 import { ProfileModal } from '@/components/profile/ProfileModal';
 import { ProfileView } from '@/components/profile/ProfileView';
+import { haptic } from '@/lib/ui/haptics';
 
 /** 'all' or a university code. The codes are loaded from /api/universities. */
 type UniversityFilter = string;
@@ -138,6 +139,8 @@ export function DashboardShell({
   initialNextCursor = null,
   initialUniversities = null,
   initialFollowing = null,
+  initialCompose = false,
+  hasSharedPayload = false,
 }: {
   initialTab?: DashboardTab;
   /** From `?post=`: show this one post instead of the feed. See FocusedPost. */
@@ -151,6 +154,10 @@ export function DashboardShell({
   initialNextCursor?: string | null;
   initialUniversities?: { id: string; code: string; nameAz?: string; nameEn?: string; nameRu?: string }[] | null;
   initialFollowing?: { nicknames: string[]; users: FollowedStoryUser[] } | null;
+  /** From PWA shortcut `?compose=1` or Share Target. */
+  initialCompose?: boolean;
+  /** From Service Worker OS Share Target redirect `?shared=1`. */
+  hasSharedPayload?: boolean;
 }) {
   const t = useT();
   const toast = useToast();
@@ -180,6 +187,8 @@ export function DashboardShell({
   const [seenFilterAt, setSeenFilterAt] = useState<Record<string, number>>({});
   const [seenStoryAt, setSeenStoryAt] = useState<Record<string, number>>({});
   const [mobileComposerOpen, setMobileComposerOpen] = useState(false);
+  const [sharedDraft, setSharedDraft] = useState<{ body: string; image: File | null } | null>(null);
+  const [newPostsCount, setNewPostsCount] = useState(0);
   const [profileModalNickname, setProfileModalNickname] = useState<string | null>(null);
   /** The conversation open in the messages panel; the search's "Message" button sets it. */
   const [chatPeer, setChatPeer] = useState<ChatPeer | null>(initialPeer);
@@ -321,6 +330,7 @@ export function DashboardShell({
     const onLive = (event: Event) => {
       const { latest } = (event as CustomEvent<NotificationsEventDetail>).detail;
       if (latest.some((n) => n.type === 'FRIEND_POST')) {
+        setNewPostsCount((n) => n + 1);
         void refreshActivity();
       }
     };
@@ -340,6 +350,7 @@ export function DashboardShell({
   const selectFilter = useCallback(
     (option: UniversityFilter) => {
       const now = Date.now();
+      setNewPostsCount(0);
       setFilter(option);
       setSeenFilterAt((prev) => {
         const next = { ...prev, [option]: now };
@@ -699,7 +710,65 @@ export function DashboardShell({
     return () => observer.disconnect();
   }, [tab, focusPostId, posts, unseenAuthorIds, markAuthorSeen]);
 
+  // Handle PWA shortcut (?compose=1) and OS Share Target payload cached locally by sw.js.
+  const handledLaunchIntentRef = useRef(false);
+  useEffect(() => {
+    if (handledLaunchIntentRef.current || (!initialCompose && !hasSharedPayload)) return;
+    handledLaunchIntentRef.current = true;
+
+    const openComposerIfAllowed = () => {
+      if (viewer?.profileIncomplete) return;
+      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+        setMobileComposerOpen(true);
+      }
+    };
+
+    if (!hasSharedPayload) {
+      openComposerIfAllowed();
+      return;
+    }
+
+    if (typeof window === 'undefined' || !('caches' in window)) return;
+    void (async () => {
+      try {
+        const cache = await caches.open('cnh-share-target-v1');
+        const payloadRes = await cache.match('/__shared-payload');
+        let text = '';
+        let image: File | null = null;
+        if (payloadRes) {
+          const payload = (await payloadRes.json().catch(() => null)) as {
+            text?: string;
+            hasImage?: boolean;
+            fileName?: string;
+            fileType?: string;
+          } | null;
+          text = typeof payload?.text === 'string' ? payload.text : '';
+          if (payload?.hasImage) {
+            const imgRes = await cache.match('/__shared-image');
+            if (imgRes) {
+              const blob = await imgRes.blob();
+              image = new File([blob], payload.fileName || 'shared.jpg', {
+                type: payload.fileType || blob.type || 'image/jpeg',
+              });
+            }
+          }
+        }
+        await Promise.all([
+          cache.delete('/__shared-payload'),
+          cache.delete('/__shared-image'),
+        ]);
+        if (text || image) {
+          setSharedDraft({ body: text, image });
+        }
+        openComposerIfAllowed();
+      } finally {
+        window.history.replaceState({}, '', '/dashboard');
+      }
+    })();
+  }, [initialCompose, hasSharedPayload, viewer?.profileIncomplete]);
+
   const handlePullRefresh = useCallback(async () => {
+    setNewPostsCount(0);
     await Promise.all([
       refreshFeed(filter),
       refreshActivity(),
@@ -827,6 +896,9 @@ export function DashboardShell({
           },
           ...prev,
         ]);
+        setSharedDraft(null);
+        setNewPostsCount(0);
+        haptic('success');
         void refreshActivity();
         toast.success(t('feed.posted'));
         return;
@@ -835,6 +907,9 @@ export function DashboardShell({
       // Answered 2xx with a shape this client does not know. Re-reading the
       // feed is correct rather than inventing a card.
       await refreshFeed();
+      setSharedDraft(null);
+      setNewPostsCount(0);
+      haptic('success');
       void refreshActivity();
       toast.success(t('feed.posted'));
     },
@@ -1008,7 +1083,13 @@ export function DashboardShell({
                       on mobile (< 768px) replaced by the bottom-right yellow '+' FAB. */}
                   {!viewer.profileIncomplete && (
                     <div className="hidden md:block">
-                      <Composer author={viewer} initialTemplates={viewer.hashtagTemplates} onPost={handleNewPost} />
+                      <Composer
+                        author={viewer}
+                        initialTemplates={viewer.hashtagTemplates}
+                        initialBody={sharedDraft?.body ?? ''}
+                        initialImage={sharedDraft?.image ?? null}
+                        onPost={handleNewPost}
+                      />
                     </div>
                   )}
 
@@ -1260,6 +1341,22 @@ export function DashboardShell({
           )}
         </div>
       </main>
+      {tab === 'feed' && !focusPostId && newPostsCount > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            haptic('light');
+            setNewPostsCount(0);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            void refreshFeed(filter);
+          }}
+          className="fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+4.25rem)] z-40 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-xs font-semibold text-accent-fg shadow-lg transition hover:bg-accent-hover active:scale-95"
+        >
+          <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+          {t('feed.newPostsAvailable')}
+        </button>
+      )}
+
       {tab === 'feed' && (
         <button
           type="button"
@@ -1318,6 +1415,8 @@ export function DashboardShell({
             <Composer
               author={viewer}
               initialTemplates={viewer.hashtagTemplates}
+              initialBody={sharedDraft?.body ?? ''}
+              initialImage={sharedDraft?.image ?? null}
               autoFocus
               className="w-full"
               onPost={async (draft) => {

@@ -494,6 +494,7 @@
     },
     "loadNew": "{count} new posts",
     "scrollToTop": "Scroll to top",
+    "newPostsAvailable": "New posts",
     "deleted": "This post was deleted",
     "characterCount": "{remaining} characters left",
     "comments": "Comments",
@@ -700,6 +701,8 @@
     "pendingSectionTitle": "My pending submissions",
     "pendingBadge": "Pending",
     "withdrawButton": "Withdraw / Cancel Submission",
+    "share": "Share note",
+    "linkCopied": "Note link copied",
     "withdrawTitle": "Withdraw submission",
     "withdrawConfirm": "Are you sure you want to withdraw and delete this pending note?",
     "withdrawn": "Submission withdrawn.",
@@ -2573,7 +2576,9 @@
     "iosAddHomeButton": "Add to Home Screen",
     "iosPointDown": "Look at Safari’s bottom toolbar",
     "iosNote": "On iPhone this only works in Safari.",
-    "otherSteps": "Open your browser menu and choose “Install app” or “Add to Home screen”."
+    "otherSteps": "Open your browser menu and choose “Install app” or “Add to Home screen”.",
+    "offlineBanner": "You're offline — showing cached content",
+    "backOnline": "Back online"
   },
   "guest": {
     "signInToInteract": "Sign in to like or comment",

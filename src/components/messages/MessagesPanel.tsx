@@ -26,6 +26,7 @@ import { PASSIVE_HEADER } from '@/components/auth/SessionKeeper';
 import { useLiveNotifications } from '@/components/notifications/LiveNotifications';
 import { realtimeClient } from '@/lib/realtime/client';
 import { UserSearch } from '@/components/dashboard/UserSearch';
+import { haptic } from '@/lib/ui/haptics';
 
 /** The other person in a conversation, as the API returns them. */
 export type ChatPeer = { id: string; nickname: string; avatarUrl: string | null; isVerified: boolean; exchangeCountry?: string | null };
@@ -95,6 +96,8 @@ export function MessagesPanel({
   const [failed, setFailed] = useState(false);
   const [composing, setComposing] = useState(false);
   const [realtimeTick, setRealtimeTick] = useState(0);
+  const [swipeX, setSwipeX] = useState(0);
+  const swipeStartRef = useRef<{ x: number; y: number; active: boolean } | null>(null);
   const loadedOnce = useRef(false);
 
   useEffect(() => {
@@ -174,9 +177,64 @@ export function MessagesPanel({
   const unread = chats.reduce((sum, item) => sum + (item.state === 'ACTIVE' ? item.unread : 0), 0);
 
   if (openPeer) {
+    const onSwipeStart = tall
+      ? (e: React.TouchEvent<HTMLElement>) => {
+          if (e.touches.length !== 1) return;
+          const touch = e.touches[0];
+          const target = e.target as HTMLElement | null;
+          if (touch.clientX > 36 || target?.closest('input, textarea, button, [role="dialog"]')) {
+            swipeStartRef.current = null;
+            return;
+          }
+          swipeStartRef.current = { x: touch.clientX, y: touch.clientY, active: false };
+        }
+      : undefined;
+    const onSwipeMove = tall
+      ? (e: React.TouchEvent<HTMLElement>) => {
+          const state = swipeStartRef.current;
+          if (!state || e.touches.length !== 1) return;
+          const dx = e.touches[0].clientX - state.x;
+          const dy = e.touches[0].clientY - state.y;
+          if (!state.active) {
+            if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+            if (dx <= 0 || Math.abs(dx) < Math.abs(dy) * 1.4) {
+              swipeStartRef.current = null;
+              return;
+            }
+            state.active = true;
+          }
+          if (dx > 0) setSwipeX(Math.min(180, dx));
+        }
+      : undefined;
+    const onSwipeEnd = tall
+      ? () => {
+          const state = swipeStartRef.current;
+          swipeStartRef.current = null;
+          const dist = swipeX;
+          setSwipeX(0);
+          if (state?.active && dist >= 76) {
+            haptic('light');
+            onOpenPeer(null);
+            live.refresh();
+          }
+        }
+      : undefined;
+
+    const sectionStyle: React.CSSProperties | undefined =
+      vv || swipeX > 0
+        ? {
+            ...(vv ? { top: `${vv.top}px`, height: `${vv.height}px` } : {}),
+            ...(swipeX > 0 ? { transform: `translate3d(${swipeX}px, 0, 0)` } : {}),
+          }
+        : undefined;
+
     return (
       <section
-        style={vv ? { top: `${vv.top}px`, height: `${vv.height}px` } : undefined}
+        style={sectionStyle}
+        onTouchStart={onSwipeStart}
+        onTouchMove={onSwipeMove}
+        onTouchEnd={onSwipeEnd}
+        onTouchCancel={onSwipeEnd}
         className={
           tall
             ? `max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:z-50 max-lg:h-dvh flex w-full flex-col overflow-hidden bg-canvas lg:h-[calc(100dvh-4rem)] ${className}`
@@ -635,6 +693,7 @@ function Conversation({
     atBottom.current = true;
     setMessages((current) => [...current, { id: tempId, body, createdAt: new Date().toISOString(), fromMe: true, pending: true }]);
     setDraft('');
+    haptic('light');
     setSending(true);
     try {
       const response = await fetch(url, {

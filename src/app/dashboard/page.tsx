@@ -47,12 +47,14 @@ export const dynamic = 'force-dynamic';
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; post?: string; peer?: string }>;
+  searchParams: Promise<{ tab?: string; post?: string; peer?: string; compose?: string; shared?: string }>;
 }) {
   const viewer = await requirePageSession('/dashboard');
   const params = await searchParams;
 
   const tab = TABS.includes(params.tab as DashboardTab) ? (params.tab as DashboardTab) : 'feed';
+  const initialCompose = params.compose === '1';
+  const hasSharedPayload = params.shared === '1';
 
   const focusPostId =
     typeof params.post === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(params.post) ? params.post : null;
@@ -120,6 +122,8 @@ export default async function DashboardPage({
       initialNextCursor={initialFeed?.nextCursor ?? null}
       initialUniversities={universities}
       initialFollowing={initialFollowing}
+      initialCompose={initialCompose}
+      hasSharedPayload={hasSharedPayload}
     />
   );
 }

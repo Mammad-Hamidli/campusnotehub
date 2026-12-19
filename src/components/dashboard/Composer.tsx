@@ -39,6 +39,8 @@ function readDeclined(): Set<string> {
 export function Composer({
   author,
   initialTemplates = [],
+  initialBody = '',
+  initialImage = null,
   onPost,
   autoFocus = false,
   className = 'card p-4',
@@ -47,20 +49,24 @@ export function Composer({
   author: { nickname: string; avatarUrl: string | null; verified: boolean };
   /** The viewer's saved hashtag templates, from GET /api/me. */
   initialTemplates?: string[];
+  /** Optional pre-filled text from the OS Share Target. */
+  initialBody?: string;
+  /** Optional pre-filled image from the OS Share Target. */
+  initialImage?: File | null;
   onPost: (post: { body: string; tags: string[]; image?: File }) => Promise<void>;
   autoFocus?: boolean;
   className?: string;
 }) {
   const t = useT();
   const toast = useToast();
-  const [body, setBody] = useState('');
+  const [body, setBody] = useState(initialBody);
   const [templates, setTemplates] = useState<string[]>(initialTemplates);
   /** The finished hashtag currently offered as a template, if any. */
   const [offer, setOffer] = useState<string | null>(null);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const declined = useRef<Set<string> | null>(null);
   const [tags, setTags] = useState<string[]>([]);
-  const [image, setImage] = useState<File | null>(null);
+  const [image, setImage] = useState<File | null>(initialImage);
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
@@ -83,6 +89,14 @@ export function Composer({
     }
     e.target.value = '';
   };
+
+  useEffect(() => {
+    if (initialBody) setBody((prev) => prev || initialBody);
+  }, [initialBody]);
+
+  useEffect(() => {
+    if (initialImage) setImage((prev) => prev ?? initialImage);
+  }, [initialImage]);
 
   /**
    * Local preview, via an object URL.

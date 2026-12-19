@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Bookmark, BookOpenText, Clock, Download, FileText, Loader2, Plus, Search, Star, Trash2, UserRound, X } from 'lucide-react';
+import { Bookmark, BookOpenText, Clock, Download, FileText, Loader2, Plus, Search, Share2, Star, Trash2, UserRound, X } from 'lucide-react';
 import { useT } from '@/lib/i18n/LocaleProvider';
 import { useConfirm, useToast } from '@/components/ui/Feedback';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { BackLink } from '@/components/ui/BackLink';
 import { ExchangeBadge } from '@/components/ui/ExchangeBadge';
 import { fetchWithSwr, invalidateClientCache } from '@/lib/cache/client-swr';
+import { haptic } from '@/lib/ui/haptics';
 import { FileChip } from './FileChip';
 import { CreatorHandle, type CreatorStats } from './CreatorHandle';
 import { StarRating } from './StarRating';
@@ -180,6 +181,27 @@ export function NotesList({
     return () => window.removeEventListener(SAVED_EVENT, onSaved);
   }, [source, load]);
 
+  async function shareNote(note: Note) {
+    haptic('light');
+    const url = `${window.location.origin}/notes`;
+    const title = note.title;
+    const text = `${note.title} — ${note.subject} · CampusNoteHub`;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title, text, url });
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success(t('notes.linkCopied'));
+    } catch {
+      toast.error(t('errors.generic'));
+    }
+  }
+
   async function toggleSaved(note: Note) {
     const next = !note.viewerSaved;
     const broadcast = (saved: boolean) =>
@@ -343,7 +365,16 @@ export function NotesList({
                   ) : null}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => void shareNote(note)}
+                  aria-label={t('notes.share')}
+                  title={t('notes.share')}
+                  className="rounded-lg p-1.5 text-fg-subtle transition hover:bg-surface-inset hover:text-fg"
+                >
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
+                </button>
                 <button
                   type="button"
                   onClick={() => void toggleSaved(note)}

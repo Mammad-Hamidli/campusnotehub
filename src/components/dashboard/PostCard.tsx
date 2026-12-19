@@ -18,6 +18,7 @@ import { PostTranslation } from './PostTranslation';
 import { PostLikesModal } from './PostLikesModal';
 import { splitHashtags } from '@/lib/feed/hashtags';
 import { renderTextWithMentions } from './MentionAutocomplete';
+import { haptic } from '@/lib/ui/haptics';
 
 export type Post = {
   id: string;
@@ -126,6 +127,7 @@ export function PostCard({
   async function toggleSaved() {
     if (saving) return;
     const next = !saved;
+    if (next) haptic('light');
     setSaved(next);
     setSaving(true);
     try {
@@ -208,6 +210,7 @@ export function PostCard({
     setHeartBurst({ id: Date.now(), x, y });
     if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
     burstTimerRef.current = setTimeout(() => setHeartBurst(null), 780);
+    haptic('medium');
 
     void likeOnly();
   }
@@ -221,6 +224,7 @@ export function PostCard({
 
   async function toggleLike() {
     const next = !liked;
+    if (next) haptic('light');
     setLiked(next);
     setLikeCount((c) => c + (next ? 1 : -1));
 
