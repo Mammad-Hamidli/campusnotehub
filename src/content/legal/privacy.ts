@@ -118,8 +118,25 @@ export const PRIVACY: LocalizedLegalDocument = {
           ],
         },
         {
+          id: 'google-data',
+          heading: '10. Google user data & API Services',
+          body: [
+            'If you choose to sign in with Google or connect optional Google integrations, we access only the minimum Google user data needed for the feature you enable:',
+            {
+              list: [
+                'Google Sign-In (profile & email): your name, email address, and profile photo are used solely to create or authenticate your CampusNoteHub account.',
+                'Google Contacts / People API (contacts.readonly): used only when you explicitly trigger contact discovery to match classmates or friends who already use CampusNoteHub. Raw contact details from your Google Contacts are never stored or persisted on our servers.',
+                'Google Calendar API (calendar.events): used only when you connect Google Calendar to create, update, or remove calendar events for PocketMentor sessions you book or host.',
+              ],
+            },
+            'No third-party sharing or AI training: We never sell, rent, or transfer Google user data to third parties, advertisers, data brokers, or external AI/ML providers, and we never use Google user data (raw, aggregated, or derived) to train generalized AI/ML models. Infrastructure hosting providers process encrypted data solely to operate the Platform.',
+            'Security, retention & revocation: Google user data is protected in transit with HTTPS/TLS and OAuth refresh tokens are encrypted at rest with strict access controls. Tokens are retained only while your integration remains active. You can disconnect integrations at any time in Settings or revoke access from your Google Account permissions (myaccount.google.com/permissions), which immediately deletes stored tokens. You may also request full data deletion in Settings → Account or by emailing supportcampushub@gmail.com.',
+            'CampusNoteHub’s use and transfer of information received from Google APIs to any other app will adhere to the Google API Services User Data Policy, including the Limited Use requirements.',
+          ],
+        },
+        {
           id: 'rights',
-          heading: '10. Your rights',
+          heading: '11. Your rights',
           body: [
             'Subject to applicable law, you have the right to:',
             {
@@ -137,21 +154,21 @@ export const PRIVACY: LocalizedLegalDocument = {
         },
         {
           id: 'children',
-          heading: '11. Minimum age',
+          heading: '12. Minimum age',
           body: [
             'The Platform is not intended for anyone under 16. We do not knowingly collect data from children under that age; if we learn that we have, we will delete it.',
           ],
         },
         {
           id: 'changes',
-          heading: '12. Changes to this policy',
+          heading: '13. Changes to this policy',
           body: [
             'We may update this policy from time to time. We will post the new version on this page with a new effective date and, for significant changes, notify you by email or through the Platform.',
           ],
         },
         {
           id: 'contact',
-          heading: '13. Contact',
+          heading: '14. Contact',
           body: ['Questions about this policy or your personal data can be sent to supportcampushub@gmail.com.'],
         },
       ],
@@ -255,8 +272,25 @@ export const PRIVACY: LocalizedLegalDocument = {
           ],
         },
         {
+          id: 'google-data',
+          heading: '10. Google istifadəçi məlumatları və API xidmətləri',
+          body: [
+            'Google ilə daxil olmağı və ya əlavə Google inteqrasiyalarını qoşmağı seçdikdə, yalnız aktivləşdirdiyiniz funksiya üçün zəruri olan minimum Google məlumatlarına giriş əldə edirik:',
+            {
+              list: [
+                'Google Sign-In (profil və e-poçt): adınız, e-poçt ünvanınız və profil şəkliniz yalnız CampusNoteHub hesabınızı yaratmaq və ya daxil olmaq üçün istifadə olunur.',
+                'Google Contacts / People API (contacts.readonly): yalnız siz tələb etdikdə CampusNoteHub-da olan tələbə yoldaşlarınızı tapmaq üçün istifadə olunur. Google Kontaktlarınızdakı əlaqə məlumatları serverlərimizdə heç vaxt saxlanılmır.',
+                'Google Calendar API (calendar.events): yalnız Google Təqvimi qoşduqda sifariş etdiyiniz və ya keçirdiyiniz PocketMentor sessiyaları üçün təqvim tədbirləri yaratmaq, yeniləmək və ya silmək üçün istifadə olunur.',
+              ],
+            },
+            'Üçüncü tərəflərlə paylaşım və AI təlimi yoxdur: Google istifadəçi məlumatlarını heç vaxt üçüncü tərəflərə, reklamçılara, data brokerlərə və ya xarici AI/ML təminatçılarına satmırıq, ötürmürük və ümumi AI/ML modellərini öyrətmək üçün istifadə etmirik. Hostinq təminatçıları şifrələnmiş məlumatları yalnız Platformanın işləməsi üçün emal edir.',
+            'Təhlükəsizlik, saxlanma müddəti və ləğv etmə: Google məlumatları ötürülmə zamanı HTTPS/TLS ilə qorunur, OAuth yeniləmə tokenləri isə saxlanma zamanı şifrələnir və ciddi giriş nəzarəti altındadır. Tokenlər yalnız inteqrasiya aktiv olduğu müddətdə saxlanılır. İstənilən vaxt Parametrlərdən inteqrasiyanı ayıra və ya Google Hesabınızın icazələrindən (myaccount.google.com/permissions) girişi ləğv edə bilərsiniz — bu zaman saxlanılan tokenlər dərhal silinir. Həmçinin Parametrlər → Hesab bölməsindən və ya supportcampushub@gmail.com ünvanına yazaraq bütün məlumatların silinməsini tələb edə bilərsiniz.',
+            'CampusNoteHub-ın Google API-lərindən əldə etdiyi məlumatlardan istifadəsi və ötürülməsi Məhdud İstifadə (Limited Use) tələbləri də daxil olmaqla Google API Services User Data Policy qaydalarına tam uyğundur.',
+          ],
+        },
+        {
           id: 'rights',
-          heading: '10. Hüquqlarınız',
+          heading: '11. Hüquqlarınız',
           body: [
             'Qüvvədə olan qanunvericiliyə uyğun olaraq aşağıdakı hüquqlara maliksiniz:',
             {
@@ -274,21 +308,21 @@ export const PRIVACY: LocalizedLegalDocument = {
         },
         {
           id: 'children',
-          heading: '11. Minimum yaş',
+          heading: '12. Minimum yaş',
           body: [
             'Platforma 16 yaşından kiçik şəxslər üçün nəzərdə tutulmayıb. Bu yaşdan kiçik uşaqlardan bilərəkdən məlumat toplamırıq; belə məlumat topladığımızı aşkar etsək, onu siləcəyik.',
           ],
         },
         {
           id: 'changes',
-          heading: '12. Siyasətə dəyişikliklər',
+          heading: '13. Siyasətə dəyişikliklər',
           body: [
             'Bu siyasəti vaxtaşırı yeniləyə bilərik. Yeni versiyanı yeni qüvvəyəminmə tarixi ilə bu səhifədə dərc edəcək, əhəmiyyətli dəyişikliklər barədə isə sizə e-poçt və ya Platforma vasitəsilə məlumat verəcəyik.',
           ],
         },
         {
           id: 'contact',
-          heading: '13. Əlaqə',
+          heading: '14. Əlaqə',
           body: ['Bu siyasət və ya şəxsi məlumatlarınızla bağlı suallarınızı supportcampushub@gmail.com ünvanına göndərə bilərsiniz.'],
         },
       ],
@@ -392,8 +426,25 @@ export const PRIVACY: LocalizedLegalDocument = {
           ],
         },
         {
+          id: 'google-data',
+          heading: '10. Данные пользователей Google и сервисы API',
+          body: [
+            'Если вы выбираете вход через Google или подключаете дополнительные интеграции Google, мы запрашиваем доступ только к минимальному объёму данных, необходимому для выбранной функции:',
+            {
+              list: [
+                'Google Sign-In (профиль и почта): имя, адрес электронной почты и фото профиля используются исключительно для создания аккаунта или входа в CampusNoteHub.',
+                'Google Contacts / People API (contacts.readonly): используется только по вашему явному запросу для поиска однокурсников и друзей, уже зарегистрированных в CampusNoteHub. Исходные данные ваших контактов Google никогда не сохраняются на наших серверах.',
+                'Google Calendar API (calendar.events): используется только при подключении Google Календаря для создания, обновления или удаления событий по сессиям PocketMentor.',
+              ],
+            },
+            'Отсутствие передачи третьим лицам и обучения ИИ: мы никогда не продаём, не передаём и не раскрываем данные пользователей Google третьим лицам, рекламодателям, брокерам данных или сторонним ИИ/ML-провайдерам, а также не используем эти данные (в исходном, агрегированном или производном виде) для обучения обобщённых моделей ИИ/ML. Хостинг-провайдеры обрабатывают зашифрованные данные исключительно для работы Платформы.',
+            'Защита, сроки хранения и отзыв доступа: данные передаются по защищённому протоколу HTTPS/TLS, а токены OAuth хранятся в зашифрованном виде со строгим контролем доступа. Токены хранятся только пока интеграция активна. Вы можете в любой момент отключить интеграцию в Настройках или отозвать доступ в настройках аккаунта Google (myaccount.google.com/permissions), после чего сохранённые токены удаляются. Вы также можете запросить полное удаление данных в разделе Настройки → Аккаунт или по адресу supportcampushub@gmail.com.',
+            'Использование и передача информации, полученной CampusNoteHub через Google API, соответствуют Политике Google API Services User Data Policy, включая требования ограниченного использования (Limited Use).',
+          ],
+        },
+        {
           id: 'rights',
-          heading: '10. Ваши права',
+          heading: '11. Ваши права',
           body: [
             'В соответствии с применимым законодательством вы вправе:',
             {
@@ -411,21 +462,21 @@ export const PRIVACY: LocalizedLegalDocument = {
         },
         {
           id: 'children',
-          heading: '11. Минимальный возраст',
+          heading: '12. Минимальный возраст',
           body: [
             'Платформа не предназначена для лиц младше 16 лет. Мы сознательно не собираем данные детей этого возраста; если нам станет известно о таком сборе, мы удалим эти данные.',
           ],
         },
         {
           id: 'changes',
-          heading: '12. Изменения политики',
+          heading: '13. Изменения политики',
           body: [
             'Мы можем время от времени обновлять эту политику. Новая версия будет опубликована на этой странице с новой датой вступления в силу, а о существенных изменениях мы сообщим по электронной почте или через Платформу.',
           ],
         },
         {
           id: 'contact',
-          heading: '13. Контакты',
+          heading: '14. Контакты',
           body: ['Вопросы об этой политике или ваших персональных данных можно направить на supportcampushub@gmail.com.'],
         },
       ],
